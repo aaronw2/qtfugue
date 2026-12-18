@@ -66,6 +66,7 @@ int main(int argc, char *argv[])
 
     Engine engine;
     MainWindow window(&engine);
+    window.setLibDir(libDir);
     // The tfrc tf will load: QtFugue's own (in its configuration folder),
     // else ~/.tfrc as terminal tf reads it; the first save from the Worlds
     // or Highlights dialog puts a ~/.tfrc, changed, in QtFugue's folder, and

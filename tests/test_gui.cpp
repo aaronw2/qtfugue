@@ -10,6 +10,11 @@
 #include "core/scrollback.h"
 #include "core/spellchecker.h"
 #include "ui/highlightdialog.h"
+#include "core/tfhelp.h"
+#include "core/watchfor.h"
+#include "ui/watchfordialog.h"
+#include "ui/tfrceditor.h"
+#include "ui/colorbutton.h"
 #include "ui/mainwindow.h"
 #include "ui/searchbar.h"
 #include "ui/tfstyle.h"
@@ -44,6 +49,7 @@
 #include <QListWidget>
 #include <QTextBlock>
 #include <QTimer>
+#include <QTextBrowser>
 
 class TestGui : public QObject {
     Q_OBJECT
@@ -59,6 +65,8 @@ private slots:
     void worlds();
     void statusLine();
     void macros();
+    void watchforDialog();
+    void tfrcEditor();
 
 public slots:
     void openedUrl(const QUrl &url) { m_opened << url; }
@@ -806,4 +814,97 @@ void TestGui::macros()
 }
 
 QTEST_MAIN(TestGui)
+// Options > Watchfor Names: on by default; the look is kept.
+void TestGui::watchforDialog()
+{
+    AppSettings().remove(QStringLiteral("watchfor"));
+    Engine engine;	// not started: the setting is what's tested
+    MainWindow window(&engine);
+    window.show();
+
+    bool onAtFirst = false, colourWhenOff = true;
+    QTimer::singleShot(0, this, [&] {
+        auto *dlg = qobject_cast<WatchforDialog *>(QApplication::activeModalWidget());
+        QVERIFY(dlg);
+        auto *on = dlg->findChild<QCheckBox *>(QStringLiteral("watchforEnabled"));
+        auto *colour = dlg->findChild<ColorButton *>(QStringLiteral("watchforColor"));
+        onAtFirst = on->isChecked();
+        on->setChecked(false);
+        colourWhenOff = colour->isEnabled();
+        on->setChecked(true);
+        colour->setColor(1);
+        dlg->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();
+    });
+    window.findChild<QAction *>(QStringLiteral("editWatchfor"))->trigger();
+    QVERIFY(onAtFirst);
+    QVERIFY(!colourWhenOff);
+    AppSettings s;
+    const Watchfor w = Watchfor::load(s);
+    QVERIFY(w.enabled);
+    QCOMPARE(w.foreground, 1);
+    s.remove(QStringLiteral("watchfor"));
+}
+
+// Options > Edit tfrc: tf's help beside the text, following the cursor;
+// saving puts the changed ~/.tfrc in QtFugue's folder.
+void TestGui::tfrcEditor()
+{
+    TfHelp help;
+    QVERIFY(help.load(QStringLiteral(TF_LIB_DIR "/tf-help")));
+    QString title;
+    QVERIFY(help.html(QStringLiteral("def"), &title).contains(QLatin1String("Define a")));
+    QCOMPARE(title, QStringLiteral("/def"));
+    QVERIFY(!help.html(QStringLiteral("hiliteattr"), &title).isEmpty());	// a variable: a part
+    QVERIFY2(title.endsWith(QLatin1String("hiliteattr")), qPrintable(title));
+    QVERIFY(help.html(QStringLiteral("tfrc")).contains(QLatin1String("href=\"topic:")));	// links
+    QVERIFY(help.html(QStringLiteral("no-such-topic")).isEmpty());
+
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral(".tfrc"));
+    const QString mine = dir.filePath(QStringLiteral("config/tfrc"));
+    {
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("/addworld taps example.org 2069\n");
+    }
+    Engine engine;	// not started: the file is what's tested
+    MainWindow window(&engine);
+    window.setTfrcPath(path, mine);
+    window.setLibDir(QStringLiteral(TF_LIB_DIR));
+    window.show();
+
+    QString first, onWord, linked;
+    QTimer::singleShot(0, this, [&] {
+        auto *dlg = qobject_cast<TfrcEditor *>(QApplication::activeModalWidget());
+        QVERIFY(dlg);
+        first = dlg->topic();
+        auto *text = dlg->findChild<QPlainTextEdit *>(QStringLiteral("tfrcText"));
+        QCOMPARE(text->toPlainText(), QStringLiteral("/addworld taps example.org 2069\n"));
+        QTextCursor c = text->textCursor();
+        c.setPosition(3);	// in "/addworld"
+        text->setTextCursor(c);
+        dlg->activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(dlg));
+        QTest::keyClick(text, Qt::Key_F1);
+        onWord = dlg->topic();
+        auto *browser = dlg->findChild<QTextBrowser *>(QStringLiteral("helpText"));
+        emit browser->anchorClicked(QUrl(QStringLiteral("topic:/connect")));
+        linked = dlg->topic();
+        c.movePosition(QTextCursor::End);
+        text->setTextCursor(c);
+        text->insertPlainText(QStringLiteral("/load watchfor.tf\n"));
+        dlg->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Save)->click();
+    });
+    window.findChild<QAction *>(QStringLiteral("editTfrc"))->trigger();
+    QCOMPARE(first, QStringLiteral("tfrc"));
+    QCOMPARE(onWord, QStringLiteral("/addworld"));
+    QCOMPARE(linked, QStringLiteral("/connect"));
+    QFile saved(mine);
+    QVERIFY(saved.open(QIODevice::ReadOnly));
+    QCOMPARE(saved.readAll(), QByteArray("/addworld taps example.org 2069\n/load watchfor.tf\n"));
+    QFile original(path);
+    QVERIFY(original.open(QIODevice::ReadOnly));
+    QCOMPARE(original.readAll(), QByteArray("/addworld taps example.org 2069\n"));	// for terminal tf
+}
+
 #include "test_gui.moc"

@@ -10382,6 +10382,12 @@ Keyboard Reading
   config file named "~/.tfrc", "~/tfrc", "./.tfrc" or "./tfrc".  This file can 
   contain any commands you want executed automatically when TF starts.  
 
+  QtFugue first looks for its own "tfrc", in its configuration folder 
+  (~/.config/qtfugue on Linux); without one, it reads the files above.  The 
+  first time QtFugue saves changes to a ~/.tfrc, it saves them as its own 
+  "tfrc", and leaves ~/.tfrc for terminal tf.  Options > Edit tfrc opens 
+  the file with this help beside it.  
+
   Some useful commands to include in your personal config file: 
 
   [1m/addworld[22;0m 

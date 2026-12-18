@@ -489,6 +489,53 @@ bool TfrcFile::write(const QStringList &lines, const QList<bool> &removed, const
     return true;
 }
 
+bool TfrcFile::saveText(const QString &text, QString *error)
+{
+    QStringList lines = text.split(QLatin1Char('\n'));
+    for (QString &l : lines)
+        if (l.endsWith(QLatin1Char('\r')))
+            l.chop(1);
+    const bool finalEol = text.endsWith(QLatin1Char('\n'));
+    if (finalEol)
+        lines.removeLast();
+    if (m_loaded) {
+        if (!unchanged(QObject::tr("tfrc editor"), error))
+            return false;
+        m_finalEol = finalEol;
+        return write(lines, QList<bool>(lines.size(), false), QStringList(), error);
+    }
+    // a new file
+    const QString target = savePath();
+    if (target.isEmpty()) {
+        *error = QObject::tr("There is no tfrc to write to.");
+        return false;
+    }
+    if (QFileInfo::exists(target)) {
+        *error = QObject::tr("%1 was made by something else since the tfrc editor opened. "
+                             "Open the tfrc editor again to see what it holds.")
+                     .arg(QDir::toNativeSeparators(target));
+        return false;
+    }
+    if (!QDir().mkpath(QFileInfo(target).absolutePath())) {
+        *error = QObject::tr("Couldn't make the folder %1.")
+                     .arg(QDir::toNativeSeparators(QFileInfo(target).absolutePath()));
+        return false;
+    }
+    QString out = lines.join(m_eol);
+    if (finalEol)
+        out += m_eol;
+    const QByteArray bytes = out.toUtf8();
+    QSaveFile f(target);
+    // owner-only: a tfrc often holds passwords
+    if (!f.open(QIODevice::WriteOnly) || !f.setPermissions(QFile::ReadOwner | QFile::WriteOwner)
+        || f.write(bytes) != bytes.size() || !f.commit()) {
+        *error = QObject::tr("Couldn't write %1: %2").arg(QDir::toNativeSeparators(target), f.errorString());
+        return false;
+    }
+    load(target);
+    return true;
+}
+
 QList<WorldDef> TfrcFile::worlds() const
 {
     QList<WorldDef> out;

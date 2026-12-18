@@ -75,6 +75,8 @@ qt_add_library(qtfugue_app STATIC
     src/core/paths.cpp src/core/paths.h
     src/core/scrollback.cpp src/core/scrollback.h
     src/core/spellchecker.cpp src/core/spellchecker.h
+    src/core/tfhelp.cpp src/core/tfhelp.h
+    src/core/watchfor.cpp src/core/watchfor.h
     src/core/tfrc.cpp src/core/tfrc.h
     src/core/worlddef.cpp src/core/worlddef.h
     src/ui/buttonsdialog.cpp src/ui/buttonsdialog.h
@@ -85,6 +87,8 @@ qt_add_library(qtfugue_app STATIC
     src/ui/mainwindow.cpp src/ui/mainwindow.h
     src/ui/searchbar.cpp src/ui/searchbar.h
     src/ui/spelling.cpp src/ui/spelling.h
+    src/ui/tfrceditor.cpp src/ui/tfrceditor.h
+    src/ui/watchfordialog.cpp src/ui/watchfordialog.h
     src/ui/tfstyle.cpp src/ui/tfstyle.h
     src/ui/worldsdialog.cpp src/ui/worldsdialog.h
     src/ui/worldtab.cpp src/ui/worldtab.h)

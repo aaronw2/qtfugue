@@ -43,6 +43,18 @@ saves the changed file as its own `tfrc` and uses that from then on. Your
 terminal tf instead, put `/load ~/.tfrc` in QtFugue's `tfrc` (the worlds
 and highlights in it can then only be changed by hand).
 
+### Editing the tfrc
+
+**Options › Edit tfrc...** opens the `tfrc` QtFugue reads as text, with
+tf's help beside it. The help follows the word at the cursor, such as
+`/addworld`, `/def` or `hiliteattr`. Press F1 to show it at once, type a
+topic in **Help on**, or click a linked word in the help. **Save** writes
+the file, keeping a backup as `<file>.qtfugue-backup`. A `~/.tfrc` is
+saved as QtFugue's own `tfrc`, as above. tf reads the file when QtFugue
+starts, so changes take effect the next time it starts. If the file was
+changed by something else while the editor was open, QtFugue refuses to
+save over it.
+
 To add a world, choose **Options › Worlds...** (see [Worlds](#worlds)).
 
 To connect:
@@ -259,22 +271,24 @@ since the dialog opened, QtFugue refuses to save over it.
 
 ### Names on your watchfor list
 
-On worlds with a `watchfor` (`wf`) command, the script `watchfor.tf`
-highlights the names on your watchfor list wherever they appear: whole
-words, in bold bright cyan, whatever their case. To use it, add this line
-to your `tfrc`:
+On worlds with a `watchfor` (`wf`) command, QtFugue highlights the names
+on your watchfor list wherever they appear: whole words, whatever their
+case. It's on unless you turn it off.
 
-```
-/load watchfor.tf
-```
+**Options › Watchfor Names...** turns it on or off and sets the look:
+**Colour**, **Background**, **Bold** and **Underline**, as for
+highlights. The default is bold bright cyan. A change shows at once.
 
-After you log in to a world, the script sends `wf #list` and hides the
-reply. Worlds without watchfor answer `Huh?`, which is hidden too. When
-you run `wf #list` yourself, the list is shown and the highlight follows
-it, so after adding or removing a name, run `wf #list` once. To use
-another look, put `/set watchfor_attr=Cbrightgreen` (any tf attributes)
-before the `/load` line. `/watchfor_list` shows the trigger kept for the
-current world. The script works in terminal tf too.
+After you log in to a world, QtFugue sends `wf #list` and hides the reply.
+Worlds without watchfor answer `Huh?`, which is hidden too. When you run
+`wf #list` yourself, the list is shown and the highlight follows it, so
+after adding or removing a name, run `wf #list` once.
+
+The work is done by the tf script `watchfor.tf` in tf's library, so it
+works in terminal tf too: put `/load watchfor.tf` in the `.tfrc` it
+reads, and `/set watchfor_attr=Cbrightgreen` (any tf attributes) before
+it for another look. `/watchfor_list` shows the trigger kept for the
+current world.
 
 ## Command buttons
 

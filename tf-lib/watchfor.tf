@@ -7,10 +7,11 @@
 ;; yourself, the list you see replaces the one kept.  A world without
 ;; watchfor answers "Huh?", which is hidden too.
 ;;
-;; To use it, put "/load watchfor.tf" in your .tfrc.  To change the look,
-;; /set watchfor_attr (default "BCbrightcyan", bold bright cyan), then run
-;; "wf #list" again.  "/watchfor_list" shows the highlight kept for the
-;; current world.
+;; To use it, put "/load watchfor.tf" in your .tfrc (QtFugue loads it
+;; itself: Options > Watchfor Names).  To change the look, /set
+;; watchfor_attr (default "BCbrightcyan", bold bright cyan); to stop,
+;; /set watchfor_enabled=0; then /watchfor_refresh.  "/watchfor_list"
+;; shows the highlight kept for the current world.
 ;;
 ;; The list arrives as "Currently watching for: Name Name ...", wrapped
 ;; over more lines; every line after it made only of names belongs to it.
@@ -18,6 +19,10 @@
 /loaded __TFLIB__/watchfor.tf
 
 /test watchfor_attr := (watchfor_attr =~ "") ? "BCbrightcyan" : watchfor_attr
+/test watchfor_enabled := (watchfor_enabled =~ "") ? 1 : watchfor_enabled
+
+;; Each world's names, as "world=Name Name ...;" entries.
+/set _wf_store=
 
 ;; Worlds waiting for the reply to the "wf #list" sent at login.
 /set _wf_pending=
@@ -33,7 +38,7 @@
         strcat(" ", _wf_pending, " "))]
 
 ;; Ask for the list after logging in (after tf's own login hook).
-/def -i -Fp1 -q -hLOGIN watchfor_login = \
+/def -i -Fp1 -q -hLOGIN -E'watchfor_enabled' watchfor_login = \
     /set _wf_pending=%{_wf_pending} ${world_name}%;\
     /send -w${world_name} wf #list%;\
     /repeat -60 1 /_wf_unpend ${world_name}
@@ -63,16 +68,37 @@
     /_wf_unpend $[world_info("name")]%;\
     /substitute -ag %{*}
 
-;; (Re)define the current world's highlight from _wf_names.  (?i) ignores
-;; case (tf matches a pattern with capitals exactly); [[:<:]] and [[:>:]]
-;; are the start and end of a word.
+;; Keep the current world's names (_wf_names), and define its highlight.
 /def -i _wf_build = \
-    /let _w=$[world_info("name")]%;\
-    /let _pat=$[replace(" ", "|", _wf_names)]%;\
-    /purge -mglob -i watchfor_hl_%{_w}%;\
-    /if (_pat !~ "") \
-        /def -i -Fp5 -q -w'%{_w}' -mregexp -P0%{watchfor_attr} \
-            -t"(?i)[[:<:]](%{_pat})[[:>:]]" watchfor_hl_%{_w}%;\
+    /_wf_keep $[world_info("name")]%;\
+    /_wf_define $[world_info("name")]
+
+/def -i _wf_keep = \
+    /if (regmatch(strcat("(^|;)", {1}, "=[^;]*;"), _wf_store)) \
+        /set _wf_store=$[strcat({PL}, {P1}, {PR})]%;\
+    /endif%;\
+    /set _wf_store=%{_wf_store}%{1}=%{_wf_names};
+
+;; (Re)define world %1's highlight from its names.  (?i) ignores case (tf
+;; matches a pattern with capitals exactly); [[:<:]] and [[:>:]] are the
+;; start and end of a word.
+/def -i _wf_define = \
+    /purge -mglob -i watchfor_hl_%{1}%;\
+    /if (watchfor_enabled & regmatch(strcat("(^|;)", {1}, "=([^;]*);"), _wf_store)) \
+        /let _pat=$[replace(" ", "|", {P2})]%;\
+        /if (_pat !~ "") \
+            /def -i -Fp5 -q -w'%{1}' -mregexp -P0%{watchfor_attr} \
+                -t"(?i)[[:<:]](%{_pat})[[:>:]]" watchfor_hl_%{1}%;\
+        /endif%;\
     /endif
+
+;; Every world's highlight again, after watchfor_attr or watchfor_enabled
+;; changed.
+/def watchfor_refresh = \
+    /let _rest=%{_wf_store}%;\
+    /while (regmatch("^([^;=]+)=[^;]*;", _rest)) \
+        /let _rest=%{PR}%;\
+        /_wf_define %{P1}%;\
+    /done
 
 /def watchfor_list = /list -i watchfor_hl_${world_name}

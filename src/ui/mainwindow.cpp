@@ -7,6 +7,8 @@
 #include "highlightdialog.h"
 #include "inputformatsdialog.h"
 #include "spelling.h"
+#include "tfrceditor.h"
+#include "watchfordialog.h"
 #include "worldsdialog.h"
 #include "macrosdialog.h"
 #include "core/passwordstore.h"
@@ -75,6 +77,7 @@ MainWindow::MainWindow(Engine *engine, QWidget *parent)
         AppSettings s;
         m_formats = InputFormats::load(s);
         m_rules = Highlights::load(s);
+        m_watchfor = Watchfor::load(s);
         m_buttons = CommandButtons::load(s);
         m_spellAsYouType = s.value(QStringLiteral("spelling/asYouType"), true).toBool();
         m_ownWorlds = Worlds::load(s);
@@ -129,6 +132,7 @@ MainWindow::MainWindow(Engine *engine, QWidget *parent)
     // tf reads these once it has loaded its config, so they come after the
     // .tfrc's own triggers
     applyHighlights();
+    applyWatchfor();
     m_console->focusInput();
 }
 
@@ -240,6 +244,12 @@ void MainWindow::createMenus()
     connect(worlds, &QAction::triggered, this, &MainWindow::editWorlds);
     QAction *hl = options->addAction(tr("&Highlights..."));
     connect(hl, &QAction::triggered, this, &MainWindow::editHighlights);
+    QAction *wf = options->addAction(tr("Watch&for Names..."));
+    wf->setObjectName(QStringLiteral("editWatchfor"));
+    connect(wf, &QAction::triggered, this, &MainWindow::editWatchfor);
+    QAction *rc = options->addAction(tr("&Edit tfrc..."));
+    rc->setObjectName(QStringLiteral("editTfrc"));
+    connect(rc, &QAction::triggered, this, &MainWindow::editTfrc);
     QAction *fmt = options->addAction(tr("&Input Formats..."));
     connect(fmt, &QAction::triggered, this, &MainWindow::editInputFormats);
     QAction *btn = options->addAction(tr("Command &Buttons..."));
@@ -1021,6 +1031,37 @@ void MainWindow::updateEngineWorlds(const QList<WorldDef> &worlds)
     }
     m_engine->setCertificateChecks(verify);
     m_engine->setCredentials(m_credentials);
+}
+
+void MainWindow::editWatchfor()
+{
+    WatchforDialog dlg(m_watchfor, &m_style, this);
+    if (dlg.exec() != QDialog::Accepted)
+        return;
+    m_watchfor = dlg.watchfor();
+    AppSettings s;
+    m_watchfor.save(s);
+    applyWatchfor();
+}
+
+void MainWindow::editTfrc()
+{
+    TfrcFile tfrc;
+    tfrc.load(m_tfrcPath);
+    // where saves go: QtFugue's own tfrc, unless --config named a file
+    QString saveTo = m_tfrcSaveTo;
+    if (saveTo.isEmpty())
+        saveTo = m_tfrcPath.isEmpty() ? Paths::tfrc() : m_tfrcPath;
+    tfrc.setSaveTo(saveTo);
+    TfrcEditor dlg(&tfrc, &m_style, m_libDir + QStringLiteral("/tf-help"), this);
+    if (dlg.exec() == QDialog::Accepted && tfrc.exists())
+        m_tfrcPath = tfrc.path();
+}
+
+void MainWindow::applyWatchfor()
+{
+    for (const QString &c : m_watchfor.tfCommands())
+        runCommand(c);
 }
 
 void MainWindow::editInputFormats()

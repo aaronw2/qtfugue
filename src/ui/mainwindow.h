@@ -5,6 +5,7 @@
 #include "core/commandbutton.h"
 #include "core/highlightrule.h"
 #include "core/inputformat.h"
+#include "core/watchfor.h"
 #include "core/worlddef.h"
 #include "core/commandmacro.h"
 #include "engine/engine.h"
@@ -30,6 +31,8 @@ public:
     explicit MainWindow(Engine *engine, QWidget *parent = nullptr);
     // the .tfrc tf loaded, whose highlights the Highlights dialog shows;
     // saveTo: where saves to it go, when not back into it (TfrcFile::setSaveTo)
+    // tf's library folder: its help file is there, for the tfrc editor
+    void setLibDir(const QString &dir) { m_libDir = dir; }
     void setTfrcPath(const QString &path, const QString &saveTo = QString())
     {
         m_tfrcPath = path;
@@ -63,6 +66,10 @@ private:
     bool saveHighlights(TfrcFile *tfrc, const QList<HighlightRule> &rules,
                         QList<HighlightRule> *saved);
     void editInputFormats();
+    // names on the watchfor list, by tf-lib's watchfor.tf
+    void editWatchfor();
+    void applyWatchfor();
+    void editTfrc();
     void editButtons();
     void rebuildButtonBar();
     void runButton(const CommandButton &button);
@@ -91,9 +98,11 @@ private:
     Engine *m_engine;
     TfStyle m_style;
     InputFormats m_formats;
+    Watchfor m_watchfor;
     QList<HighlightRule> m_rules;	// QtFugue's own; the .tfrc's are read when needed
     QString m_tfrcPath;
     QString m_tfrcSaveTo;
+    QString m_libDir;
     QList<CommandButton> m_buttons;
     QToolBar *m_buttonBar = nullptr;
     QList<CommandMacro> m_macros;

@@ -51,6 +51,12 @@ public:
     // the file changed since load().
     bool save(const QList<HighlightRule> &rules, QStringList *tfCommands, QString *error);
 
+    // the whole file, for the tfrc editor (empty when there's none)
+    QString text() const { return QString::fromUtf8(m_original); }
+    // Writes text as the whole file, with save()'s check, backup and save
+    // place.  With no file read, makes savePath() (readable by you only).
+    bool saveText(const QString &text, QString *error);
+
     // the /addworld lines QtFugue can edit, with inTfrc and tfrcLine set
     QList<WorldDef> worlds() const;
     // Writes the worlds with inTfrc set, as save() writes highlights (and

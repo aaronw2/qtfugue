@@ -12,6 +12,7 @@
 #include "core/scrollback.h"
 #include "core/spellchecker.h"
 #include "core/tfrc.h"
+#include "core/watchfor.h"
 #include "core/worlddef.h"
 #include "core/commandmacro.h"
 #include "tfregex.h"
@@ -44,6 +45,8 @@ private slots:
     void rewriteTfrcLine();
     void tfrcFileSave();
     void configFolder();
+    void watchforSettings();
+    void tfrcSaveText();
     void tfrcFileRefusesChanged();
     void rulesSaved();
     void links_data();
@@ -292,6 +295,100 @@ static QByteArray readAll(const QString &path)
 {
     QFile f(path);
     return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+}
+
+// Options > Watchfor Names: tf attributes, commands, settings.
+void TestCore::watchforSettings()
+{
+    Watchfor w;
+    QCOMPARE(w.tfAttributes(), QStringLiteral("BCbrightcyan"));
+    QStringList c = w.tfCommands();
+    QCOMPARE(c.value(0), QStringLiteral("/eval /require -q %{TFLIBDIR}/watchfor.tf"));
+    QVERIFY(c.contains(QStringLiteral("/set watchfor_attr=BCbrightcyan")));
+    QVERIFY(c.contains(QStringLiteral("/set watchfor_enabled=1")));
+    QCOMPARE(c.last(), QStringLiteral("/watchfor_refresh"));
+
+    w.bold = false;
+    w.underline = true;
+    w.foreground = 1;
+    w.background = 4;
+    QCOMPARE(w.tfAttributes(), QStringLiteral("uCred,Cbgblue"));
+    // nothing to show: off
+    w = Watchfor();
+    w.bold = false;
+    w.foreground = -1;
+    QVERIFY(w.tfCommands().contains(QStringLiteral("/set watchfor_enabled=0")));
+    w = Watchfor();
+    w.enabled = false;
+    QVERIFY(w.tfCommands().contains(QStringLiteral("/set watchfor_enabled=0")));
+
+    w = Watchfor();
+    w.foreground = 196;
+    w.underline = true;
+    {
+        AppSettings s;
+        w.save(s);
+    }
+    AppSettings s;
+    const Watchfor back = Watchfor::load(s);
+    QCOMPARE(back.foreground, 196);
+    QVERIFY(back.underline && back.bold && back.enabled);
+    QCOMPARE(back.background, -1);
+    s.remove(QStringLiteral("watchfor"));
+}
+
+// The tfrc editor's save: the whole text, with the same check and backup,
+// to QtFugue's own tfrc when told to, or a new owner-only file.
+void TestCore::tfrcSaveText()
+{
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral(".tfrc"));
+    {
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("/set a=1\r\n/set b=2\r\n");
+    }
+    TfrcFile tfrc;
+    QVERIFY(tfrc.load(path));
+    QCOMPARE(tfrc.text(), QStringLiteral("/set a=1\r\n/set b=2\r\n"));
+    QString error;
+    QVERIFY2(tfrc.saveText(QStringLiteral("/set a=1\n/set c=3\n"), &error), qPrintable(error));
+    {
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QCOMPARE(f.readAll(), QByteArray("/set a=1\r\n/set c=3\r\n"));	// its line ends kept
+    }
+    QVERIFY(QFile::exists(path + QStringLiteral(".qtfugue-backup")));
+
+    // changed by something else: refused
+    {
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::Append));
+        f.write("/set d=4\r\n");
+    }
+    QVERIFY(!tfrc.saveText(QStringLiteral("x\n"), &error));
+    QVERIFY(error.contains(QLatin1String("changed")));
+
+    // to QtFugue's own: ~/.tfrc stays
+    QVERIFY(tfrc.load(path));
+    const QString mine = dir.filePath(QStringLiteral("cfg/tfrc"));
+    tfrc.setSaveTo(mine);
+    QVERIFY2(tfrc.saveText(tfrc.text() + QStringLiteral("/set e=5\r\n"), &error), qPrintable(error));
+    QCOMPARE(tfrc.path(), mine);
+    QVERIFY(tfrc.text().endsWith(QLatin1String("/set e=5\r\n")));
+
+    // none yet: a new one, owner-only
+    TfrcFile none;
+    QVERIFY(!none.load(QString()));
+    const QString fresh = dir.filePath(QStringLiteral("new/tfrc"));
+    none.setSaveTo(fresh);
+    QVERIFY2(none.saveText(QStringLiteral("/addworld x example.org 23\n"), &error), qPrintable(error));
+    QVERIFY(none.exists());
+    QCOMPARE(none.path(), fresh);
+    QCOMPARE(QFileInfo(fresh).permissions() & (QFile::ReadGroup | QFile::ReadOther), QFile::Permissions());
+    TfrcFile other;	// made by something else meanwhile: refused
+    other.setSaveTo(fresh);
+    QVERIFY(!other.saveText(QStringLiteral("y\n"), &error));
 }
 
 // QtFugue's configuration folder: its settings file, settings copied from

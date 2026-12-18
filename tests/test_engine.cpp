@@ -6,6 +6,7 @@
 // test function, step by step.
 
 #include "core/highlightrule.h"
+#include "core/watchfor.h"
 #include "attrbits.h"
 #include "core/tfrc.h"
 #include "engine/engine.h"
@@ -369,6 +370,39 @@ void TestEngine::session()
         QCOMPARE(w.attrAt(int(t.indexOf(" waves"))) & mask, quint64(0));
         for (int i = before; i < m_lines.size(); ++i)	// and tf said nothing
             QVERIFY2(!m_lines.at(i).world.isEmpty(), m_lines.at(i).line.text.constData());
+    }
+
+    // ---- Options > Watchfor Names: QtFugue's commands, after the .tfrc's ----
+    {
+        Watchfor look;
+        look.foreground = 1;	// red, not bold
+        look.bold = false;
+        const int before = int(m_lines.size());
+        for (const QString &c : look.tfCommands())	// loads it again: no effect
+            engine.sendLine(QString(), c);
+        engine.sendLine(QString(), QStringLiteral("/echo look set"));
+        QVERIFY(waitForLine(QString(), QStringLiteral("look set")));
+        client->write("Pterry again.\r\n");
+        client->flush();
+        QVERIFY(waitForLine(QStringLiteral("testmud"), QStringLiteral("Pterry again.")));
+        QCOMPARE(findLine(QStringLiteral("testmud"), QStringLiteral("Pterry again."))->line.attrAt(0) & 0xff44,
+                 fg(1));	// the kept list, in the new look
+        look.enabled = false;
+        for (const QString &c : look.tfCommands())
+            engine.sendLine(QString(), c);
+        engine.sendLine(QString(), QStringLiteral("/echo look off"));
+        QVERIFY(waitForLine(QString(), QStringLiteral("look off")));
+        client->write("Pterry once more.\r\n");
+        client->flush();
+        QVERIFY(waitForLine(QStringLiteral("testmud"), QStringLiteral("Pterry once more.")));
+        QCOMPARE(findLine(QStringLiteral("testmud"), QStringLiteral("Pterry once more."))->line.attrAt(0) & 0xff44,
+                 quint64(0));
+        for (int i = before; i < m_lines.size(); ++i) {	// tf said nothing but the echoes
+            const Received &r = m_lines.at(i);
+            QVERIFY2(!r.world.isEmpty() || r.line.text.startsWith("look "), r.line.text.constData());
+        }
+        for (const QString &c : Watchfor().tfCommands())	// as it was, for the login below
+            engine.sendLine(QString(), c);
     }
 
     // ---- a prompt (telnet GA) goes to the prompt, not the output ----
