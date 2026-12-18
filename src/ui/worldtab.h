@@ -20,13 +20,17 @@ class SearchBar;
 class TfStyle;
 
 // Where lines are typed: a few lines high, wrapping.  Enter sends,
-// Shift+Enter starts a new line (each line is sent on its own), Up/Down on
-// the first/last line walk this tab's history.
+// Shift+Enter starts a new line (each line is sent on its own).  As in tf:
+// Up/Down on the first/last line and Ctrl+P/Ctrl+N anywhere go back and
+// forward through the lines sent; Alt+P/Alt+N find earlier/later ones
+// starting with what was typed.
+class InputHistory;
 class InputBox : public QPlainTextEdit {
     Q_OBJECT
 public:
     explicit InputBox(QWidget *parent = nullptr);
     void setVisibleLines(int lines);
+    void setHistory(InputHistory *history) { m_history = history; }
     int visibleLines() const { return m_lines; }
 
 signals:
@@ -38,9 +42,12 @@ protected:
     QSize sizeHint() const override;
 
 private:
-    QStringList m_history;
-    int m_pos = 0;	// index into m_history; == size() for the text being typed
-    QString m_draft;
+    void recall(const QString &text);
+
+    InputHistory *m_history = nullptr;
+    QString m_searchPrefix;
+    bool m_searching = false;	// Alt+P/Alt+N in a row use one prefix
+    bool m_recalling = false;
     int m_lines = 4;
 };
 
@@ -108,7 +115,8 @@ private:
     QSplitter *m_splitter;
     QPlainTextEdit *m_output;
     SearchBar *m_search;
-    std::unique_ptr<Scrollback> m_history;
+    std::unique_ptr<Scrollback> m_scrollback;
+    std::unique_ptr<InputHistory> m_inputHistory;
     QLabel *m_prompt;
     QComboBox *m_mode;
     QLabel *m_targetLabel;

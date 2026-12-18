@@ -44,6 +44,7 @@ private slots:
     void highlightDialog();
     void tfrcHighlights();
     void links();
+    void commandHistory();
 
 public slots:
     void openedUrl(const QUrl &url) { m_opened << url; }
@@ -453,6 +454,75 @@ void TestGui::links()
     }
     QDesktopServices::unsetUrlHandler(QStringLiteral("https"));
     QDesktopServices::unsetUrlHandler(QStringLiteral("http"));
+}
+
+// tf's ways through the lines sent, in a tab's input box.
+void TestGui::commandHistory()
+{
+    TfStyle style;
+    InputFormats formats;
+    QStringList sent;
+    {
+        WorldTab tab(QStringLiteral("historytest"), &style, &formats);
+        tab.resize(700, 400);
+        tab.show();
+        connect(&tab, &WorldTab::lineEntered, this,
+                [&](const QString &, const QString &line) { sent << line; });
+        for (const char *l : {"look", "page Bob=hi", "north", "page Ann=yo"})
+            typeLine(&tab, QString::fromLatin1(l));
+        QCOMPARE(sent.size(), 4);
+        InputBox *in = tab.input();
+
+        QTest::keyClicks(in, QStringLiteral("draft"));
+        QTest::keyClick(in, Qt::Key_Up);
+        QCOMPARE(in->toPlainText(), QStringLiteral("page Ann=yo"));
+        QTest::keyClick(in, Qt::Key_Up);
+        QCOMPARE(in->toPlainText(), QStringLiteral("north"));
+        QTest::keyClick(in, Qt::Key_P, Qt::ControlModifier);	// tf's ^P
+        QCOMPARE(in->toPlainText(), QStringLiteral("page Bob=hi"));
+        QTest::keyClick(in, Qt::Key_N, Qt::ControlModifier);	// ^N
+        QTest::keyClick(in, Qt::Key_Down);
+        QTest::keyClick(in, Qt::Key_Down);
+        QCOMPARE(in->toPlainText(), QStringLiteral("draft"));	// what was being typed
+
+        // Enter sends a recalled line again
+        QTest::keyClick(in, Qt::Key_Up);
+        QTest::keyClick(in, Qt::Key_Up);
+        QTest::keyClick(in, Qt::Key_Return);
+        QCOMPARE(sent.last(), QStringLiteral("north"));
+        QVERIFY(in->toPlainText().isEmpty());
+
+        // Alt+P: earlier lines starting with what's typed (tf's Esc-p)
+        QTest::keyClicks(in, QStringLiteral("pa"));
+        QTest::keyClick(in, Qt::Key_P, Qt::AltModifier);
+        QCOMPARE(in->toPlainText(), QStringLiteral("page Ann=yo"));
+        QTest::keyClick(in, Qt::Key_P, Qt::AltModifier);
+        QCOMPARE(in->toPlainText(), QStringLiteral("page Bob=hi"));
+        QTest::keyClick(in, Qt::Key_N, Qt::AltModifier);
+        QCOMPARE(in->toPlainText(), QStringLiteral("page Ann=yo"));
+        in->clear();
+
+        // in a box of several lines, the arrows move between them first
+        QTest::keyClicks(in, QStringLiteral("one"));
+        QTest::keyClick(in, Qt::Key_Return, Qt::ShiftModifier);
+        QTest::keyClicks(in, QStringLiteral("two"));
+        QTest::keyClick(in, Qt::Key_Up);
+        QCOMPARE(in->toPlainText(), QStringLiteral("one\ntwo"));	// moved up, no recall
+        QCOMPARE(in->textCursor().blockNumber(), 0);
+        QTest::keyClick(in, Qt::Key_Up);
+        QCOMPARE(in->toPlainText(), QStringLiteral("north"));	// now it recalls
+        in->clear();
+    }
+    // the next run has them
+    WorldTab again(QStringLiteral("historytest"), &style, &formats);
+    again.show();
+    QTest::keyClick(again.input(), Qt::Key_Up);
+    QCOMPARE(again.input()->toPlainText(), QStringLiteral("north"));
+    // each world has its own
+    WorldTab other(QStringLiteral("someotherworld"), &style, &formats);
+    other.show();
+    QTest::keyClick(other.input(), Qt::Key_Up);
+    QVERIFY(other.input()->toPlainText().isEmpty());
 }
 
 QTEST_MAIN(TestGui)

@@ -4,6 +4,7 @@
 #include "worldtab.h"
 
 #include "core/links.h"
+#include "core/inputhistory.h"
 #include "core/scrollback.h"
 #include "searchbar.h"
 #include "tfstyle.h"
@@ -38,6 +39,11 @@ InputBox::InputBox(QWidget *parent) : QPlainTextEdit(parent)
     setWordWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
     setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    // typing ends a search and leaves the history where it was
+    connect(this, &QPlainTextEdit::textChanged, this, [this] {
+        if (!m_recalling)
+            m_searching = false;
+    });
 }
 
 void InputBox::setVisibleLines(int lines)
@@ -53,53 +59,74 @@ QSize InputBox::sizeHint() const
     return QSize(QPlainTextEdit::sizeHint().width(), m_lines * fm.lineSpacing() + margins);
 }
 
+void InputBox::recall(const QString &text)
+{
+    m_recalling = true;
+    setPlainText(text);
+    moveCursor(QTextCursor::End);
+    m_recalling = false;
+}
+
 void InputBox::keyPressEvent(QKeyEvent *event)
 {
-    const bool plain = !(event->modifiers() & (Qt::ShiftModifier | Qt::ControlModifier
-                                               | Qt::AltModifier | Qt::MetaModifier));
+    const Qt::KeyboardModifiers mods = event->modifiers() & ~Qt::KeypadModifier;
+    const bool plain = mods == Qt::NoModifier;
+    QString text;
+    auto back = [&] { return m_history && m_history->back(toPlainText(), &text); };
+    auto forward = [&] { return m_history && m_history->forward(&text); };
+    auto search = [&](bool backward) {
+        if (!m_history)
+            return false;
+        if (!m_searching) {	// the prefix is what was typed before the cursor
+            m_searchPrefix = toPlainText().left(textCursor().position());
+            m_searching = true;
+        }
+        return backward ? m_history->searchBack(m_searchPrefix, toPlainText(), &text)
+                        : m_history->searchForward(m_searchPrefix, &text);
+    };
+
     switch (event->key()) {
     case Qt::Key_Return:
     case Qt::Key_Enter:
-        if (event->modifiers() & Qt::ShiftModifier)
+        if (mods & Qt::ShiftModifier)
             break;	// a new line in the box
         {
-            const QString text = toPlainText();
-            if (!text.isEmpty() && (m_history.isEmpty() || m_history.last() != text))
-                m_history.append(text);
-            if (m_history.size() > 500)
-                m_history.removeFirst();
-            m_pos = int(m_history.size());
-            m_draft.clear();
-            emit submitted(text);
+            const QString line = toPlainText();
+            if (m_history)
+                m_history->add(line);
+            m_searching = false;
+            emit submitted(line);
         }
         return;
     case Qt::Key_Up:
-        if (plain) {
-            QTextCursor c = textCursor();
-            if (!c.movePosition(QTextCursor::Up)) {	// on the first line
-                if (m_pos > 0) {
-                    if (m_pos == m_history.size())
-                        m_draft = toPlainText();
-                    setPlainText(m_history.at(--m_pos));
-                    moveCursor(QTextCursor::End);
-                }
-                return;
-            }
-        }
-        break;
     case Qt::Key_Down:
         if (plain) {
+            const bool up = event->key() == Qt::Key_Up;
             QTextCursor c = textCursor();
-            if (!c.movePosition(QTextCursor::Down)) {	// on the last line
-                if (m_pos < m_history.size()) {
-                    ++m_pos;
-                    setPlainText(m_pos == m_history.size() ? m_draft : m_history.at(m_pos));
-                    moveCursor(QTextCursor::End);
-                }
+            // inside several lines the arrows move; at the edge they recall
+            if (!c.movePosition(up ? QTextCursor::Up : QTextCursor::Down)) {
+                if (up ? back() : forward())
+                    recall(text);
                 return;
             }
         }
         break;
+    case Qt::Key_P:
+    case Qt::Key_N: {
+        const bool p = event->key() == Qt::Key_P;
+        if (mods == Qt::ControlModifier) {	// tf's ^P and ^N
+            if (p ? back() : forward())
+                recall(text);
+            return;
+        }
+        if (mods == Qt::AltModifier) {	// tf's Esc-p and Esc-n
+            if (search(p))
+                recall(text);
+            m_searching = true;	// recall() kept it; keep it after no match too
+            return;
+        }
+        break;
+    }
     case Qt::Key_PageUp:
     case Qt::Key_PageDown:
         if (plain) {
@@ -163,10 +190,13 @@ WorldTab::WorldTab(const QString &world, const TfStyle *style, const InputFormat
                             "and the server's limit"));
 
     m_input = new InputBox;
+    m_inputHistory = std::make_unique<InputHistory>(world, true);
+    m_input->setHistory(m_inputHistory.get());
     m_input->setAccessibleName(world.isEmpty() ? tr("Command for tf")
                                                : tr("Command for %1").arg(world));
     m_input->setToolTip(tr("Enter sends. Shift+Enter starts a new line; each line is sent "
-                           "on its own."));
+                           "on its own. Up and Down (or Ctrl+P and Ctrl+N) go through the lines "
+                           "sent; Alt+P and Alt+N find ones starting with what you typed."));
     m_input->setToolTipDuration(4000);
     m_inputPalette = m_input->palette();
     m_lengthPalette = m_length->palette();
@@ -343,9 +373,9 @@ int WorldTab::loadHistory(int maxLines)
 {
     if (m_world.isEmpty())
         return 0;
-    if (!m_history)
-        m_history = std::make_unique<Scrollback>(m_world);
-    const Scrollback::Loaded saved = m_history->load(maxLines);
+    if (!m_scrollback)
+        m_scrollback = std::make_unique<Scrollback>(m_world);
+    const Scrollback::Loaded saved = m_scrollback->load(maxLines);
     if (saved.lines.isEmpty())
         return 0;
     for (const StyledLine &l : saved.lines)
@@ -363,8 +393,8 @@ int WorldTab::loadHistory(int maxLines)
 void WorldTab::clearHistory()
 {
     clearOutput();
-    if (m_history)
-        m_history->clear();
+    if (m_scrollback)
+        m_scrollback->clear();
 }
 
 void WorldTab::openSearch()
@@ -375,9 +405,9 @@ void WorldTab::openSearch()
 void WorldTab::appendLine(const StyledLine &line, bool save)
 {
     if (save && !m_world.isEmpty()) {
-        if (!m_history)
-            m_history = std::make_unique<Scrollback>(m_world);
-        m_history->append(line);
+        if (!m_scrollback)
+            m_scrollback = std::make_unique<Scrollback>(m_world);
+        m_scrollback->append(line);
     }
     QScrollBar *bar = m_output->verticalScrollBar();
     const bool atBottom = bar->value() >= bar->maximum() - 2;

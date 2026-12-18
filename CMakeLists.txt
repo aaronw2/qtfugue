@@ -43,6 +43,7 @@ qt_add_library(qtfugue_app STATIC
     src/core/commandbutton.cpp src/core/commandbutton.h
     src/core/highlightrule.cpp src/core/highlightrule.h
     src/core/inputformat.cpp src/core/inputformat.h
+    src/core/inputhistory.cpp src/core/inputhistory.h
     src/core/links.cpp src/core/links.h
     src/core/scrollback.cpp src/core/scrollback.h
     src/core/tfrc.cpp src/core/tfrc.h

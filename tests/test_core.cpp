@@ -6,6 +6,7 @@
 
 #include "core/highlightrule.h"
 #include "core/inputformat.h"
+#include "core/inputhistory.h"
 #include "core/links.h"
 #include "core/scrollback.h"
 #include "core/tfrc.h"
@@ -36,6 +37,9 @@ private slots:
     void rulesSaved();
     void links_data();
     void links();
+    void historyBackForward();
+    void historySearch();
+    void historySaved();
     void compose();
     void longest();
     void historyRoundTrip();
@@ -416,6 +420,78 @@ void TestCore::links()
     }
     QCOMPARE(texts, found);
     QCOMPARE(gotUrls, urls);
+}
+
+void TestCore::historyBackForward()
+{
+    InputHistory h;
+    for (const char *l : {"look", "north", "north", "", "say hi"})
+        h.add(QString::fromLatin1(l));
+    QCOMPARE(h.lines(), QStringList({"look", "north", "say hi"}));	// no repeats or blanks
+    QString got;
+    QVERIFY(!h.forward(&got));	// nothing newer than what's being typed
+    QVERIFY(h.back(QStringLiteral("half-typ"), &got));
+    QCOMPARE(got, QStringLiteral("say hi"));
+    QVERIFY(h.back(got, &got));
+    QCOMPARE(got, QStringLiteral("north"));
+    QVERIFY(h.back(got, &got));
+    QCOMPARE(got, QStringLiteral("look"));
+    QVERIFY(!h.back(got, &got));	// the oldest
+    QVERIFY(h.forward(&got));
+    QCOMPARE(got, QStringLiteral("north"));
+    QVERIFY(h.forward(&got));
+    QVERIFY(h.forward(&got));
+    QCOMPARE(got, QStringLiteral("half-typ"));	// back to what was being typed
+    QVERIFY(!h.browsing());
+    // sending a line starts again from the newest
+    QVERIFY(h.back(QString(), &got));
+    h.add(QStringLiteral("say hi"));
+    QVERIFY(h.back(QString(), &got));
+    QCOMPARE(got, QStringLiteral("say hi"));
+}
+
+void TestCore::historySearch()
+{
+    InputHistory h;
+    for (const char *l : {"page Bob=hi", "look", "page Ann=yo", "page Bob=hi again", "north"})
+        h.add(QString::fromLatin1(l));
+    QString got;
+    QVERIFY(h.searchBack(QStringLiteral("page"), QStringLiteral("page"), &got));
+    QCOMPARE(got, QStringLiteral("page Bob=hi again"));
+    QVERIFY(h.searchBack(QStringLiteral("page"), got, &got));
+    QCOMPARE(got, QStringLiteral("page Ann=yo"));
+    QVERIFY(h.searchBack(QStringLiteral("page"), got, &got));
+    QCOMPARE(got, QStringLiteral("page Bob=hi"));
+    QVERIFY(!h.searchBack(QStringLiteral("page"), got, &got));
+    QVERIFY(h.searchForward(QStringLiteral("page"), &got));
+    QCOMPARE(got, QStringLiteral("page Ann=yo"));
+    QVERIFY(h.searchForward(QStringLiteral("page"), &got));
+    QVERIFY(h.searchForward(QStringLiteral("page"), &got));
+    QCOMPARE(got, QStringLiteral("page"));	// what was typed
+    QVERIFY(!h.searchBack(QStringLiteral("xyz"), QString(), &got));
+}
+
+void TestCore::historySaved()
+{
+    QString file;
+    {
+        InputHistory h(QStringLiteral("Taps"), true);
+        h.add(QStringLiteral("connect me"));
+        h.add(QStringLiteral("two\nlines"));
+        file = h.fileName();
+        for (int i = 0; i < InputHistory::Max + 10; ++i)
+            h.add(QStringLiteral("line %1").arg(i));
+    }
+    InputHistory again(QStringLiteral("taps"), true);	// names ignore case
+    QCOMPARE(again.lines().size(), InputHistory::Max);
+    QCOMPARE(again.lines().last(), QStringLiteral("line %1").arg(InputHistory::Max + 9));
+    const auto perms = QFile::permissions(file);
+    QVERIFY(!(perms & (QFile::ReadGroup | QFile::ReadOther)));	// private
+    InputHistory other(QStringLiteral("elsewhere"), true);
+    QVERIFY(other.lines().isEmpty());
+    InputHistory tf(QString(), true);	// tf's own tab has one too
+    tf.add(QStringLiteral("/help"));
+    QCOMPARE(InputHistory(QString(), true).lines(), QStringList{QStringLiteral("/help")});
 }
 
 void TestCore::compose()
