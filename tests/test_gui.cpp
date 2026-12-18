@@ -29,7 +29,10 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QCheckBox>
+#include <QDialogButtonBox>
+#include <QListWidget>
 #include <QTextBlock>
+#include <QTimer>
 
 class TestGui : public QObject {
     Q_OBJECT
@@ -38,6 +41,7 @@ private slots:
     void twoWorlds();
     void restored();
     void highlightDialog();
+    void tfrcHighlights();
 };
 
 static QByteArray readUntil(QTcpSocket *s, const QByteArray &until, int ms = 5000)
@@ -332,6 +336,50 @@ void TestGui::highlightDialog()
     if (!shot.isEmpty())
         QVERIFY(dlg.grab().save(QString(shot).replace(QLatin1String(".png"),
                                                       QLatin1String("-highlights.png"))));
+}
+
+// The .tfrc's highlights show in the dialog, and an edit goes back into it.
+void TestGui::tfrcHighlights()
+{
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral(".tfrc"));
+    const QByteArray line = "/def -p2 -F -P0Cmagenta -mregexp -t'\\<\\S+ cinfo\\'s you\\>'";
+    {
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("/addworld taps example.org 2069\n" + line + "\n/load stdlib.tf\n");
+    }
+    Engine engine;	// not started: the file is what's tested
+    MainWindow window(&engine);
+    window.setTfrcPath(path);
+    window.show();
+
+    QString listed;
+    bool ticked = false;
+    QTimer::singleShot(0, this, [&] {
+        auto *dlg = qobject_cast<HighlightDialog *>(QApplication::activeModalWidget());
+        QVERIFY(dlg);
+        auto *list = dlg->findChild<QListWidget *>();
+        QCOMPARE(list->count(), 1);
+        listed = list->item(0)->text();
+        list->setCurrentRow(0);
+        ticked = dlg->findChild<QCheckBox *>(QStringLiteral("inTfrc"))->isChecked();
+        dlg->findChild<QCheckBox *>(QStringLiteral("bold"))->setChecked(true);
+        dlg->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();
+    });
+    window.editHighlights();
+    QCOMPARE(listed, QStringLiteral("\\<\\S+ cinfo's you\\>   (.tfrc)"));
+    QVERIFY(ticked);
+
+    QFile f(path);
+    QVERIFY(f.open(QIODevice::ReadOnly));
+    QCOMPARE(f.readAll(), QByteArray("/addworld taps example.org 2069\n"
+                                     "/def -p2 -F -P0BCmagenta -mregexp -t'\\<\\S+ cinfo\\'s you\\>'\n"
+                                     "/load stdlib.tf\n"));
+    QVERIFY(QFile::exists(path + QStringLiteral(".qtfugue-backup")));
+    // and QtFugue's own settings didn't get a copy
+    QSettings s;
+    QCOMPARE(Highlights::load(s).size(), 0);
 }
 
 QTEST_MAIN(TestGui)

@@ -7,12 +7,15 @@
 #include "core/highlightrule.h"
 #include "core/inputformat.h"
 #include "core/scrollback.h"
+#include "core/tfrc.h"
 
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QSettings>
 #include <QStandardPaths>
+#include <QRegularExpression>
+#include <QTemporaryDir>
 #include <QTest>
 
 class TestCore : public QObject {
@@ -23,6 +26,12 @@ private slots:
     void quoting();
     void ruleCommands();
     void ruleProblems();
+    void tfCase();
+    void parseTfrcLine();
+    void parseNotHighlights();
+    void rewriteTfrcLine();
+    void tfrcFileSave();
+    void tfrcFileRefusesChanged();
     void rulesSaved();
     void compose();
     void longest();
@@ -54,8 +63,26 @@ void TestCore::colorNames()
 
 void TestCore::quoting()
 {
-    QCOMPARE(Highlights::tfQuote(QStringLiteral("(\\S+) pages")), QStringLiteral("'(\\\\S+) pages'"));
+    // only what tf would misread is escaped
+    QCOMPARE(Highlights::tfQuote(QStringLiteral("(\\S+) pages")), QStringLiteral("'(\\S+) pages'"));
     QCOMPARE(Highlights::tfQuote(QStringLiteral("it's")), QStringLiteral("'it\\'s'"));
+    // whatever is quoted, tf reads back the same string
+    auto tfRead = [](const QString &q) {	// tf's stringliteral()
+        QString out;
+        for (int i = 1; i < q.size() - 1; ++i) {
+            if (q.at(i) == QLatin1Char('\\') && (q.at(i + 1) == q.at(0) || q.at(i + 1) == QLatin1Char('\\')))
+                ++i;
+            else if (q.at(i) == q.at(0))
+                return QStringLiteral("<ended early>");
+            out += q.at(i);
+        }
+        return out;
+    };
+    for (const char *s : {"a\\\\b", "end\\", "\\'", "''", "\\\\\\", "\\<x\\>", "plain", ""}) {
+        const QString str = QString::fromLatin1(s);
+        QCOMPARE(tfRead(Highlights::tfQuote(str)), str);
+        QCOMPARE(tfRead(Highlights::tfQuote(str, QLatin1Char('"'))), str);
+    }
 }
 
 void TestCore::ruleCommands()
@@ -65,6 +92,7 @@ void TestCore::ruleCommands()
     a.part = 1;
     a.foreground = 12;
     a.bold = true;
+    a.priority = 5;
     HighlightRule b;
     b.pattern = QStringLiteral("dragon");
     b.caseInsensitive = true;
@@ -72,18 +100,22 @@ void TestCore::ruleCommands()
     b.foreground = 214;
     b.background = 232;
     b.world = QStringLiteral("alpha");
+    b.priority = 3;
+    HighlightRule inTfrc = b;	// the .tfrc's rules are defined by the .tfrc
+    inTfrc.inTfrc = true;
     HighlightRule off = a;
     off.enabled = false;
     HighlightRule broken = a;
     broken.pattern = QStringLiteral("(unclosed");
 
-    const QStringList cmds = Highlights::tfCommands({a, b, off, broken});
+    const QStringList cmds = Highlights::tfCommands({a, b, off, broken, inTfrc});
     QCOMPARE(cmds.size(), 3);
     QCOMPARE(cmds.at(0), QStringLiteral("/purge -mglob qtfugue_hl_*"));
-    QCOMPARE(cmds.at(1), QStringLiteral("/def -p1004 -F -q -P1BCbrightblue -mregexp "
-                                        "-t'^(\\\\S+) pages, ' qtfugue_hl_1"));
-    QCOMPARE(cmds.at(2), QStringLiteral("/def -p1003 -F -q -aCrgb530,Cbggray0 -walpha -mregexp "
-                                        "-t'(?i)dragon' qtfugue_hl_2"));
+    // tf ignores case in a pattern without capitals: "(?-i)" keeps case here
+    QCOMPARE(cmds.at(1), QStringLiteral("/def -p5 -F -q -P1BCbrightblue -mregexp "
+                                        "-t'(?-i)^(\\S+) pages, ' qtfugue_hl_1"));
+    QCOMPARE(cmds.at(2), QStringLiteral("/def -p3 -F -q -aCrgb530,Cbggray0 -walpha -mregexp "
+                                        "-t'dragon' qtfugue_hl_2"));
 }
 
 void TestCore::ruleProblems()
@@ -99,6 +131,221 @@ void TestCore::ruleProblems()
     r.part = 1;
     r.world = QStringLiteral("two words");
     QVERIFY(!r.problem().isEmpty());
+}
+
+void TestCore::tfCase()
+{
+    using Highlights::tfRegex;
+    QVERIFY(tfRegex(QStringLiteral("bob")).match(QStringLiteral("BOB")).hasMatch());
+    QVERIFY(!tfRegex(QStringLiteral("Bob")).match(QStringLiteral("bob")).hasMatch());
+    QVERIFY(!tfRegex(QStringLiteral("(?-i)bob")).match(QStringLiteral("BOB")).hasMatch());
+    QVERIFY(tfRegex(QStringLiteral("(?i)Bob")).match(QStringLiteral("bob")).hasMatch());
+    QVERIFY(!Highlights::tfCaseSensitive(QStringLiteral("\\S+ \\W")));	// escapes don't count
+    HighlightRule r;
+    r.pattern = QStringLiteral("Bob");
+    r.caseInsensitive = true;
+    QCOMPARE(r.effectivePattern(), QStringLiteral("(?i)Bob"));
+    r.pattern = QStringLiteral("bob");
+    QCOMPARE(r.effectivePattern(), QStringLiteral("bob"));
+    r.caseInsensitive = false;
+    QCOMPARE(r.effectivePattern(), QStringLiteral("(?-i)bob"));
+    r.pattern = QStringLiteral("^\\d+$");	// no letters: nothing to add
+    QCOMPARE(r.effectivePattern(), QStringLiteral("^\\d+$"));
+}
+
+// the line from the user's request
+static const char *const CINFO = "/def -p2 -F -P0Cmagenta -mregexp -t'\\<\\S+ cinfo\\'s you\\>'";
+
+void TestCore::parseTfrcLine()
+{
+    HighlightRule r;
+    QVERIFY(TfDef::parseHighlight(QString::fromLatin1(CINFO), &r));
+    QCOMPARE(r.pattern, QStringLiteral("\\<\\S+ cinfo's you\\>"));	// tf's unescaping
+    QCOMPARE(r.priority, 2);
+    QCOMPARE(r.part, 0);
+    QCOMPARE(r.foreground, 5);	// magenta
+    QCOMPARE(r.background, -1);
+    QVERIFY(r.caseInsensitive);	// no capitals: tf ignores case
+    QVERIFY(r.enabled);
+    QVERIFY(r.inTfrc);
+    QVERIFY(r.problem().isEmpty());
+    QVERIFY(Highlights::tfRegex(r.effectivePattern()).match(QStringLiteral("<Bob cinfo's you>")).hasMatch());
+
+    QVERIFY(TfDef::parseHighlight(QStringLiteral("/def -p1 -F -P2BuCrgb530,Cbggray3 -wtaps -mregexp "
+                                                 "-t\"(\\w+) (\\w+)\" hl_two ="), &r));
+    QCOMPARE(r.part, 2);
+    QVERIFY(r.bold && r.underline);
+    QCOMPARE(r.foreground, 214);
+    QCOMPARE(r.background, 235);
+    QCOMPARE(r.world, QStringLiteral("taps"));
+    QVERIFY(TfDef::parseHighlight(QStringLiteral(";/def -aCred -mregexp -t'x'"), &r));
+    QVERIFY(!r.enabled);
+    QCOMPARE(r.part, int(HighlightRule::WholeLine));
+    QCOMPARE(r.priority, 10);	// no -p: QtFugue's default, and tf's is 1... see rewrite
+    QVERIFY(TfDef::parseHighlight(QStringLiteral("/def -mregexp -P0Cred -t'(?i)Bob'"), &r));
+    QVERIFY(r.caseInsensitive);
+    QCOMPARE(r.pattern, QStringLiteral("Bob"));
+}
+
+void TestCore::parseNotHighlights()
+{
+    HighlightRule r;
+    const char *const others[] = {
+        "/def -mregexp -t'x' -P0Cred hl = /echo hi",	// a body
+        "/def -mglob -t'x*' -P0Cred",			// not a regexp
+        "/def -t'x' -P0Cred",				// %matching decides: unknown
+        "/def -mregexp -t'x' -P0hCred",			// h: tf's hilite attribute
+        "/def -mregexp -t'x' -P0Cnosuchcolour",
+        "/def -mregexp -t'x' -agCred",			// a gag
+        "/def -mregexp -t'x' -n1 -P0Cred",		// fires once
+        "/def -mregexp -P0Cred",			// no trigger
+        "/def -mregexp -t'x' foo",			// no attributes
+        "/def -mregexp -t'unclosed -P0Cred",
+        "/addworld x y 1",
+        "; a comment",
+    };
+    for (const char *line : others)
+        QVERIFY2(!TfDef::parseHighlight(QString::fromLatin1(line), &r), line);
+}
+
+void TestCore::rewriteTfrcLine()
+{
+    const QString cinfo = QString::fromLatin1(CINFO);
+    HighlightRule r;
+    QVERIFY(TfDef::parseHighlight(cinfo, &r));
+    QCOMPARE(TfDef::rewrite(cinfo, r), cinfo);	// unchanged: byte for byte
+    r.foreground = 1;
+    QCOMPARE(TfDef::rewrite(cinfo, r),
+             QStringLiteral("/def -p2 -F -P0Cred -mregexp -t'\\<\\S+ cinfo\\'s you\\>'"));
+    r.part = HighlightRule::WholeLine;
+    r.bold = true;
+    r.world = QStringLiteral("taps");
+    r.priority = 7;
+    r.enabled = false;
+    QCOMPARE(TfDef::rewrite(cinfo, r),
+             QStringLiteral(";/def -p7 -F -aBCred -mregexp -wtaps -t'\\<\\S+ cinfo\\'s you\\>'"));
+    // a name, a quote style and an -w kept; -w removed when cleared
+    const QString named = QStringLiteral("/def -wtaps -mregexp -P1Cgreen -t\"^(\\w+) says\" hl_says");
+    QVERIFY(TfDef::parseHighlight(named, &r));
+    r.world.clear();
+    r.foreground = 2;
+    r.bold = true;
+    QCOMPARE(TfDef::rewrite(named, r),
+             QStringLiteral("/def -p10 -mregexp -P1BCgreen -t\"^(\\w+) says\" hl_says"));
+    // the trigger as tf holds it, removed exactly
+    QCOMPARE(TfDef::purgeCommand(cinfo),
+             QStringLiteral("/purge -msimple -p2 -F -t'\\<\\S+ cinfo\\'s you\\>'"));
+    // a new rule
+    HighlightRule n;
+    n.pattern = QStringLiteral("Bob");
+    n.caseInsensitive = true;
+    n.foreground = 9;
+    QCOMPARE(TfDef::rewrite(QString(), n), QStringLiteral("/def -p10 -F -P0Cbrightred -mregexp -t'(?i)Bob'"));
+}
+
+static QByteArray readAll(const QString &path)
+{
+    QFile f(path);
+    return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+}
+
+void TestCore::tfrcFileSave()
+{
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral(".tfrc"));
+    const QByteArray original =
+        "; my config\r\n"
+        "/addworld -Tlp.tiny taps example.org 2069 secret\r\n"
+        "/def -p2 -F -P0Cmagenta -mregexp -t'\\<\\S+ cinfo\\'s you\\>'\r\n"
+        "/def -p3 -F -P0Cgreen -mregexp -t'^You sense' \\\r\n"	// continued: left alone
+        "   hl_sense\r\n"
+        "/def -p1 -F -aCred -mregexp -t'^\\[OOC\\]'\r\n"
+        "/load stdlib.tf\r\n";
+    {
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(original);
+    }
+    QFile::setPermissions(path, QFile::ReadOwner | QFile::WriteOwner);
+
+    TfrcFile tfrc;
+    QVERIFY(tfrc.load(path));
+    QList<HighlightRule> rules = tfrc.highlights();
+    QCOMPARE(rules.size(), 2);	// cinfo and OOC
+    QCOMPARE(rules.at(0).tfrcLine, 2);
+    QCOMPARE(rules.at(1).tfrcLine, 5);
+
+    QStringList cmds;
+    QString error;
+    QVERIFY(tfrc.save(rules, &cmds, &error));	// nothing changed: nothing written
+    QVERIFY(cmds.isEmpty());
+    QVERIFY(!QFile::exists(path + QStringLiteral(".qtfugue-backup")));
+
+    rules[0].foreground = 1;	// cinfo: red
+    rules.removeAt(1);		// OOC: gone
+    HighlightRule added;
+    added.pattern = QStringLiteral("dragon");
+    added.caseInsensitive = true;
+    added.foreground = 3;
+    added.inTfrc = true;
+    rules << added;
+    QVERIFY2(tfrc.save(rules, &cmds, &error), qPrintable(error));
+    QCOMPARE(readAll(path),
+             QByteArray("; my config\r\n"
+                        "/addworld -Tlp.tiny taps example.org 2069 secret\r\n"
+                        "/def -p2 -F -P0Cred -mregexp -t'\\<\\S+ cinfo\\'s you\\>'\r\n"
+                        "/def -p3 -F -P0Cgreen -mregexp -t'^You sense' \\\r\n"
+                        "   hl_sense\r\n"
+                        "/load stdlib.tf\r\n"
+                        "/def -p10 -F -P0Cyellow -mregexp -t'dragon'\r\n"));
+    QCOMPARE(cmds, QStringList({
+        QStringLiteral("/purge -msimple -p2 -F -t'\\<\\S+ cinfo\\'s you\\>'"),
+        QStringLiteral("/def -p2 -F -P0Cred -mregexp -t'\\<\\S+ cinfo\\'s you\\>'"),
+        QStringLiteral("/purge -msimple -p1 -F -t'^\\[OOC\\]'"),
+        QStringLiteral("/def -p10 -F -P0Cyellow -mregexp -t'dragon'"),
+    }));
+    // the backup is the file as it was, as private as it was
+    const QString backup = path + QStringLiteral(".qtfugue-backup");
+    QCOMPARE(readAll(backup), original);
+    const auto priv = QFile::ReadOwner | QFile::WriteOwner;
+    QCOMPARE(QFile::permissions(path) & (priv | QFile::ReadGroup | QFile::ReadOther), priv);
+    QCOMPARE(QFile::permissions(backup) & (priv | QFile::ReadGroup | QFile::ReadOther), priv);
+
+    // after saving, the lines are where the file has them now
+    rules = tfrc.highlights();
+    QCOMPARE(rules.size(), 2);
+    QCOMPARE(rules.at(1).tfrcLine, 6);
+    rules[1].enabled = false;	// turning one off comments it out
+    QVERIFY(tfrc.save(rules, &cmds, &error));
+    QVERIFY(readAll(path).endsWith(";/def -p10 -F -P0Cyellow -mregexp -t'dragon'\r\n"));
+    QCOMPARE(cmds, QStringList({QStringLiteral("/purge -msimple -p10 -F -t'dragon'")}));
+}
+
+void TestCore::tfrcFileRefusesChanged()
+{
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("tfrc"));
+    {
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("/def -p2 -F -P0Cmagenta -mregexp -t'x'\n");
+    }
+    TfrcFile tfrc;
+    QVERIFY(tfrc.load(path));
+    QList<HighlightRule> rules = tfrc.highlights();
+    {
+        QFile f(path);	// someone edits it meanwhile
+        QVERIFY(f.open(QIODevice::Append));
+        f.write("/def -p1 -F -P0Cred -mregexp -t'y'\n");
+    }
+    rules[0].foreground = 1;
+    QStringList cmds;
+    QString error;
+    QVERIFY(!tfrc.save(rules, &cmds, &error));
+    QVERIFY(error.contains(QLatin1String("changed")));
+    QVERIFY(cmds.isEmpty());
+    QVERIFY(readAll(path).contains("Cmagenta"));	// untouched
+    QVERIFY(!QFile::exists(path + QStringLiteral(".qtfugue-backup")));
 }
 
 void TestCore::rulesSaved()

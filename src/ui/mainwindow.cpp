@@ -6,6 +6,7 @@
 #include "buttonsdialog.h"
 #include "highlightdialog.h"
 #include "inputformatsdialog.h"
+#include "core/tfrc.h"
 #include "worldtab.h"
 
 #include <QAction>
@@ -470,16 +471,48 @@ void MainWindow::applyHighlights()
 
 void MainWindow::editHighlights()
 {
-    HighlightDialog dlg(m_rules, m_worlds, &m_style, this);
-    auto apply = [this](const QList<HighlightRule> &rules) {
-        m_rules = rules;
-        QSettings s;
-        Highlights::save(s, m_rules);
-        applyHighlights();
-    };
-    connect(&dlg, &HighlightDialog::applied, this, apply);
-    if (dlg.exec() == QDialog::Accepted)
-        apply(dlg.rules());
+    TfrcFile tfrc;
+    tfrc.load(m_tfrcPath);
+    HighlightDialog dlg(tfrc.highlights() + m_rules, m_worlds, &m_style,
+                        tfrc.exists() ? tfrc.path() : QString(), this);
+    dlg.setApplier([this, &dlg, &tfrc](const QList<HighlightRule> &rules) {
+        QList<HighlightRule> saved;
+        if (!saveHighlights(&tfrc, rules, &saved))
+            return false;
+        dlg.setRules(saved);
+        return true;
+    });
+    dlg.exec();
+}
+
+// The .tfrc's rules go back into the .tfrc, the others into QtFugue's
+// settings; then the running tf is brought in line with both.
+bool MainWindow::saveHighlights(TfrcFile *tfrc, const QList<HighlightRule> &rules,
+                                QList<HighlightRule> *saved)
+{
+    QList<HighlightRule> mine, theirs;
+    for (const HighlightRule &r : rules)
+        (r.inTfrc ? theirs : mine) << r;
+    QStringList tfCommands;
+    if (tfrc->exists()) {
+        QString error;
+        // fails if the file changed since the dialog read it
+        if (!tfrc->save(theirs, &tfCommands, &error)) {
+            QMessageBox::warning(this, tr("Highlights"), error);
+            return false;
+        }
+    } else if (!theirs.isEmpty()) {
+        QMessageBox::warning(this, tr("Highlights"), tr("There is no .tfrc to save rules in."));
+        return false;
+    }
+    for (const QString &c : std::as_const(tfCommands))
+        runCommand(c);
+    m_rules = mine;
+    QSettings s;
+    Highlights::save(s, m_rules);
+    applyHighlights();
+    *saved = tfrc->highlights() + m_rules;
+    return true;
 }
 
 void MainWindow::editInputFormats()

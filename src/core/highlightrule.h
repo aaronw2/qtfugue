@@ -6,6 +6,7 @@
 #include <QString>
 #include <QStringList>
 
+class QRegularExpression;
 class QSettings;
 
 // A highlight rule: a regular expression and how to show what it matches.
@@ -23,17 +24,26 @@ struct HighlightRule {
     bool bold = false;
     bool underline = false;
     QString world;	// empty: every world
+    int priority = 10;	// tf's -p: where rules overlap, the higher wins
+
+    // where the rule lives: QtFugue's settings, or a /def line in the .tfrc
+    bool inTfrc = false;
+    int tfrcLine = -1;	// its line in the .tfrc as read, -1 for a new one
+    QString tfrcText;	// that line as read
 
     bool hasStyle() const { return foreground >= 0 || background >= 0 || bold || underline; }
     // tf's attribute string, e.g. "BCred,Cbgrgb001"
     QString tfAttributes() const;
     // tf's attribute bits (engine/tf.h), for previews
     quint32 attrBits() const;
-    // The pattern as tf and QRegularExpression see it ("(?i)" added)
+    // The pattern as tf sees it: tf ignores case unless the pattern has a
+    // capital letter, so "(?i)" or "(?-i)" is added where that differs.
     QString effectivePattern() const;
     // Why the rule can't be defined, or empty
     QString problem() const;
 
+    // the same rule, wherever it lives
+    bool sameRule(const HighlightRule &o) const;
     bool operator==(const HighlightRule &o) const;
     bool operator!=(const HighlightRule &o) const { return !(*this == o); }
 };
@@ -43,7 +53,12 @@ namespace Highlights {
 QString tfColorName(int color);
 // A tf quoted string: only \ and the quote are escaped, as tf reads them
 QString tfQuote(const QString &s, QChar quote = QLatin1Char('\''));
-// tf commands that replace every rule QtFugue defined with these
+// tf's rule: a pattern with a capital letter (not after \) is case sensitive
+bool tfCaseSensitive(const QString &pattern);
+// a QRegularExpression that matches as tf's regexp would
+QRegularExpression tfRegex(const QString &effectivePattern);
+// tf commands that replace every rule QtFugue's settings hold with these
+// (rules in the .tfrc are left out)
 QStringList tfCommands(const QList<HighlightRule> &rules);
 // the macro name prefix QtFugue's rules use
 QString macroPrefix();

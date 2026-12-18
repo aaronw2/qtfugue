@@ -17,7 +17,10 @@
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QDir>
+#include <QFileInfo>
 #include <QRegularExpression>
+#include <QSpinBox>
 #include <QSyntaxHighlighter>
 #include <QVBoxLayout>
 
@@ -29,7 +32,7 @@ public:
     void setRule(const HighlightRule &rule)
     {
         m_rule = rule;
-        m_re = QRegularExpression(rule.effectivePattern());
+        m_re = Highlights::tfRegex(rule.effectivePattern());
         m_ok = !rule.pattern.isEmpty() && m_re.isValid() && rule.part <= m_re.captureCount();
         rehighlight();
     }
@@ -62,16 +65,24 @@ private:
     bool m_ok = false;
 };
 
+static void sortByPriority(QList<HighlightRule> *rules)
+{
+    std::stable_sort(rules->begin(), rules->end(),
+                     [](const HighlightRule &a, const HighlightRule &b) { return a.priority > b.priority; });
+}
+
 HighlightDialog::HighlightDialog(const QList<HighlightRule> &rules, const QStringList &worlds,
-                                 const TfStyle *style, QWidget *parent)
-    : QDialog(parent), m_rules(rules), m_style(style)
+                                 const TfStyle *style, const QString &tfrcPath, QWidget *parent)
+    : QDialog(parent), m_rules(rules), m_style(style), m_tfrcPath(tfrcPath)
 {
     setWindowTitle(tr("Highlights"));
+    sortByPriority(&m_rules);
 
     auto *intro = new QLabel(tr(
         "Text from a world that matches a rule's regular expression is shown in the rule's "
-        "colours. Rules higher in the list win where they overlap. The expressions are "
-        "Perl-compatible, as in tf's /def -mregexp."));
+        "colours; where rules overlap, the higher priority wins. Rules can be kept in your "
+        ".tfrc, so terminal tf uses them too. The expressions are Perl-compatible, as in "
+        "tf's /def -mregexp, and ignore case unless they have a capital letter."));
     intro->setWordWrap(true);
 
     // ---- the list ----
@@ -80,14 +91,10 @@ HighlightDialog::HighlightDialog(const QList<HighlightRule> &rules, const QStrin
     m_add = new QPushButton(tr("&Add"));
     m_add->setObjectName(QStringLiteral("add"));
     m_remove = new QPushButton(tr("&Remove"));
-    m_up = new QPushButton(tr("Move &Up"));
-    m_down = new QPushButton(tr("Move &Down"));
     auto *listButtons = new QHBoxLayout;
     listButtons->addWidget(m_add);
     listButtons->addWidget(m_remove);
     listButtons->addStretch(1);
-    listButtons->addWidget(m_up);
-    listButtons->addWidget(m_down);
     auto *listSide = new QVBoxLayout;
     listSide->addWidget(m_list, 1);
     listSide->addLayout(listButtons);
@@ -98,6 +105,22 @@ HighlightDialog::HighlightDialog(const QList<HighlightRule> &rules, const QStrin
     m_pattern->setFont(style->font());
     m_pattern->setPlaceholderText(tr("for example: ^(\\S+) pages, "));
     m_ignoreCase = new QCheckBox(tr("&Ignore case"));
+    m_priority = new QSpinBox;
+    m_priority->setObjectName(QStringLiteral("priority"));
+    m_priority->setRange(0, 1000000);
+    m_priority->setToolTip(tr("Where rules overlap, the higher priority wins (tf's -p)."));
+    m_inTfrc = new QCheckBox;
+    m_inTfrc->setObjectName(QStringLiteral("inTfrc"));
+    if (m_tfrcPath.isEmpty()) {
+        m_inTfrc->setText(tr("Save in .tfrc"));
+        m_inTfrc->setEnabled(false);
+        m_inTfrc->setToolTip(tr("tf found no .tfrc at startup."));
+    } else {
+        m_inTfrc->setText(tr("Save in %1").arg(QFileInfo(m_tfrcPath).fileName()));
+        m_inTfrc->setToolTip(tr("Keep the rule as a /def line in %1, which terminal tf reads too. "
+                                "Otherwise QtFugue keeps it in its own settings.")
+                                 .arg(QDir::toNativeSeparators(m_tfrcPath)));
+    }
     m_part = new QComboBox;
     m_part->setObjectName(QStringLiteral("part"));
     m_part->addItem(tr("Matched text"), int(HighlightRule::Match));
@@ -107,6 +130,7 @@ HighlightDialog::HighlightDialog(const QList<HighlightRule> &rules, const QStrin
     m_fg = new ColorButton(style, tr("Unchanged"));
     m_bg = new ColorButton(style, tr("None"));
     m_bold = new QCheckBox(tr("&Bold"));
+    m_bold->setObjectName(QStringLiteral("bold"));
     m_underline = new QCheckBox(tr("U&nderline"));
     m_world = new QComboBox;
     m_world->setEditable(true);
@@ -152,6 +176,8 @@ HighlightDialog::HighlightDialog(const QList<HighlightRule> &rules, const QStrin
     form->addRow(tr("Bac&kground:"), m_bg);
     form->addRow(QString(), style2);
     form->addRow(tr("&World:"), m_world);
+    form->addRow(tr("P&riority:"), m_priority);
+    form->addRow(QString(), m_inTfrc);
     form->addRow(QString(), m_problem);
     form->addRow(tr("&Try it:"), m_sample);
     form->addRow(QString(), m_matches);
@@ -177,8 +203,6 @@ HighlightDialog::HighlightDialog(const QList<HighlightRule> &rules, const QStrin
 
     connect(m_add, &QPushButton::clicked, this, &HighlightDialog::addRule);
     connect(m_remove, &QPushButton::clicked, this, &HighlightDialog::removeRule);
-    connect(m_up, &QPushButton::clicked, this, [this] { moveRule(-1); });
-    connect(m_down, &QPushButton::clicked, this, [this] { moveRule(1); });
     connect(m_list, &QListWidget::currentRowChanged, this, &HighlightDialog::select);
     connect(m_list, &QListWidget::itemChanged, this, [this](QListWidgetItem *item) {
         const int row = m_list->row(item);
@@ -194,16 +218,18 @@ HighlightDialog::HighlightDialog(const QList<HighlightRule> &rules, const QStrin
     connect(m_bold, &QCheckBox::toggled, this, &HighlightDialog::editorChanged);
     connect(m_underline, &QCheckBox::toggled, this, &HighlightDialog::editorChanged);
     connect(m_world, &QComboBox::editTextChanged, this, &HighlightDialog::editorChanged);
+    connect(m_priority, &QSpinBox::valueChanged, this, &HighlightDialog::editorChanged);
+    connect(m_inTfrc, &QCheckBox::toggled, this, &HighlightDialog::editorChanged);
     connect(m_sample, &QPlainTextEdit::textChanged, this, &HighlightDialog::countMatches);
 
     connect(m_buttons, &QDialogButtonBox::accepted, this, [this] {
-        if (checkAll())
+        if (checkAll() && (!m_apply || m_apply(m_rules)))
             accept();
     });
     connect(m_buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
     connect(m_buttons->button(QDialogButtonBox::Apply), &QPushButton::clicked, this, [this] {
-        if (checkAll())
-            emit applied(m_rules);
+        if (checkAll() && m_apply)
+            m_apply(m_rules);
     });
 
     if (!m_rules.isEmpty())
@@ -215,6 +241,23 @@ HighlightDialog::HighlightDialog(const QList<HighlightRule> &rules, const QStrin
 
 HighlightDialog::~HighlightDialog() = default;
 
+void HighlightDialog::setRules(const QList<HighlightRule> &rules)
+{
+    const int row = m_current;
+    m_current = -1;
+    m_rules = rules;
+    sortByPriority(&m_rules);
+    m_list->clear();
+    for (int i = 0; i < m_rules.size(); ++i) {
+        m_list->addItem(QString());
+        refreshItem(i);
+    }
+    if (m_rules.isEmpty())
+        select(-1);
+    else
+        m_list->setCurrentRow(qBound(0, row, int(m_rules.size()) - 1));
+}
+
 void HighlightDialog::refreshItem(int row)
 {
     QListWidgetItem *item = m_list->item(row);
@@ -222,7 +265,10 @@ void HighlightDialog::refreshItem(int row)
     m_loading = true;
     item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
     item->setCheckState(r.enabled ? Qt::Checked : Qt::Unchecked);
-    item->setText(r.pattern.isEmpty() ? tr("(new rule)") : r.pattern);
+    QString text = r.pattern.isEmpty() ? tr("(new rule)") : r.pattern;
+    if (r.inTfrc)
+        text += QStringLiteral("   ") + tr("(.tfrc)");
+    item->setText(text);
     item->setFont(m_style->font());
     const QTextCharFormat f = m_style->format(r.attrBits());
     item->setForeground(f.foreground());
@@ -236,6 +282,7 @@ void HighlightDialog::addRule()
 {
     HighlightRule r;
     r.foreground = 11;	// brightyellow
+    r.inTfrc = !m_tfrcPath.isEmpty();
     m_rules.append(r);
     m_list->addItem(QString());
     refreshItem(int(m_rules.size()) - 1);
@@ -257,24 +304,11 @@ void HighlightDialog::removeRule()
         m_list->setCurrentRow(qMin(row, int(m_rules.size()) - 1));
 }
 
-void HighlightDialog::moveRule(int delta)
-{
-    const int row = m_current, to = row + delta;
-    if (row < 0 || to < 0 || to >= m_rules.size())
-        return;
-    m_rules.move(row, to);
-    refreshItem(row);
-    refreshItem(to);
-    m_list->setCurrentRow(to);
-}
-
 void HighlightDialog::select(int row)
 {
     m_current = (row >= 0 && row < m_rules.size()) ? row : -1;
     m_editor->setEnabled(m_current >= 0);
     m_remove->setEnabled(m_current >= 0);
-    m_up->setEnabled(m_current > 0);
-    m_down->setEnabled(m_current >= 0 && m_current < m_rules.size() - 1);
     loadEditor();
 }
 
@@ -289,6 +323,8 @@ void HighlightDialog::loadEditor()
     m_bg->setColor(r.background);
     m_bold->setChecked(r.bold);
     m_underline->setChecked(r.underline);
+    m_priority->setValue(r.priority);
+    m_inTfrc->setChecked(r.inTfrc);
     const int w = r.world.isEmpty() ? 0 : m_world->findData(r.world, Qt::UserRole, Qt::MatchFixedString);
     if (w >= 0)
         m_world->setCurrentIndex(w);
@@ -310,6 +346,8 @@ void HighlightDialog::editorChanged()
     r.background = m_bg->color();
     r.bold = m_bold->isChecked();
     r.underline = m_underline->isChecked();
+    r.priority = m_priority->value();
+    r.inTfrc = m_inTfrc->isChecked();
     const QString w = m_world->currentText().trimmed();
     r.world = (w.isEmpty() || w == m_world->itemText(0)) ? QString() : w;
     refreshItem(m_current);

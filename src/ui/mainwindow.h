@@ -16,12 +16,16 @@ class QMenu;
 class QTabWidget;
 class QTimer;
 class QToolBar;
+class TfrcFile;
 class WorldTab;
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
 public:
     explicit MainWindow(Engine *engine, QWidget *parent = nullptr);
+    // the .tfrc tf loaded, whose highlights the Highlights dialog shows
+    void setTfrcPath(const QString &path) { m_tfrcPath = path; }
+    void editHighlights();
 
 protected:
     void closeEvent(QCloseEvent *event) override;
@@ -42,7 +46,9 @@ private:
     void createMenus();
     void runCommand(const QString &command);	// a tf command in tf's own tab
     void applyHighlights();
-    void editHighlights();
+    // tfrc: the .tfrc as the dialog read it (or as last saved)
+    bool saveHighlights(TfrcFile *tfrc, const QList<HighlightRule> &rules,
+                        QList<HighlightRule> *saved);
     void editInputFormats();
     void editButtons();
     void rebuildButtonBar();
@@ -53,7 +59,8 @@ private:
     Engine *m_engine;
     TfStyle m_style;
     InputFormats m_formats;
-    QList<HighlightRule> m_rules;
+    QList<HighlightRule> m_rules;	// QtFugue's own; the .tfrc's are read when needed
+    QString m_tfrcPath;
     QList<CommandButton> m_buttons;
     QToolBar *m_buttonBar = nullptr;
     QTabWidget *m_tabs;

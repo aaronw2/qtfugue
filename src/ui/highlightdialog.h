@@ -6,6 +6,8 @@
 
 #include <QDialog>
 
+#include <functional>
+
 class ColorButton;
 class QCheckBox;
 class QComboBox;
@@ -15,6 +17,7 @@ class QLineEdit;
 class QListWidget;
 class QPlainTextEdit;
 class QPushButton;
+class QSpinBox;
 class RulePreview;
 class TfStyle;
 
@@ -23,19 +26,23 @@ class TfStyle;
 class HighlightDialog : public QDialog {
     Q_OBJECT
 public:
+    // tfrcPath: the .tfrc rules can be saved in, or empty for none
     HighlightDialog(const QList<HighlightRule> &rules, const QStringList &worlds,
-                    const TfStyle *style, QWidget *parent = nullptr);
+                    const TfStyle *style, const QString &tfrcPath = QString(),
+                    QWidget *parent = nullptr);
     ~HighlightDialog() override;
 
     QList<HighlightRule> rules() const { return m_rules; }
+    // after Apply: the rules as saved (the .tfrc's lines may have moved)
+    void setRules(const QList<HighlightRule> &rules);
 
-signals:
-    void applied(const QList<HighlightRule> &rules);
+    // Saves and applies the rules (Apply and OK); returns false, keeping
+    // the dialog open, when it couldn't.
+    void setApplier(std::function<bool(const QList<HighlightRule> &)> apply) { m_apply = std::move(apply); }
 
 private:
     void addRule();
     void removeRule();
-    void moveRule(int delta);
     void select(int row);
     void loadEditor();
     void editorChanged();
@@ -51,10 +58,14 @@ private:
     bool m_recolouring = false;
 
     QListWidget *m_list;
-    QPushButton *m_add, *m_remove, *m_up, *m_down;
+    QPushButton *m_add, *m_remove;
+    QString m_tfrcPath;
+    std::function<bool(const QList<HighlightRule> &)> m_apply;
     QWidget *m_editor;
     QLineEdit *m_pattern;
     QCheckBox *m_ignoreCase;
+    QSpinBox *m_priority;
+    QCheckBox *m_inTfrc;
     QComboBox *m_part;
     ColorButton *m_fg, *m_bg;
     QCheckBox *m_bold, *m_underline;

@@ -34,9 +34,18 @@ QString Highlights::tfQuote(const QString &s, QChar quote)
     QString out;
     out.reserve(s.size() + 2);
     out += quote;
-    for (const QChar ch : s) {
-        if (ch == QLatin1Char('\\') || ch == quote)
+    // tf's stringliteral() reads only \\ and \<quote> as escapes and keeps any
+    // other backslash, so escape just where it would misread: a quote, and
+    // a backslash before a quote, a backslash or the closing quote.
+    for (int i = 0; i < s.size(); ++i) {
+        const QChar ch = s.at(i);
+        if (ch == quote) {
             out += QLatin1Char('\\');
+        } else if (ch == QLatin1Char('\\')) {
+            const bool last = i + 1 == s.size();
+            if (last || s.at(i + 1) == quote || s.at(i + 1) == QLatin1Char('\\'))
+                out += QLatin1Char('\\');
+        }
         out += ch;
     }
     out += quote;
@@ -79,16 +88,50 @@ quint32 HighlightRule::attrBits() const
     return a;
 }
 
+bool Highlights::tfCaseSensitive(const QString &pattern)
+{
+    for (int i = 0; i < pattern.size(); ++i) {
+        if (pattern.at(i) == QLatin1Char('\\'))
+            ++i;
+        else if (pattern.at(i).isUpper())
+            return true;
+    }
+    return false;
+}
+
+QRegularExpression Highlights::tfRegex(const QString &effective)
+{
+    // tf compiles with PCRE2_CASELESS (unless a capital letter), DOTALL and
+    // DOLLAR_ENDONLY; Qt has no option for the last, which only matters
+    // for a $ before a final newline, and tf's lines have none.
+    QRegularExpression::PatternOptions o = QRegularExpression::DotMatchesEverythingOption;
+    if (!tfCaseSensitive(effective))
+        o |= QRegularExpression::CaseInsensitiveOption;
+    return QRegularExpression(effective, o);
+}
+
 QString HighlightRule::effectivePattern() const
 {
-    return caseInsensitive ? QStringLiteral("(?i)") + pattern : pattern;
+    const bool sensitive = Highlights::tfCaseSensitive(pattern);
+    if (caseInsensitive && sensitive)
+        return QStringLiteral("(?i)") + pattern;
+    if (!caseInsensitive && !sensitive) {
+        // only worth saying when there is a letter for case to matter to
+        for (int i = 0; i < pattern.size(); ++i) {
+            if (pattern.at(i) == QLatin1Char('\\'))
+                ++i;	// \d, \s, \w...: not letters to match
+            else if (pattern.at(i).isLower())
+                return QStringLiteral("(?-i)") + pattern;
+        }
+    }
+    return pattern;
 }
 
 QString HighlightRule::problem() const
 {
     if (pattern.isEmpty())
         return QObject::tr("The pattern is empty.");
-    const QRegularExpression re(effectivePattern());
+    const QRegularExpression re = Highlights::tfRegex(effectivePattern());
     if (!re.isValid())
         return QObject::tr("The pattern isn't a valid regular expression: %1 (at character %2).")
             .arg(re.errorString())
@@ -102,11 +145,17 @@ QString HighlightRule::problem() const
     return QString();
 }
 
-bool HighlightRule::operator==(const HighlightRule &o) const
+bool HighlightRule::sameRule(const HighlightRule &o) const
 {
     return enabled == o.enabled && pattern == o.pattern && caseInsensitive == o.caseInsensitive
         && part == o.part && foreground == o.foreground && background == o.background
-        && bold == o.bold && underline == o.underline && world == o.world;
+        && bold == o.bold && underline == o.underline && world == o.world
+        && priority == o.priority;
+}
+
+bool HighlightRule::operator==(const HighlightRule &o) const
+{
+    return sameRule(o) && inTfrc == o.inTfrc && tfrcLine == o.tfrcLine && tfrcText == o.tfrcText;
 }
 
 QStringList Highlights::tfCommands(const QList<HighlightRule> &rules)
@@ -116,11 +165,10 @@ QStringList Highlights::tfCommands(const QList<HighlightRule> &rules)
     const int n = int(rules.size());
     for (int i = 0; i < n; ++i) {
         const HighlightRule &r = rules.at(i);
-        if (!r.enabled || !r.problem().isEmpty())
+        if (r.inTfrc || !r.enabled || !r.problem().isEmpty())
             continue;
-        // -F: fall through, so the user's own triggers still run.
-        // Rules higher in the list get a higher priority.
-        QString def = QStringLiteral("/def -p%1 -F -q").arg(1000 + n - i);
+        // -F: fall through, so the user's own triggers still run
+        QString def = QStringLiteral("/def -p%1 -F -q").arg(r.priority);
         if (r.part == HighlightRule::WholeLine)
             def += QStringLiteral(" -a") + r.tfAttributes();
         else
@@ -150,6 +198,7 @@ QList<HighlightRule> Highlights::load(QSettings &s)
         r.bold = s.value(QStringLiteral("bold"), false).toBool();
         r.underline = s.value(QStringLiteral("underline"), false).toBool();
         r.world = s.value(QStringLiteral("world")).toString();
+        r.priority = s.value(QStringLiteral("priority"), 10).toInt();
         rules << r;
     }
     s.endArray();
@@ -159,10 +208,15 @@ QList<HighlightRule> Highlights::load(QSettings &s)
 void Highlights::save(QSettings &s, const QList<HighlightRule> &rules)
 {
     s.remove(QStringLiteral("highlights"));
-    s.beginWriteArray(QStringLiteral("highlights"), int(rules.size()));
-    for (int i = 0; i < rules.size(); ++i) {
-        const HighlightRule &r = rules.at(i);
+    QList<HighlightRule> mine;	// rules in the .tfrc are saved there
+    for (const HighlightRule &r : rules)
+        if (!r.inTfrc)
+            mine << r;
+    s.beginWriteArray(QStringLiteral("highlights"), int(mine.size()));
+    for (int i = 0; i < mine.size(); ++i) {
+        const HighlightRule &r = mine.at(i);
         s.setArrayIndex(i);
+        s.setValue(QStringLiteral("priority"), r.priority);
         s.setValue(QStringLiteral("enabled"), r.enabled);
         s.setValue(QStringLiteral("pattern"), r.pattern);
         s.setValue(QStringLiteral("caseInsensitive"), r.caseInsensitive);

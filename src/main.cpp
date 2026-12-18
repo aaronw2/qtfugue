@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "engine/engine.h"
+#include "core/tfrc.h"
 #include "ui/mainwindow.h"
 
 #include <QApplication>
@@ -62,6 +63,11 @@ int main(int argc, char *argv[])
 
     Engine engine;
     MainWindow window(&engine);
+    // the .tfrc tf will load (none with --config "")
+    if (!parser.isSet(fileOpt))
+        window.setTfrcPath(TfrcFile::defaultPath());
+    else if (!parser.value(fileOpt).isEmpty())
+        window.setTfrcPath(QFileInfo(parser.value(fileOpt)).absoluteFilePath());
     window.show();
     engine.start(libDir, parser.isSet(fileOpt) ? parser.value(fileOpt) : QString(),
                  !parser.isSet(noConnectOpt));

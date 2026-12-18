@@ -6,6 +6,7 @@
 // test function, step by step.
 
 #include "core/highlightrule.h"
+#include "core/tfrc.h"
 #include "engine/engine.h"
 
 #include <QElapsedTimer>
@@ -199,6 +200,36 @@ void TestEngine::session()
         QVERIFY(waitForLine(QStringLiteral("testmud"), QStringLiteral("Another dragon.")));
         const StyledLine a = findLine(QStringLiteral("testmud"), QStringLiteral("Another dragon."))->line;
         QCOMPARE(a.attrAt(int(a.text.indexOf("dragon"))) & 0xff40, 0u);
+    }
+
+    // ---- a highlight from a .tfrc, then edited in the dialog ----
+    {
+        const QString cinfo = QStringLiteral("/def -p2 -F -P0Cmagenta -mregexp -t'\\<\\S+ cinfo\\'s you\\>'");
+        engine.sendLine(QString(), cinfo);	// as the .tfrc does
+        client->write("<Bob cinfo's you> hello\r\n<BOB CINFO'S YOU> again\r\n");
+        client->flush();
+        QVERIFY(waitForLine(QStringLiteral("testmud"), QStringLiteral("again")));
+        const StyledLine m = findLine(QStringLiteral("testmud"), QStringLiteral("<Bob cinfo"))->line;
+        QCOMPARE(m.attrAt(0) & 0xff40, fg(5));	// '<', magenta
+        QCOMPARE(m.attrAt(int(m.text.indexOf('>'))) & 0xff40, fg(5));
+        QCOMPARE(m.attrAt(int(m.text.indexOf("hello"))) & 0xff40, 0u);
+        // tf ignores case: no capital letter in the pattern
+        const StyledLine up = findLine(QStringLiteral("testmud"), QStringLiteral("<BOB"))->line;
+        QCOMPARE(up.attrAt(0) & 0xff40, fg(5));
+
+        HighlightRule r;
+        QVERIFY(TfDef::parseHighlight(cinfo, &r));
+        r.foreground = 1;
+        const int before = int(m_lines.size());
+        engine.sendLine(QString(), TfDef::purgeCommand(cinfo));
+        engine.sendLine(QString(), TfDef::rewrite(cinfo, r));
+        client->write("<Ann cinfo's you> now red\r\n");
+        client->flush();
+        QVERIFY(waitForLine(QStringLiteral("testmud"), QStringLiteral("now red")));
+        const StyledLine n = findLine(QStringLiteral("testmud"), QStringLiteral("<Ann"))->line;
+        QCOMPARE(n.attrAt(0) & 0xff40, fg(1));	// red only: the magenta trigger is gone
+        for (int i = before; i < m_lines.size(); ++i)	// and tf said nothing
+            QVERIFY2(!m_lines.at(i).world.isEmpty(), m_lines.at(i).line.text.constData());
     }
 
     // ---- a prompt (telnet GA) goes to the prompt, not the output ----

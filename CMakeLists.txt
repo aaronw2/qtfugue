@@ -44,6 +44,7 @@ qt_add_library(qtfugue_app STATIC
     src/core/highlightrule.cpp src/core/highlightrule.h
     src/core/inputformat.cpp src/core/inputformat.h
     src/core/scrollback.cpp src/core/scrollback.h
+    src/core/tfrc.cpp src/core/tfrc.h
     src/ui/buttonsdialog.cpp src/ui/buttonsdialog.h
     src/ui/colorbutton.cpp src/ui/colorbutton.h
     src/ui/highlightdialog.cpp src/ui/highlightdialog.h

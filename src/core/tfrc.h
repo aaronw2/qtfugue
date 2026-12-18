@@ -1,0 +1,54 @@
+// QtFugue - TinyFugue's engine with a Qt user interface
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include "highlightrule.h"
+
+#include <QByteArray>
+#include <QString>
+#include <QStringList>
+
+// tf /def lines that are highlights, read from and written back to a .tfrc.
+// A line is a highlight QtFugue can edit when it is
+//     /def [-p<n>] [-F] [-q] (-P<n><attrs> | -a<attrs>) [-w<world>]
+//          -mregexp -t<pattern> [name] [=]
+// with attrs made of B, u, C<colour> and Cbg<colour>, and no body.  The
+// options may come in any order.  ";/def ..." is the same rule, turned off.
+namespace TfDef {
+// The line as a rule (priority, pattern, case, part, colours, world).
+bool parseHighlight(const QString &line, HighlightRule *rule);
+// The line with the rule's values, keeping its other options, its name and
+// the order of its options.  An empty line gives a new /def.
+QString rewrite(const QString &line, const HighlightRule &rule);
+// A tf command that removes the trigger the line defined, from a running tf.
+QString purgeCommand(const QString &line);
+} // namespace TfDef
+
+class TfrcFile {
+public:
+    // The file tf reads at startup: ~/.tfrc, ~/tfrc, ./.tfrc or ./tfrc,
+    // the first that exists; empty when none does.
+    static QString defaultPath();
+
+    bool load(const QString &path);
+    QString path() const { return m_path; }
+    bool exists() const { return m_loaded; }
+
+    // the highlights in the file, with inTfrc and tfrcLine set
+    QList<HighlightRule> highlights() const;
+
+    // Writes the rules with inTfrc set: changed lines rewritten in place,
+    // missing ones removed, new ones added at the end.  A backup of the
+    // file as it was goes to <file>.qtfugue-backup.  tfCommands gets what a
+    // running tf needs to match the file.  Fails, changing nothing, when
+    // the file changed since load().
+    bool save(const QList<HighlightRule> &rules, QStringList *tfCommands, QString *error);
+
+private:
+    QString m_path;
+    bool m_loaded = false;
+    QByteArray m_original;	// the file as read
+    QStringList m_lines;	// without line ends
+    QString m_eol = QStringLiteral("\n");
+    bool m_finalEol = true;
+};
