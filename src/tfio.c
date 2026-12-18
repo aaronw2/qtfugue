@@ -5,8 +5,6 @@
  *  TinyFugue (aka "tf") is protected under the terms of the GNU
  *  General Public License.  See the file "COPYING" for details.
  ************************************************************************/
-static const char RCSid[] = "$Id: tfio.c,v 35004.114 2007/01/13 23:12:39 kkeys Exp $";
-
 
 /***********************************
  * TinyFugue "standard" I/O
@@ -18,15 +16,11 @@ static const char RCSid[] = "$Id: tfio.c,v 35004.114 2007/01/13 23:12:39 kkeys E
 
 #include "tfconfig.h"
 #include <sys/types.h>
-#if HAVE_SYS_SELECT_H
-# include <sys/select.h>
-#endif
+#include <sys/select.h>
 /* #include <sys/time.h> */   /* for struct timeval, in select() */
 #include <sys/stat.h>
 
-#if HAVE_PWD_H
-# include <pwd.h>	/* getpwnam() */
-#endif
+#include <pwd.h>	/* getpwnam() */
 
 #include "port.h"
 #include "tf.h"
@@ -123,15 +117,11 @@ char *expand_filename(const char *str)
             dir = getvar("HOME");
         } else {
 
-#if !(HAVE_GETPWNAM && HAVE_PWD_H)
-            wprintf("\"~user\" filename expansion is not supported.");
-#else
             struct passwd *pw;
             Stringncpy(buffer, user, str - user);
             if ((pw = getpwnam(buffer->data)))
                 dir = pw->pw_dir;
             else
-#endif /* HAVE_GETPWNAM */
                 return (char*)--user;
         }
         Stringcpy(buffer, dir ? dir : "");

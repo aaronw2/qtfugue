@@ -5,8 +5,6 @@
  *  TinyFugue (aka "tf") is protected under the terms of the GNU
  *  General Public License.  See the file "COPYING" for details.
  ************************************************************************/
-static const char RCSid[] = "$Id: process.c,v 35004.71 2007/01/13 23:12:39 kkeys Exp $";
-
 /************************
  * Fugue processes.     *
  ************************/
@@ -79,7 +77,6 @@ static void strip_escapes(char *src);
 
 struct timeval proctime = { 0, 0 };	/* when next process should be run */
 
-static int runall_depth = 0;
 static Proc *proclist = NULL;		/* head of process list */
 static Proc *proctail = NULL;		/* tail of process list */
 
@@ -171,7 +168,7 @@ struct Value *handle_ps_command(String *args, int offset)
             oprintf("%5d %s r   %s %5s %S",
                 p->pid, nbuf, obuf, cbuf, p->cmd);
         } else {
-	    char disp;
+	    char disp = '?';
 	    switch (p->disp) {
 	    case DISP_ECHO: disp = 'e'; break;
 	    case DISP_SEND: disp = 's'; break;
@@ -364,7 +361,6 @@ void runall(int prompted, World *world)
     int promptable;	/* proc should be run iff prompted */
 
     gettime(&now);
-    runall_depth++;
     if (!prompted)
 	proctime = tvzero;
     for (proc = proclist; proc; proc = proc->next) {
@@ -399,7 +395,6 @@ void runall(int prompted, World *world)
             proctime = proc->timer;
         }
     }
-    runall_depth--;
 }
 
 static int runproc(Proc *p)

@@ -23,26 +23,94 @@
 =======
 
 
+                       ABOUT THIS VERSION
+
+This is TinyFugue 5.0 beta 8, the last release by Ken Keys (2007), brought
+up to date so that it builds on current Linux systems:
+
+  - It uses the system's PCRE2 library for regular expressions, instead
+    of the copy of PCRE 2.08 (from 1999) that came with it.
+  - OS/2 support has been removed, along with code for other systems that
+    no longer exist (old System V terminals, systems without getaddrinfo(),
+    select() or POSIX signals, and so on).  TF now needs a POSIX system
+    and a C99 compiler.
+  - The build uses current autoconf, pkg-config, and a single Makefile.
+  - A number of bugs have been fixed.  The git history describes each one.
+
+It should still build on the BSDs and macOS, but has been tested only on
+Linux.
+
+
                        INSTALLING TINYFUGUE
 
-TinyFugue can be installed and run on UNIX-like systems, Mac OS X,
-and Win32 (Cygwin).  For instructions, see the README file in the appropriate
-directory.  For information on unofficial versions of TF for other
-operating systems, see the TF web page at http://tinyfugue.sourceforge.net/.
+What you need
+-------------
 
-"Make" options
+  - A C compiler (GCC or Clang) and make.
+  - PCRE2 (the 8-bit library, libpcre2-8), and pkg-config.
+  - A terminal library with termcap functions (ncurses or its tinfo).
+  - Optionally, OpenSSL (for SSL connections) and zlib (for MCCP, the
+    MUD Client Compression Protocol).
+
+On Debian or Ubuntu:
+    sudo apt install build-essential pkg-config libpcre2-dev \
+        libncurses-dev libssl-dev zlib1g-dev
+On Fedora:
+    sudo dnf install gcc make pkgconf-pkg-config pcre2-devel \
+        ncurses-devel openssl-devel zlib-devel
+On openSUSE:
+    sudo zypper install gcc make pkg-config pcre2-devel \
+        ncurses-devel libopenssl-devel zlib-devel
+On Arch:
+    sudo pacman -S base-devel pcre2 ncurses openssl zlib
+
+Building
+--------
+
+    ./configure
+    make
+    sudo make install
+
+This installs tf in /usr/local/bin, its library in /usr/local/share/tf-lib,
+and its manual page.  To install somewhere else, for example in your home
+directory, use "./configure --prefix=$HOME/.local".  "make install" also
+accepts DESTDIR, for packaging.
+
+configure's options for tf include:
+
+  --disable-ssl           disable SSL support
+  --disable-mccp          disable MCCP (zlib) support
+  --disable-inet6         disable IPv6 support
+  --disable-termcap       use hardcoded vt100 codes instead of termcap
+  --enable-termcap=LIB    take termcap functions from library LIB
+  --disable-256colors     disable 256 color support
+  --disable-mailcheck     disable mail checking
+  --enable-mailcheck=DIR  check for mail in directory DIR
+  --disable-history       disable /recall and other history features
+  --disable-process       disable /quote and /repeat
+  --disable-float         disable floating point arithmetic and functions
+  --enable-version        put the version number in the installed names
+  --enable-symlink[=NAME] make a symlink NAME to the executable [BINDIR/tf]
+  --enable-core           allow core dumps, for debugging
+  --enable-development    core dumps, assertions, and more compiler warnings
+
+"./configure --help" lists them all.  If your libraries are somewhere the
+compiler doesn't look, set CPPFLAGS and LDFLAGS, or PKG_CONFIG_PATH.
+
+The configure script is included.  If you change configure.ac, regenerate
+it with "autoreconf -fi" (this needs autoconf 2.69 or later).
+
+"Make" targets
 --------------
 
-Options are not available on all systems.  To use an option, give it as
-an argument to the installation program (e.g., "make clean").
+ all		Compile, but do not install.
+ install	Compile (if you haven't already) and install.
+ uninstall	Remove the tf executable, manual page, and library.
+ clean		Remove object files and other build output.
+ distclean	Also remove what configure made.
 
- all		Compile, but do not install (the "install" option should be
-			run later to install the files).
- install	Compile (if you haven't already) and install.  The default
-			installation locations depend on the operating system.
- clean		Remove object files and other junk from source directory.
- uninstall	Remove tf executable, help files, and library from their
-			installed locations.
+If you move tf's library after installing, tell tf where it is with the
+TFLIBDIR environment variable or the -L option.
 
 
 Public Installation
@@ -69,9 +137,9 @@ using one of these /restrict commands in %{TFLIBDIR}/local.tf:
 Terminal Handling
 -----------------
 
-If the default terminal handling option does not work, tf can be
-configured to use vt100 codes or nothing at all.  See the README
-file in the subdirectory corresponding to your operating system.
+tf uses the termcap functions of your terminal library (ncurses or tinfo)
+to find out what your terminal can do.  If that doesn't work, configure
+tf with --disable-termcap to use vt100 codes.
 
 
 Compression
@@ -88,40 +156,19 @@ Firewalls
 ---------
 
 TF can be made to connect through a generic proxy server by setting
-the %proxy_host variable at runtime.  See "/help proxy".
-
-Also see the README file in the subdirectory corresponding to your
-operating system to see if tf has transparent firewall support on your
-system.
+the %proxy_host variable at runtime.  See "/help proxy".  (SOCKS support
+has been removed.)
 
 
-Last Resort
------------
+Reporting Problems
+------------------
 
-If you have an installation problem or other system-specific problem
-that is not described in this README or the README in the subdirectory
-for your system, contact the person who supports TF on your system.  If
-you have a problem that is not system-related, ask for support on
-http://tinyfugue.sourceforge.net/ or contact the author by email at
-kenkeys@users.sourceforge.net.  Please provide the following information:
+Report problems with this version at
+https://github.com/aaronw2/tinyfugue/issues, not to Ken Keys.  Please
+include:
 
     The version of TF (type "/version" in tf).
-    The operating system version (on unix, type "uname -a" in the shell).
-    If tf won't compile, send the output of configure and make (in plaintext
-        form, please).
-    If you have a bug or core, give ALL error messages from tf.
-    If you have a bug or core, describe what you did or what happened
-        before the problem, and if the problem is repeatable.
-    If you have a core file, do NOT send it.
-
-
-Porting
--------
-
-I have no personal interest in Mac OS 9, DOS, Windows 95, Windows NT, or
-Amiga, so I don't plan on porting to them.  However, I am willing to
-work with someone who wants to try and is willing to follow my
-guidelines.  Basically, this means
-keeping the platform-specific code seperate and to a minimum, and not
-adding new features.
-
+    The operating system version ("uname -a" in the shell).
+    If tf won't compile, the output of configure and make.
+    If you have a bug or crash, ALL error messages from tf, what you did
+        before the problem, and whether it happens again.

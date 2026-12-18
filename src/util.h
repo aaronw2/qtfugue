@@ -78,11 +78,7 @@ extern const int feature_TZ;
        ((a)->tv_sec - (b)->tv_sec) : \
        ((a)->tv_usec - (b)->tv_usec))
 
-#if HAVE_GETTIMEOFDAY
-# define gettime(p)	(gettimeofday(p, NULL))
-#else
-# define gettime(p)	((p)->tv_usec = 0, time(&(p)->tv_sec))
-#endif
+#define gettime(p)	(gettimeofday(p, NULL))
 
 #define strtochr(s, ep)   ((char)(strtol((s), (char**)ep, 0) % 0x100))
 #define strtoint(s, ep)   ((int)strtol((s), (char**)ep, 10))
@@ -97,17 +93,12 @@ extern char  *estrchr(const char *s, int c, int e);
 extern int    numarg(const char **str);
 extern int    nullstrcmp(const char *s, const char *t);
 extern int    nullcstrcmp(const char *s, const char *t);
-extern int    cstrncmp(const char *s, const char *t, size_t n);
 extern char  *stringarg(char **str, const char **end);
 extern int    stringliteral(struct String *dest, const char **str);
 extern char  *stripstr(char *s);
 extern void   startopt(const conString *args, const char *opts);
 extern char   nextopt(const char **arg, ValueUnion *u, int *type, int *offp);
-#if HAVE_TZSET
 extern int    ch_timezone(Var *var);
-#else
-# define ch_timezone NULL
-#endif
 extern int    ch_locale(Var *var);
 extern int    ch_mailfile(Var *var);
 extern int    ch_maildelay(Var *var);

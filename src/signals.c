@@ -5,19 +5,17 @@
  *  TinyFugue (aka "tf") is protected under the terms of the GNU
  *  General Public License.  See the file "COPYING" for details.
  ************************************************************************/
-static const char RCSid[] = "$Id: signals.c,v 35004.70 2007/01/14 19:28:36 kkeys Exp $";
-
 /* Signal handling, core dumps, job control, and interactive shells */
 
 #include "tfconfig.h"
 #include <signal.h>
 #include <setjmp.h>
 #include "port.h"
-#if DISABLE_CORE
-# include <sys/time.h>
-# include <sys/resource.h>
-#endif
+#include <sys/time.h>
+#include <sys/resource.h>
 #include <sys/stat.h>   /* for debugger_dump() */
+#include <sys/types.h>
+#include <sys/wait.h>
 #include "tf.h"
 #include "util.h"
 #include "pattern.h"	/* for tfio.h */
@@ -31,118 +29,26 @@ static const char RCSid[] = "$Id: signals.c,v 35004.70 2007/01/14 19:28:36 kkeys
 #include "variable.h"
 #include "expand.h" /* current_command */
 
-#ifdef TF_AIX_DECLS
-struct rusage *dummy_struct_rusage;
-union wait *dummy_union_wait;
-#endif
+typedef void (SigHandler)(int sig);
 
-/* POSIX.1 systems should define WIFEXITED and WEXITSTATUS, taking an |int|
- * parameter, in <sys/wait.h>.  For posix systems, we use them.  For non-posix
- * systems, we use our own.  For systems which falsely claim to be posix,
- * but do not define the wait macros, we use our own.  We can not detect
- * systems which falsely claim to be posix and incorrectly define the wait
- * macros as taking a |union wait| parameter.  The workaround for such systems
- * is to change "#ifdef _POSIX_VERSION" to "#if 0" below.
- */
+#define ABORT SIGABRT
 
-#include <sys/types.h>
-#if HAVE_SYS_WAIT_H
-# include <sys/wait.h>
-#else
-# undef WIFEXITED
-# undef WEXITSTATUS
-#endif
-#ifdef sequent          /* the wait macros are known to be broken on Dynix */
-# undef WIFEXITED
-# undef WEXITSTATUS
-#endif
-
-/* These macros can take an |int| or |union wait| parameter, but the posix
- * macros are preferred because these require specific knowledge of the
- * bit layout, which may not be correct on some systems (although most
- * unix-like systems do use this layout).
- */
-#ifndef WIFEXITED
-# define WIFEXITED(w)  (((*(int *)&(w)) & 0xFF) == 0)   /* works most places */
-#endif
-#ifndef WEXITSTATUS
-# define WEXITSTATUS(w)  (((*(int *)&(w)) >> 8) & 0xFF) /* works most places */
-#endif
-
-typedef RETSIGTYPE (SigHandler)(int sig);
-
-#if !HAVE_RAISE
-# if HAVE_KILL
-#  define raise(sig) kill(getpid(), sig)
-# endif
-#endif
-
-#ifdef SIGABRT
-# define ABORT SIGABRT
-#else
-# ifdef SIGQUIT
-#  define ABORT SIGQUIT
-# else
-#  define ABORT SIGTERM
-# endif
-#endif
-
-/* Zero out undefined signals, so we don't have to #ifdef everything later. */
-#ifndef SIGHUP
-# define SIGHUP 0
-#endif
-#ifndef SIGTRAP
-# define SIGTRAP 0
-#endif
-#ifndef SIGABRT
-# define SIGABRT 0
-#endif
-#ifndef SIGBUS /* not defined in Linux */
-# define SIGBUS 0
-#endif
-#ifndef SIGPIPE
-# define SIGPIPE 0
-#endif
-#ifndef SIGUSR1
-# define SIGUSR1 0
-#endif
-#ifndef SIGUSR2
-# define SIGUSR2 0
-#endif
-#ifndef SIGTSTP
-# define SIGTSTP 0
-#endif
-#ifndef SIGWINCH
-# define SIGWINCH 0
-#endif
-
-#ifndef NSIG
-  /* Find an upper bound of the signals we use */
-# define NSIG \
-   ((SIGHUP  | SIGINT  | SIGQUIT | SIGILL  | SIGTRAP | SIGABRT | SIGFPE  | \
-     SIGBUS  | SIGSEGV | SIGPIPE | SIGTERM | SIGUSR1 | SIGUSR2 | SIGTSTP | \
-     SIGWINCH) + 1)
-#endif
-
-VEC_TYPEDEF(sig_set, (NSIG-1));
+VEC_TYPEDEF(sig_set, NSIG);
 const int feature_core = 1 - DISABLE_CORE;
 
 static const char *argv0 = NULL;
-static int have_pending_signals = 0;
+static volatile sig_atomic_t have_pending_signals = 0;
 static sig_set pending_signals;
-static RETSIGTYPE (*parent_tstp_handler)(int sig);
+static void (*parent_tstp_handler)(int sig);
 
 static void   handle_interrupt(void);
 static void   terminate(int sig);
 static void   coremsg(FILE *dumpfile);
 static int    debugger_dump(void);
 static FILE  *get_dumpfile(void);
-static RETSIGTYPE core_handler(int sig);
-static RETSIGTYPE signal_scheduler(int sig);
-static RETSIGTYPE signal_jumper(int sig);
-#ifndef SIG_IGN
-static RETSIGTYPE SIG_IGN(int sig);
-#endif
+static void core_handler(int sig);
+static void signal_scheduler(int sig);
+static void signal_jumper(int sig);
 
 
 static SigHandler *old_sighup_handler;
@@ -151,38 +57,18 @@ static SigHandler *setsighandler(int sig, SigHandler *func);
 static jmp_buf jumpenv;
 static int fatal_signal = 0;
 
-/* HAVE_SIGACTION doesn't mean we NEED_sigaction.  On some systems that have
- * it, struct sigaction will not get defined unless _POSIX_SOURCE or similar
- * is defined, so it's best to avoid it if we don't need it.
- */
-#ifdef SA_RESTART
-# define NEED_sigaction
-#endif
-#ifdef SA_ACK
-# define NEED_sigaction
-#endif
-
 static SigHandler *setsighandler(int sig, SigHandler *func)
 {
-    if (!sig) return NULL;
-#ifndef NEED_sigaction
-    return signal(sig, func);
-#else
-    {
-        struct sigaction act;
-        SigHandler *oldfunc;
+    struct sigaction act;
+    SigHandler *oldfunc;
 
-        sigaction(sig, NULL, &act);
-        oldfunc = act.sa_handler;
-# ifdef SA_RESTART
-        /* Disable system call restarting, so select() is interruptable. */
-        act.sa_flags &= ~SA_RESTART;
-# endif
-        act.sa_handler = func;
-        sigaction(sig, &act, NULL);
-        return oldfunc;
-    }
-#endif /* HAVE_SIGACTION */
+    sigaction(sig, NULL, &act);
+    oldfunc = act.sa_handler;
+    /* Disable system call restarting, so select() is interruptable. */
+    act.sa_flags &= ~SA_RESTART;
+    act.sa_handler = func;
+    sigaction(sig, &act, NULL);
+    return oldfunc;
 }
 
 /* Returns s, unless s is NULL, accessing s would cause a SIGBUS or SIGSEGV,
@@ -251,12 +137,6 @@ void init_signals(void)
 #endif
 }
 
-#ifndef SIG_IGN
-static RETSIGTYPE SIG_IGN(int sig)
-{
-    setsighandler(sig, SIG_IGN);  /* restore handler (POSIX) */
-}
-#endif
 
 static void handle_interrupt(void)
 {
@@ -286,7 +166,6 @@ static void handle_interrupt(void)
 
 int suspend(void)
 {
-#if SIGTSTP
     if (argv0[0] != '-' &&              /* not a login shell */
 	parent_tstp_handler == SIG_DFL) /* parent process does job-control */
     {
@@ -300,13 +179,12 @@ int suspend(void)
         check_mail();
         return 1;
     }
-#endif
     oputs("% Job control not available.");
     return 0;
 }
 
 
-static RETSIGTYPE core_handler(int sig)
+static void core_handler(int sig)
 {
     FILE *dumpfile;
     setsighandler(sig, core_handler);  /* restore handler (POSIX) */
@@ -347,7 +225,6 @@ static RETSIGTYPE core_handler(int sig)
 #else /* cores are enabled */
 	    fputs("Also, if you can, include a stack trace in your email.\r\n",
 		stderr);
-# ifdef PLATFORM_UNIX
 	    fputs("To get a stack trace, do this:\r\n", stderr);
 	    fputs("cd src\r\n", stderr);
 	    fputs("script\r\n", stderr);
@@ -363,7 +240,6 @@ static RETSIGTYPE core_handler(int sig)
 	    fputs("Then include the \"typescript\" file in your email.\r\n",
 		stderr);
 	    fputs("\n", stderr);
-# endif /* PLATFORM_UNIX */
 #endif /* DISABLE_CORE */
 	}
     }
@@ -396,9 +272,10 @@ void crash(int internal, const char *fmt, const char *file, int line, long n)
 	fclose(dumpfile);
     debugger_dump();
     raise(SIGQUIT);
+    _exit(1);	/* in case SIGQUIT is blocked */
 }
 
-static char dumpname[32] = "................................";
+static char dumpname[32];
 static char exebuf[PATH_MAX+1];
 static const char *initial_path = NULL;
 static char initial_dir[PATH_MAX+1] = "."; /* default: many users never chdir */
@@ -413,9 +290,6 @@ static void coremsg(FILE *dumpfile)
     fprintf(dumpfile,"> virtscreen=%ld, visual=%ld, expnonvis=%ld, "
 	"emulation=%ld, lp=%ld, sub=%ld\r\n",
         virtscreen, visual, expnonvis, emulation, lpflag, sub);
-#if SOCKS
-    fprintf(dumpfile,"> SOCKS %d\r\n", SOCKS);
-#endif
     fprintf(dumpfile,"> TERM=\"%.32s\"\r\n", TERM ? TERM : "(NULL)");
     fprintf(dumpfile,"> cmd=\"%.32s\"\r\n",
 	current_command ? current_command : "(NULL)");
@@ -429,18 +303,15 @@ static void coremsg(FILE *dumpfile)
 void init_exename(char *name)
 {
     argv0 = name;
-#if HAVE_GETCWD
-    getcwd(initial_dir, PATH_MAX);
-#elif HAVE_GETWD
-    getwd(initial_dir);
-#endif
+    if (!getcwd(initial_dir, sizeof(initial_dir)))
+	strcpy(initial_dir, ".");
     initial_path = getenv("PATH");
 }
 
 static FILE *get_dumpfile(void)
 {
     FILE *file;
-    sprintf(dumpname, "tf.dump.%d.txt", getpid());
+    snprintf(dumpname, sizeof(dumpname), "tf.dump.%ld.txt", (long)getpid());
     file = fopen(dumpname, "w");
     if (!file) {
 	fputs("\r\n\nPlease report the following message to the bug reporting "
@@ -457,11 +328,10 @@ static FILE *get_dumpfile(void)
     }
 }
 
-#if defined(PLATFORM_UNIX) && HAVE_WAITPID
 static const char *test_exename(const char *template, pid_t pid)
 {
     struct stat statbuf;
-    sprintf(exebuf, template, pid);
+    snprintf(exebuf, sizeof(exebuf), template, (long)pid);
     return (stat(exebuf, &statbuf) == 0) ? exebuf : NULL;
 }
 
@@ -472,9 +342,9 @@ static const char *get_exename(pid_t pid)
     size_t len;
     struct stat statbuf;
     /* a /proc entry is most reliable, if one exists */
-    if ((exename = test_exename("/proc/%d/file", pid)) ||       /* *BSD */
-	(exename = test_exename("/proc/%d/exe", pid)) ||        /* Linux */
-	(exename = test_exename("/proc/%d/object/a.out", pid))) /* Solaris */
+    if ((exename = test_exename("/proc/%ld/file", pid)) ||       /* *BSD */
+	(exename = test_exename("/proc/%ld/exe", pid)) ||        /* Linux */
+	(exename = test_exename("/proc/%ld/object/a.out", pid))) /* Solaris */
     {
 	return exename;
     }
@@ -490,19 +360,24 @@ static const char *get_exename(pid_t pid)
 	return argv0;
     }
     if (strchr(argv0, '/')) {
-	sprintf(exebuf, "%s/%s", initial_dir, argv0);
+	if (snprintf(exebuf, sizeof(exebuf), "%s/%s", initial_dir, argv0) >=
+	    (int)sizeof(exebuf))
+	    return NULL;
 	return exebuf;
     }
     if (!initial_path || !*initial_path)
 	return NULL;
     dir = initial_path;
     while (1) {
-	len = strcspn(dir, ":\0");
+	int n;
+	len = strcspn(dir, ":");
 	if (*dir == '/')
-	    sprintf(exebuf, "%.*s/%s", len, dir, argv0);
+	    n = snprintf(exebuf, sizeof(exebuf), "%.*s/%s",
+		(int)len, dir, argv0);
 	else
-	    sprintf(exebuf, "%s/%.*s/%s", initial_dir, len, dir, argv0);
-	if (stat(exebuf, &statbuf) == 0)
+	    n = snprintf(exebuf, sizeof(exebuf), "%s/%.*s/%s",
+		initial_dir, (int)len, dir, argv0);
+	if (n < (int)sizeof(exebuf) && stat(exebuf, &statbuf) == 0)
 	    return exebuf;
 	if (!dir[len])
 	    break;
@@ -527,10 +402,10 @@ static int debugger_dump(void)
 	    fprintf(stderr, "fork: %s\r\n", strerror(errno));
 	} else if (child_pid > 0) {
 	    /* parent */
-	    pid_t wait_pid = 0;
 	    int status = 0;
-	    wait_pid = waitpid(child_pid, &status, 0);
-	    if (shell_status(status) == 0) {
+	    if (waitpid(child_pid, &status, 0) == child_pid &&
+		shell_status(status) == 0)
+	    {
 		return 1;
 	    } else {
 		unlink(dumpname);
@@ -538,11 +413,12 @@ static int debugger_dump(void)
 	} else {
 	    /* child */
 	    char inname[1024];
-	    char cmd[2048];
+	    char cmd[1024 + 2 * PATH_MAX];
 	    int retval;
-	    sprintf(inname, "%.1000s/tf.gdb", TFLIBDIR);
-	    sprintf(cmd, "chmod go-rwx %s; gdb -n -batch -x %s '%s' %d "
-		">>%s 2>&1", dumpname, inname, exename, tf_pid, dumpname);
+	    snprintf(inname, sizeof(inname), "%.1000s/tf.gdb", TFLIBDIR);
+	    snprintf(cmd, sizeof(cmd), "chmod go-rwx %s; gdb -n -batch -x '%s' "
+		"'%s' %ld >>%s 2>&1",
+		dumpname, inname, exename, (long)tf_pid, dumpname);
 	    retval = system(cmd);
 	    exit(shell_status(retval) == 0 ? 0 : 1);
 	}
@@ -550,9 +426,6 @@ static int debugger_dump(void)
     return 0;
 }
 
-#else /* !PLATFORM_UNIX */
-static int debugger_dump(void) { return 0; }
-#endif /* PLATFORM_UNIX */
 
 static void terminate(int sig)
 {
@@ -563,14 +436,14 @@ static void terminate(int sig)
     raise(sig);
 }
 
-static RETSIGTYPE signal_scheduler(int sig)
+static void signal_scheduler(int sig)
 {
     setsighandler(sig, signal_scheduler);  /* restore handler (POSIX) */
     VEC_SET(sig, &pending_signals);        /* set flag to deal with it later */
     have_pending_signals++;
 }
 
-static RETSIGTYPE signal_jumper(int sig)
+static void signal_jumper(int sig)
 {
     fatal_signal = sig;
     longjmp(jumpenv, 1);
@@ -579,23 +452,42 @@ static RETSIGTYPE signal_jumper(int sig)
 
 void process_signals(void)
 {
-    if (!have_pending_signals) return;
-    if (VEC_ISSET(SIGINT, &pending_signals))   handle_interrupt();
-    if (VEC_ISSET(SIGTSTP, &pending_signals))  suspend();
-    if (VEC_ISSET(SIGWINCH, &pending_signals))
-        if (!get_window_size()) operror("TIOCGWINSZ ioctl");
-    if (VEC_ISSET(SIGHUP, &pending_signals))   do_hook(H_SIGHUP, NULL, "");
-    if (VEC_ISSET(SIGTERM, &pending_signals))  do_hook(H_SIGTERM, NULL, "");
-    if (VEC_ISSET(SIGUSR1, &pending_signals))  do_hook(H_SIGUSR1, NULL, "");
-    if (VEC_ISSET(SIGUSR2, &pending_signals))  do_hook(H_SIGUSR2, NULL, "");
+    sig_set sigs;
+    sigset_t all, old;
+    int i;
 
-    if (VEC_ISSET(SIGHUP, &pending_signals) && old_sighup_handler == SIG_DFL)
+    if (!have_pending_signals) return;
+    /* The signals stay pending while they're handled (interrupted() looks
+     * at SIGINT), and only those handled here are forgotten afterwards, so
+     * a signal that arrives meanwhile is not lost. */
+    sigfillset(&all);
+    sigprocmask(SIG_BLOCK, &all, &old);
+    sigs = pending_signals;
+    have_pending_signals = 0;
+    sigprocmask(SIG_SETMASK, &old, NULL);
+
+    if (VEC_ISSET(SIGINT, &sigs))   handle_interrupt();
+    if (VEC_ISSET(SIGTSTP, &sigs))  suspend();
+    if (VEC_ISSET(SIGWINCH, &sigs))
+        if (!get_window_size()) operror("TIOCGWINSZ ioctl");
+    if (VEC_ISSET(SIGHUP, &sigs))   do_hook(H_SIGHUP, NULL, "");
+    if (VEC_ISSET(SIGTERM, &sigs))  do_hook(H_SIGTERM, NULL, "");
+    if (VEC_ISSET(SIGUSR1, &sigs))  do_hook(H_SIGUSR1, NULL, "");
+    if (VEC_ISSET(SIGUSR2, &sigs))  do_hook(H_SIGUSR2, NULL, "");
+
+    if (VEC_ISSET(SIGHUP, &sigs) && old_sighup_handler == SIG_DFL)
 	terminate(SIGHUP);
-    if (VEC_ISSET(SIGTERM, &pending_signals))
+    if (VEC_ISSET(SIGTERM, &sigs))
 	terminate(SIGTERM);
 
-    have_pending_signals = 0;
-    VEC_ZERO(&pending_signals);
+    sigprocmask(SIG_BLOCK, &all, &old);
+    for (i = 1; i < NSIG; i++) {
+	if (VEC_ISSET(i, &sigs))
+	    VEC_CLR(i, &pending_signals);
+	else if (VEC_ISSET(i, &pending_signals))
+	    have_pending_signals = 1;
+    }
+    sigprocmask(SIG_SETMASK, &old, NULL);
 }
 
 int interrupted(void)

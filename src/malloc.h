@@ -10,8 +10,8 @@
 /* Function hierarchy:
  *  xmalloc: will kill process if it fails.  Calls dmalloc.
  *  dmalloc: if USE_DMALLOC, do debugging.  Calls mmalloc.
- *  mmalloc: if USE_MMALLOC, use GNU mmalloc; otherwise call native functions.
- *   malloc: if !USE_MMALLOC, use native functions; otherwise, call mmalloc.
+ *  mmalloc: calls the native functions.  (The md arguments were for GNU
+ *           mmalloc, which tf no longer supports.)
  *
  * XMALLOC is like xmalloc, but has file and line built in.
  *  MALLOC is like dmalloc, but has file and line built in.
@@ -27,18 +27,9 @@
 
 extern int low_memory_warning;
 
-#if USE_MMALLOC
-# include "mmalloc/mmalloc.h"
-# define malloc(size)			mmalloc(NULL, size)
-# define calloc(size)			mcalloc(NULL, size)
-# define realloc(ptr, size)		mrealloc(NULL, ptr, size)
-# define free(ptr)			mfree(NULL, ptr)
-#else
-# define mmalloc(md, size)		malloc(size)
-# define mcalloc(md, size)		calloc(size)
-# define mrealloc(md, ptr, size)	realloc(ptr, size)
-# define mfree(md, ptr)			free(ptr)
-#endif
+#define mmalloc(md, size)		malloc(size)
+#define mrealloc(md, ptr, size)		realloc(ptr, size)
+#define mfree(md, ptr)			free(ptr)
 
 #define XMALLOC(size) xmalloc(NULL, (size), __FILE__, __LINE__)
 #define XCALLOC(size) xcalloc(NULL, (size), __FILE__, __LINE__)

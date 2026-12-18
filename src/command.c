@@ -5,8 +5,6 @@
  *  TinyFugue (aka "tf") is protected under the terms of the GNU
  *  General Public License.  See the file "COPYING" for details.
  ************************************************************************/
-static const char RCSid[] = "$Id: command.c,v 35004.141 2007/01/13 23:12:39 kkeys Exp $";
-
 
 /*****************************************************************
  * Fugue command handlers
@@ -317,13 +315,10 @@ struct Value *handle_lcd_command(String *args, int offset)
         return shareval(val_zero);
     }
 
-#if HAVE_GETCWD
-    oprintf("%% Current directory is %s", getcwd(buffer, PATH_MAX));
-#else
-# if HAVE_GETWD
-    oprintf("%% Current directory is %s", getwd(buffer));
-# endif
-#endif
+    if (getcwd(buffer, sizeof(buffer)))
+	oprintf("%% Current directory is %s", buffer);
+    else
+	operror("getcwd");
     return shareval(val_one);
 }
 
@@ -403,7 +398,7 @@ struct Value *handle_limit_command(String *args, int offset)
 {
     int mflag = matching;
     int got_opts = 0;
-    int result, had_filter, has_new_pat;
+    int result, has_new_pat;
     char c;
     const char *ptr;
     Screen *screen = display_screen;
@@ -439,7 +434,6 @@ struct Value *handle_limit_command(String *args, int offset)
 	    goto end;
 	}
     }
-    had_filter = screen_has_filter(screen);
     clear_screen_filter(screen);
     set_screen_filter(screen, has_new_pat ? &pat : NULL, attr_flag, sense);
 

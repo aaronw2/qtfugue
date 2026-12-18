@@ -5,8 +5,6 @@
  *  TinyFugue (aka "tf") is protected under the terms of the GNU
  *  General Public License.  See the file "COPYING" for details.
  ************************************************************************/
-static const char RCSid[] = "$Id: util.c,v 35004.150 2007/01/13 23:12:39 kkeys Exp $";
-
 
 /*
  * TF utilities.
@@ -18,9 +16,8 @@ static const char RCSid[] = "$Id: util.c,v 35004.150 2007/01/13 23:12:39 kkeys E
  */
 
 #include "tfconfig.h"
-#if HAVE_LOCALE_H
-# include <locale.h>
-#endif
+#include <locale.h>
+#include <math.h>	/* HUGE_VAL */
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <limits.h>
@@ -51,10 +48,10 @@ const struct timeval tvzero = { 0, 0 };	/* zero (useful in tvcmp()) */
 struct timeval mail_update = { 0, 0 };	/* next mail update (0==immediately) */
 int mail_count = 0;
 char tf_ctype[0x100];
-const int feature_locale = HAVE_SETLOCALE - 0;
-const int feature_subsecond = HAVE_GETTIMEOFDAY - 0;
-const int feature_ftime = HAVE_STRFTIME - 0;
-const int feature_TZ = HAVE_TZSET - 0;
+const int feature_locale = 1;
+const int feature_subsecond = 1;
+const int feature_ftime = 1;
+const int feature_TZ = 1;
 char current_opt = '\0';
 AUTO_BUFFER(featurestr);
 
@@ -77,11 +74,6 @@ struct feature features[] = {
 };
 
 static void  free_maillist(void);
-
-#if !STDC_HEADERS
-int lcase(x) char x; { return is_upper(x) ? tolower(x) : x; }
-int ucase(x) char x; { return is_lower(x) ? toupper(x) : x; }
-#endif
 
 void init_util1(void)
 {
@@ -245,42 +237,6 @@ char *estrchr(register const char *s, register int c, register int e)
     return NULL;
 }
 
-#ifdef sun
-# if !HAVE_INDEX
-/* Workaround for some buggy Solaris 2.x systems, where libtermcap calls index()
- * and rindex(), but they're not defined in libc.
- */
-#undef index
-char *index(const char *s, char c)
-{
-    return strchr(s, c);
-}
-
-#undef rindex
-char *rindex(const char *s, char c)
-{
-    return strrchr(s, c);
-}
-# endif /* HAVE_INDEX */
-#endif /* sun */
-
-#ifndef cstrcmp
-/* case-insensitive strcmp() */
-int cstrcmp(register const char *s, register const char *t)
-{
-    register int diff = 0;
-    while ((*s || *t) && !(diff = lcase(*s) - lcase(*t))) s++, t++;
-    return diff;
-}
-#endif
-
-/* case-insensitive strncmp() */
-int cstrncmp(register const char *s, register const char *t, size_t n)
-{
-    register int diff = 0;
-    while (n && *s && !(diff = lcase(*s) - lcase(*t))) s++, t++, n--;
-    return n ? diff : 0;
-}
 
 /* like strcmp(), but allows NULL arguments.  A NULL arg is equal to
  * another NULL arg, but not to any non-NULL arg. */
@@ -432,7 +388,8 @@ void startopt(const conString *args, const char *opts)
 
 char nextopt(const char **arg, ValueUnion *uval, int *type, int *offp)
 {
-    char *q, opt;
+    const char *q;
+    char opt;
     const char *end;
     STATIC_BUFFER(buffer);
 
@@ -546,17 +503,14 @@ nextopt_error:
     return '?';
 }
 
-#if HAVE_TZSET
 int ch_timezone(Var *var)
 {
     tzset();
     return 1;
 }
-#endif
 
 int ch_locale(Var *var)
 {
-#if HAVE_SETLOCALE
     const char *lang;
 
 #define tf_setlocale(cat, name, value) \
@@ -579,10 +533,6 @@ int ch_locale(Var *var)
     reset_pattern_locale();
 
     return 1;
-#else
-    eprintf("Locale support is unavailable.");
-    return 1;
-#endif /* HAVE_SETLOCALE */
 }
 
 int ch_maildelay(Var *var)
@@ -637,7 +587,9 @@ int ch_mailfile(Var *var)
 	    newlist = add_mail_file(newlist, name);
 	}
     } else {
-	newlist = add_mail_file(newlist, STRDUP(MAIL));
+	const char *mail = MAIL;
+	if (mail && *mail)
+	    newlist = add_mail_file(newlist, STRDUP(mail));
     }
     free_maillist();
     maillist = newlist;
@@ -1005,15 +957,13 @@ void tvadd(struct timeval *a, const struct timeval *b, const struct timeval *c)
 
 void append_usec(String *buf, long usec, int truncflag)
 {
-#if HAVE_GETTIMEOFDAY
-        Sappendf(buf, ".%06ld", usec);
-        if (truncflag) {
-            int i;
-            for (i = 1; i < 6; i++)
-                if (buf->data[buf->len - i] != '0') break;
-            Stringtrunc(buf, buf->len - i + 1);
-        }
-#endif /* HAVE_GETTIMEOFDAY */
+    Sappendf(buf, ".%06ld", usec);
+    if (truncflag) {
+	int i;
+	for (i = 1; i < 6; i++)
+	    if (buf->data[buf->len - i] != '0') break;
+	Stringtrunc(buf, buf->len - i + 1);
+    }
 }
 
 /* appends a formatted time string to buf.
@@ -1036,7 +986,6 @@ void tftime(String *buf, const conString *fmt, const struct timeval *intv)
         Sappendf(buf, "%ld", tv.tv_sec);
 	append_usec(buf, tv.tv_usec, !fmt);
     } else {
-#if HAVE_STRFTIME
 	int i, start, oldlen;
         static char fmtbuf[4] = "%?";
         time_t adj_sec, adj_usec;
@@ -1080,10 +1029,6 @@ void tftime(String *buf, const conString *fmt, const struct timeval *intv)
 	    }
         }
 	SStringoncat(buf, fmt, start, i - start);
-#else
-        char *str = ctime(&tv.tv_sec);
-        Stringcat(buf, str, strlen(str)-1);  /* -1 removes ctime()'s '\n' */
-#endif /* HAVE_STRFTIME */
     }
 }
 

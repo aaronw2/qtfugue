@@ -14,47 +14,21 @@
 # define NCOLORS 16
 #endif
 
-#if SIZEOF_INT == 4
-    typedef unsigned int attr_t;
-#elif SIZEOF_LONG == 4
-    typedef unsigned long attr_t;
-#else
-#   error "no 32 bit integer?"
-#endif
+#include <stdint.h>
 
+typedef uint32_t attr_t;
 #if NCOLORS == 256 /* character attributes can't fit in 16 bits */
-# if SIZEOF_INT == 4
-    typedef unsigned int cattr_t;
-# elif SIZEOF_LONG == 4
-    typedef unsigned long cattr_t;
-# else
-#   error "no 32 bit integer?"
-# endif
+typedef uint32_t cattr_t;
 #else /* character attributes can fit in 16 bits */
-# if SIZEOF_SHORT == 2
-    typedef unsigned short cattr_t;
-# elif SIZEOF_INT == 2
-    typedef unsigned int cattr_t;
-# else
-#   error "no 16 bit integer?"
-# endif
+typedef uint16_t cattr_t;
 #endif
 
 /* headers needed everywhere */
-#include <time.h>	/* may conflict with <sys/time.h> on some systems? */
+#include <time.h>
 #include <sys/time.h>	/* for struct timeval */
 #include "malloc.h"
 #include "dstring.h"
 #include "globals.h"
-
-#if SOCKS
-# if (SOCKS == 4)
-#  define connect Rconnect
-#  define select Rselect
-# else /* (SOCKS >= 5) */
-#  include <socks.h>
-# endif
-#endif
 
 
 /*
@@ -132,30 +106,21 @@ extern attr_t adj_attr(attr_t base, attr_t adj);
 
 
 /* Macros for defining and manipulating bit vectors of arbitrary length.
- * We use an array of long because select() does, and these macros will be
- * used with select() on systems without the FD_* macros.
+ * VEC_TYPEDEF(type, size) holds bits 0 through size-1.
  */
 
-#ifndef NBBY
-# define NBBY 8                                   /* bits per byte */
-#endif
-#ifndef LONGBITS
-# define LONGBITS  (sizeof(long) * NBBY)          /* bits per long */
-#endif
+#define LONGBITS  (sizeof(unsigned long) * CHAR_BIT)   /* bits per long */
 
 #define VEC_TYPEDEF(type, size) \
     typedef struct { \
         unsigned long bits[(((size) + LONGBITS - 1) / LONGBITS)]; \
-    } (type)
+    } type
 
-#define VEC_SET(n,p)   ((p)->bits[(n)/LONGBITS] |= (1L << ((n) % LONGBITS)))
-#define VEC_CLR(n,p)   ((p)->bits[(n)/LONGBITS] &= ~(1L << ((n) % LONGBITS)))
-#define VEC_ISSET(n,p) ((p)->bits[(n)/LONGBITS] & (1L << ((n) % LONGBITS)))
-#if HAVE_MEMCPY   /* assume memcpy implies memset and bcopy implies bzero. */
-# define VEC_ZERO(p)   memset((char *)(p)->bits, '\0', sizeof(*(p)))
-#else
-# define VEC_ZERO(p)   bzero((char *)(p)->bits, sizeof(*(p)))
-#endif
+#define VEC_BIT(n)     (1UL << ((n) % LONGBITS))
+#define VEC_SET(n,p)   ((p)->bits[(n)/LONGBITS] |= VEC_BIT(n))
+#define VEC_CLR(n,p)   ((p)->bits[(n)/LONGBITS] &= ~VEC_BIT(n))
+#define VEC_ISSET(n,p) (((p)->bits[(n)/LONGBITS] & VEC_BIT(n)) != 0)
+#define VEC_ZERO(p)    memset((p)->bits, '\0', sizeof(*(p)))
 
 
 /* Define enumerated constants */

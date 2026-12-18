@@ -5,8 +5,6 @@
  *  TinyFugue (aka "tf") is protected under the terms of the GNU
  *  General Public License.  See the file "COPYING" for details.
  ************************************************************************/
-static const char RCSid[] = "$Id: main.c,v 35004.115 2007/01/13 23:12:39 kkeys Exp $";
-
 
 /***********************************************
  * Fugue main routine                          *
@@ -132,9 +130,6 @@ int main(int argc, char *argv[])
         exit(1);
     }
 
-#if SOCKS
-    SOCKSinit(argv0);  /* writes message to stdout */
-#endif
     init_exename(argv0);
 
     SRAND(getpid() + time(NULL));	/* seed random generator */

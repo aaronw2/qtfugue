@@ -5,8 +5,6 @@
  *  TinyFugue (aka "tf") is protected under the terms of the GNU
  *  General Public License.  See the file "COPYING" for details.
  ************************************************************************/
-static const char RCSid[] = "$Id: socket.c,v 35004.288 2007/01/13 23:12:39 kkeys Exp $";
-
 struct World   *world_decl;	/* declares struct World */
 /***************************************************************
  * Fugue socket handling
@@ -20,39 +18,20 @@ struct World   *world_decl;	/* declares struct World */
 
 #include "tfconfig.h"
 #include <sys/types.h>
-#if HAVE_SYS_SELECT_H
-# include <sys/select.h>
-#endif
-/* #include <sys/time.h> */
+#include <sys/select.h>
 #include <fcntl.h>
-#include <sys/file.h>	/* for FNONBLOCK on SVR4, hpux, ... */
 #include <sys/socket.h>
+#include <sys/uio.h>	/* the resolver child uses writev() */
+#include <sys/wait.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
+#include <netdb.h>
 #include <signal.h>	/* for killing resolver child process */
 
 #if HAVE_SSL
 # include <openssl/ssl.h>
 # include <openssl/err.h>
     SSL_CTX *ssl_ctx;
-#endif
-
-#ifdef NETINET_IN_H
-# include NETINET_IN_H
-#else
-/* Last resort - we'll assume the "normal" stuff. */
-struct in_addr {
-	unsigned long	s_addr;
-};
-struct sockaddr_in {
-	short		sin_family;
-	unsigned short	sin_port;
-	struct in_addr	sin_addr;
-	char		sin_zero[8];
-};
-#define	htons(x)	(x)	/* assume big-endian machine */
-#endif
-
-#ifdef ARPA_INET_H
-# include ARPA_INET_H
 #endif
 
 #if HAVE_MCCP
@@ -79,15 +58,6 @@ struct sockaddr_in {
 #include "signals.h"
 #include "variable.h"	/* set_var_by_*() */
 
-#ifdef _POSIX_VERSION
-# include <sys/wait.h>
-#endif
-
-#if !defined(AF_INET6) || !defined(IN6_ADDR) || !HAVE_GETADDRINFO
-# undef ENABLE_INET6
-# define ENABLE_INET6 0
-#endif
-
 #ifndef INET_ADDRSTRLEN
 #define INET_ADDRSTRLEN 16
 #endif
@@ -95,164 +65,21 @@ struct sockaddr_in {
 #define INET6_ADDRSTRLEN 46
 #endif
 
-#ifdef PLATFORM_UNIX
-# ifndef __CYGWIN32__
-#  if HAVE_WAITPID
-#   define NONBLOCKING_GETHOST
-#  endif
-# endif
-#endif
+/* Names are looked up by a child process, so tf doesn't wait for them. */
+#define NONBLOCKING_GETHOST
 
-#include NETDB_H
-
-#if !HAVE_GAI_STRERROR || !defined(AI_NUMERICHOST) || !defined(EAI_SERVICE)
-  /* System's implementation is incomplete.  Avoid it. */
-# undef HAVE_GETADDRINFO
-#endif
-
-#define TF_EAI_ADDRFAMILY  -1 /* address family for hostname not supported */
-#define TF_EAI_AGAIN       -2 /* temporary failure in name resolution */
-#define TF_EAI_BADFLAGS    -3 /* invalid value for ai_flags */
-#define TF_EAI_FAIL        -4 /* non-recoverable failure in name resolution */
-#define TF_EAI_FAMILY      -5 /* ai_family not supported */
-#define TF_EAI_MEMORY      -6 /* memory allocation failure */
-#define TF_EAI_NODATA      -7 /* no address associated with hostname */
-#define TF_EAI_NONAME      -8 /* hostname nor servname provided, or not known */
-#define TF_EAI_SERVICE     -9 /* servname not supported for ai_socktype */
-#define TF_EAI_SOCKTYPE   -10 /* ai_socktype not supported */
-#define TF_EAI_SYSTEM     -11 /* system error returned in errno */
-#define TF_EAI_BADHINTS   -12
-#define TF_EAI_PROTOCOL   -13
-#define TF_EAI_MAX        -14
-
-static const char *tf_gai_errlist[] = {
-    "Error 0",
-    "address family for hostname not supported",
-    "temporary failure in name resolution",
-    "invalid value for ai_flags",
-    "non-recoverable failure in name resolution",
-    "ai_family not supported",
-    "memory allocation failure",
-    "no address associated with hostname",
-    "hostname nor servname provided, or not known",
-    "unknown service (port) name",
-    "ai_socktype not supported",
-    "system error returned in errno",
-};
-
-#if HAVE_GETADDRINFO
 /* The standard message for EAI_SERVICE is horrible.  We override it. */
-# define gai_strerror(err) \
-    ((err) == EAI_SERVICE ? tf_gai_errlist[-TF_EAI_SERVICE] : (gai_strerror)(err))
-
-#else /* !HAVE_GETADDRINFO */
-/* Partial implementation of getaddrinfo() and friends */
-# define addrinfo tfaddrinfo
-# define getaddrinfo tfgetaddrinfo
-# define freeaddrinfo tffreeaddrinfo
-
-struct tfaddrinfo {
-    int     ai_flags;     /* AI_PASSIVE, AI_CANONNAME, AI_NUMERICHOST */
-    int     ai_family;    /* PF_xxx */
-    int     ai_socktype;  /* SOCK_xxx */
-    int     ai_protocol;  /* 0 or IPPROTO_xxx for IPv4 and IPv6 */
-    size_t  ai_addrlen;   /* length of ai_addr */
-    char   *ai_canonname; /* canonical name for nodename */
-    struct sockaddr  *ai_addr; /* binary address */
-    struct addrinfo  *ai_next; /* next structure in linked list */
-};
-
-#define AI_NUMERICHOST  0x00000004 /* prevent name resolution */
-#define AI_ADDRCONFIG   0x00000400 /* only if any address is assigned */
-
-# if !HAVE_HSTRERROR
-static const char *h_errlist[] = {
-    "Error 0",
-    "Unknown host",
-    "Host name lookup failure",
-    "Unknown server error",
-    "No address associated with name"
-};
-#  define hstrerror(err)  ((err) <= 4 ? h_errlist[(err)] : "unknown error")
-# endif /* !HAVE_HSTRERROR */
-
-#if HAVE_H_ERRNO
-  /* extern int h_errno; */ /* this could conflict */
-#elif !defined(h_errno)
-# define h_errno 1
-#endif
-
-# define gai_strerror(err) ((err) < 0 ? tf_gai_errlist[-(err)] : hstrerror(err))
-
-#endif /* !HAVE_GETADDRINFO */
+#define gai_strerror(err) \
+    ((err) == EAI_SERVICE ? "unknown service (port) name" : (gai_strerror)(err))
 
 #ifdef NONBLOCKING_GETHOST
-# include <sys/uio.h> /* child uses writev() */
   static void waitforhostname(int fd, const char *name, const char *port);
   static int nonblocking_gethost(const char *name, const char *port,
       struct addrinfo **addrs, pid_t *pidp, const char **what);
 #endif
 
-#ifndef INADDR_NONE
-# define INADDR_NONE 0xffffffff     /* should be in <netinet/in.h> */
-#endif
-
-
-/* Nonblocking connect.
- * Legend for comment columns:
- *      W = works, N = not defined, F = defined but fails, ? = unknown
- * Nonblocking connect will work on a system if the column contains a 'W'
- * and there is no 'F' above it; 'N' does not matter.  The order of the
- * tests is arranged to keep the 'F's below the 'W's.
- *
- *                                                        S
- *                                                        o
- *                                      P           L  S  l     H
- *                                      O     S     i  u  a  I  P
- *                                      S  B  Y  A  n  n  r  R  /
- *                                      I  S  S  I  u  O  i  I  U
- *                                      X  D  V  X  x  S  s  X  X
- */
-#ifdef FNONBLOCK                     /* N  ?  W  W  N  ?  W  W  W */
-# define TF_NONBLOCK FNONBLOCK
-#else
-# ifdef O_NONBLOCK                   /* W  ?  ?  W  W  ?  W  W  ? */
-#  define TF_NONBLOCK O_NONBLOCK
-# else
-#  ifdef FNDELAY                     /* ?  W  ?  F  W  ?  W  W  ? */
-#   define TF_NONBLOCK FNDELAY
-#  else
-#   ifdef O_NDELAY                   /* ?  W  ?  F  W  ?  W  W  ? */
-#    define TF_NONBLOCK O_NDELAY
-#   else
-#    ifdef FNBIO                     /* ?  ?  W  N  N  F  N  N  ? */
-#     define TF_NONBLOCK FNBIO
-#    else
-#     ifdef FNONBIO                  /* ?  ?  ?  N  N  F  N  N  ? */
-#      define TF_NONBLOCK FNONBIO
-#     else
-#      ifdef FNONBLK                 /* ?  ?  ?  N  N  ?  N  W  ? */
-#       define TF_NONBLOCK FNONBLK
-#      else
-#       define TF_NONBLOCK 0
-#      endif
-#     endif
-#    endif
-#   endif
-#  endif
-# endif
-#endif
-
-
-#ifdef TF_AIX_DECLS
-extern int connect(int, struct sockaddr *, int);
-#endif
-
-#if SOCKS
-# ifndef SOCKS_NONBLOCK
-#  define TF_NONBLOCK 0
-# endif
-#endif
+/* Nonblocking connect */
+#define TF_NONBLOCK O_NONBLOCK
 
 /* connection states */
 typedef enum {
@@ -324,10 +151,6 @@ static Sock *find_sock(const char *name);
 static void  wload(World *w);
 static int   fg_sock(Sock *sock, int quiet);
 static int   get_host_address(Sock *sock, const char **what, int *errp);
-#if !HAVE_GETADDRINFO
-static int   tfgetaddrinfo(const char *nodename, const char *port,
-	     const struct addrinfo *hints, struct addrinfo **res);
-#endif
 static int   opensock(World *world, int flags);
 static int   openconn(Sock *new);
 static int   establish(Sock *new);
@@ -462,7 +285,7 @@ const int feature_IPv6 = ENABLE_INET6 - 0;
 const int feature_MCCPv1 = HAVE_MCCP - 0;
 const int feature_MCCPv2 = HAVE_MCCP - 0;
 const int feature_ssl = HAVE_SSL - 0;
-const int feature_SOCKS = SOCKS - 0;
+const int feature_SOCKS = 0;	/* SOCKS support is gone; scripts may still ask */
 
 static const char *CONFAIL_fmt = "%% Connection to %s failed: %s: %s";
 static const char *ICONFAIL_fmt = "%% Intermediate connection to %s failed: %s: %s";
@@ -727,14 +550,6 @@ void main_loop(void)
                 tv = tvzero;
             } else {
                 tvsub(&tv, &earliest, &now);
-#if !HAVE_GETTIMEOFDAY
-                /* We can't read microseconds, so we get within the right
-                 * second and then start polling. */
-                if (proctime.tv_sec) {
-                    if ((--tv.tv_sec) == 0)
-                        tv.tv_usec = PROC_WAIT;
-                }
-#endif
             }
         } else tvp = NULL;
 
@@ -1184,6 +999,7 @@ static int opensock(World *world, int flags)
 {
     int gai_err;
     const char *what;
+    const char *proxy = proxy_host, *host = tfhost;
 
     if (world->sock) {
         if (world->sock->constate < SS_ZOMBIE) {
@@ -1273,10 +1089,10 @@ static int opensock(World *world, int flags)
 	/* opening a connectionless socket */
         xsock->constate = SS_OPEN;
         return establish(xsock);
-    } else if (!(world->flags & WORLD_NOPROXY) && proxy_host && *proxy_host) {
+    } else if (!(world->flags & WORLD_NOPROXY) && proxy && *proxy) {
 	/* open a connection through a proxy */
         xsock->flags |= SOCKPROXY;
-        xsock->host = STRDUP(proxy_host);
+        xsock->host = STRDUP(proxy);
         xsock->port = (proxy_port && *proxy_port) ? proxy_port : "23";
         xsock->port = STRDUP(xsock->port);
     } else {
@@ -1289,8 +1105,8 @@ static int opensock(World *world, int flags)
 
     if (world->myhost && *world->myhost)
 	xsock->myhost = STRDUP(world->myhost);
-    else if (tfhost)
-	xsock->myhost = STRDUP(tfhost);
+    else if (host)
+	xsock->myhost = STRDUP(host);
     else
 	xsock->myhost = NULL;
 
@@ -1429,6 +1245,61 @@ static int ICONFAIL(Sock *sock, const char *what, const char *why)
     return 0;
 }
 
+#ifdef NONBLOCKING_GETHOST
+/* The resolver child sends each struct addrinfo followed by its address
+ * (see waitforhostname()).  Its pointers are meaningless here, and the
+ * records aren't aligned, so copy them into a new list, allocated in one
+ * chunk for tffreeaddrinfo().  Returns NULL if there are none. */
+static struct addrinfo *unpack_addrinfo(const char *raw, size_t size)
+{
+    struct rec {
+	struct addrinfo ai;
+	struct sockaddr_storage addr;
+    } *recs;
+    struct addrinfo ai;
+    size_t off, n = 0, i;
+
+    /* count the complete records */
+    for (off = 0; size - off >= sizeof(ai); n++) {
+	memcpy(&ai, raw + off, sizeof(ai));
+	if (ai.ai_addrlen > sizeof(struct sockaddr_storage) ||
+	    ai.ai_addrlen > size - off - sizeof(ai))
+	    break;
+	off += sizeof(ai) + ai.ai_addrlen;
+	if (!ai.ai_next) { n++; break; }
+    }
+    if (n == 0) return NULL;
+
+    recs = XMALLOC(n * sizeof(*recs));
+    for (off = 0, i = 0; i < n; i++) {
+	memcpy(&recs[i].ai, raw + off, sizeof(ai));
+	off += sizeof(ai);
+	memcpy(&recs[i].addr, raw + off, recs[i].ai.ai_addrlen);
+	off += recs[i].ai.ai_addrlen;
+	recs[i].ai.ai_addr = (struct sockaddr*)&recs[i].addr;
+	recs[i].ai.ai_canonname = NULL;
+	recs[i].ai.ai_next = (i + 1 < n) ? &recs[i+1].ai : NULL;
+    }
+    return &recs[0].ai;
+}
+
+/* read exactly len bytes from fd, unless an error or EOF comes first */
+static int read_all(int fd, void *buf, size_t len)
+{
+    char *p = buf;
+    ssize_t n;
+    while (len > 0) {
+	n = read(fd, p, len);
+	if (n < 0 && errno == EINTR) continue;
+	if (n == 0) errno = 0;	/* EOF */
+	if (n <= 0) return -1;
+	p += n;
+	len -= n;
+    }
+    return 0;
+}
+#endif
+
 static int openconn(Sock *sock)
 {
     int flags;
@@ -1437,11 +1308,11 @@ static int openconn(Sock *sock)
 #ifdef NONBLOCKING_GETHOST
     if (xsock->constate == SS_RESOLVING) {
 	nbgai_hdr_t info = { 0, 0 };
-	struct addrinfo *ai;
         FD_CLR(xsock->fd, &readers);
-        if (read(xsock->fd, &info, sizeof(info)) < 0 || info.err != 0) {
+        if (read_all(xsock->fd, &info, sizeof(info)) < 0 || info.err != 0) {
             if (!info.err)
-                CONFAIL(xsock, "read", strerror(errno));
+                CONFAIL(xsock, "read", errno ? strerror(errno) :
+		    "resolver exited early");
             else
 		CONFAILHP(xsock, gai_strerror(info.err));
             close(xsock->fd);
@@ -1449,33 +1320,27 @@ static int openconn(Sock *sock)
 # ifdef PLATFORM_UNIX
 	    if (xsock->pid >= 0)
 		if (waitpid(xsock->pid, NULL, 0) < 0)
-		    tfprintf(tferr, "waitpid %ld: %s", xsock->pid, strerror(errno));
+		    tfprintf(tferr, "waitpid %ld: %s", (long)xsock->pid, strerror(errno));
 	    xsock->pid = -1;
 # endif /* PLATFORM_UNIX */
             killsock(xsock);
             return 0;
         }
-	if (info.size <= 0) { /* shouldn't happen */
-	    xsock->addrs = NULL;
-	} else {
-	    xsock->addrs = XMALLOC(info.size);
-	    read(xsock->fd, (char*)xsock->addrs, info.size);
+	xsock->addrs = NULL;
+	if (info.size >= sizeof(struct addrinfo) && info.size < 0x10000) {
+	    char *raw = XMALLOC(info.size);
+	    if (read_all(xsock->fd, raw, info.size) == 0)
+		xsock->addrs = unpack_addrinfo(raw, info.size);
+	    FREE(raw);
 	}
         close(xsock->fd);
 # ifdef PLATFORM_UNIX
         if (xsock->pid >= 0)
             if (waitpid(xsock->pid, NULL, 0) < 0)
-               tfprintf(tferr, "waitpid: %ld: %s", xsock->pid, strerror(errno));
+               tfprintf(tferr, "waitpid: %ld: %s", (long)xsock->pid, strerror(errno));
         xsock->pid = -1;
 # endif /* PLATFORM_UNIX */
         xsock->constate = SS_RESOLVED;
-	for (ai = xsock->addrs; ai; ai = ai->ai_next) {
-	    ai->ai_addr = (struct sockaddr*)((char*)ai + sizeof(*ai));
-	    if (ai->ai_next != 0) {
-		ai->ai_next =
-		    (struct addrinfo*)((char*)ai->ai_addr + ai->ai_addrlen);
-	    }
-	}
 	xsock->addr = xsock->addrs;
     }
 #endif /* NONBLOCKING_GETHOST */
@@ -1594,117 +1459,10 @@ static int openconn(Sock *sock)
     return ICONFAIL_AI(xsock, strerror(errno));
 }
 
-#if !HAVE_GETADDRINFO
-/* Partial implementation of getaddrinfo():  returns a single address for an
- * IPv6 address OR IPv4 address OR a name that resolves to an IPv4 address.
- * Ignores hints except for AI_NUMERICHOST.  Port is optional.
- */
-static int tfgetaddrinfo(const char *nodename, const char *port,
-    const struct addrinfo *hints, struct addrinfo **res)
-{
-    struct servent *service;
-    struct hostent *host;
-    unsigned short portnum = 0, sa_len = 0;
-    int err = 0;
-    struct {
-	struct addrinfo ai;
-	union {
-	    struct sockaddr sa;
-	    struct sockaddr_in sin4;
-# if ENABLE_INET6
-	    struct sockaddr_in6 sin6;
-# endif
-	} sa;
-    } *blob;
-
-    blob = MALLOC(sizeof(*blob));
-    if (!blob) return TF_EAI_MEMORY;
-
-    /* translate/look up port */
-    if (port) {
-	if (is_digit(*port)) {
-	    portnum = htons(atoi(port));
-# ifdef NETDB_H
-	} else if ((service = getservbyname(port, "tcp"))) {
-	    portnum = service->s_port;
-# endif
-	} else {
-	    err = TF_EAI_SERVICE;
-	    goto error;
-	}
-    }
-
-# if ENABLE_INET6
-    /* translate numeric IPv6 address */
-    if (inet_pton(AF_INET6, nodename, &blob->sa.sin6.sin6_addr)) {
-	sa_len = sizeof(blob->sa.sin6);
-	blob->sa.sa.sa_family = PF_INET6;
-	blob->sa.sin6.sin6_port = portnum;
-	goto found;
-    }
-# endif
-
-    /* translate numeric IPv4 address */
-# if HAVE_INET_ATON
-    if (inet_aton(nodename, &blob->sa.sin4.sin_addr))
-# elif !defined(dgux)
-    /* Most versions of inet_addr() return a long. */
-    blob->sa.sin4.sin_addr.s_addr = inet_addr(nodename);
-    if (blob->sa.sin4.sin_addr.s_addr != INADDR_NONE)
-# else
-    /* DGUX's inet_addr() returns a struct in_addr. */
-    blob->sa.sin4.sin_addr.s_addr = inet_addr(nodename).s_addr;
-    if (blob->sa.sin4.sin_addr.s_addr != INADDR_NONE)
-# endif /* HAVE_INET_ATON */
-    {
-	sa_len = sizeof(blob->sa.sin4);
-	blob->sa.sa.sa_family = PF_INET;
-	blob->sa.sin4.sin_port = portnum;
-        goto found;
-    }
-
-    if (hints->ai_flags & AI_NUMERICHOST) {
-	FREE(blob);
-	*res = NULL;
-	return TF_EAI_NODATA;
-    }
-
-    /* look up text address (IPv4 only) */
-    host = gethostbyname(nodename);
-    if (!host) {
-	err = h_errno;
-	goto error;
-    }
-    sa_len = sizeof(blob->sa.sin4);
-    blob->sa.sa.sa_family = PF_INET;
-    blob->sa.sin4.sin_port = portnum;
-    memcpy((void *)&blob->sa.sin4.sin_addr, (void *)host->h_addr,
-	sizeof(blob->sa.sin4.sin_addr));
-
-found:
-# if HAVE_SOCKADDR_SA_LEN
-    blob->sa.sa.sa_len = sa_len;
-# endif
-    blob->ai.ai_family = blob->sa.sa.sa_family;
-    blob->ai.ai_socktype = SOCK_STREAM;
-    blob->ai.ai_protocol = IPPROTO_TCP;
-    blob->ai.ai_addrlen = sa_len;
-    blob->ai.ai_canonname = NULL;
-    blob->ai.ai_addr = (struct sockaddr*)&blob->sa;
-    blob->ai.ai_next = NULL;
-    *res = &blob->ai;
-    return 0;
-
-error:
-    FREE(blob);
-    return err;
-}
-#endif /* !HAVE_GETADDRINFO */
-
 static void tffreeaddrinfo(struct addrinfo *ai)
 {
-    /* ai and all contents were allocated in single chunk by tfgetaddrinfo()
-     * or completed nonblocking resolution in openconn() */
+    /* ai and all contents were allocated in a single chunk by
+     * openconn(), from the resolver child's answer */
     FREE(ai);
 }
 
@@ -1749,7 +1507,6 @@ static int get_host_address(Sock *sock, const char **what, int *errp)
     return -1;
 }
 
-#ifdef NETDB_H
 #ifdef NONBLOCKING_GETHOST
 
 static void waitforhostname(int fd, const char *name, const char *port)
@@ -1803,20 +1560,18 @@ static int nonblocking_gethost(const char *name, const char *port,
     *what = "pipe";
     if (pipe(fds) < 0) return -1;
 
-#ifdef PLATFORM_UNIX
-    {
-        *what = "fork";
-        *pidp = fork();
-        if (*pidp > 0) {          /* parent */
-            close(fds[1]);
-            return fds[0];
-        } else if (*pidp == 0) {  /* child */
-            close(fds[0]);
-            waitforhostname(fds[1], name, port);
-            exit(0);
-        }
+    *what = "fork";
+    *pidp = fork();
+    if (*pidp > 0) {          /* parent */
+	close(fds[1]);
+	return fds[0];
+    } else if (*pidp == 0) {  /* child */
+	close(fds[0]);
+	waitforhostname(fds[1], name, port);
+	/* _exit(), not exit(): the child mustn't flush tf's stdio buffers
+	 * or run its atexit() functions */
+	_exit(0);
     }
-#endif
 
     /* failed */
     err = errno;
@@ -1826,7 +1581,6 @@ static int nonblocking_gethost(const char *name, const char *port,
     return -1;
 }
 #endif /* NONBLOCKING_GETHOST */
-#endif /* NETDB_H */
 
 
 /* Establish a sock for which connect() has completed. */
@@ -1868,31 +1622,10 @@ static int establish(Sock *sock)
          * check for ENOTCONN.  Disadvantage: doesn't work with SOCKS, etc.
          */
 
-#ifdef SO_ERROR
-# if !SOCKS
-#  define USE_SO_ERROR
-# endif
-#endif
-
-#ifdef USE_SO_ERROR
         if (getsockopt(xsock->fd, SOL_SOCKET, SO_ERROR, (void*)&err, &len) < 0)
         {
             return ICONFAIL(xsock, "getsockopt", strerror(errno));
         }
-
-#else
-        {
-            char ch;
-            if (read(xsock->fd, &ch, 0) < 0) {
-		return ICONFAIL(xsock, "nonblocking connect/read", strerror(errno));
-            } else if ((ai_connect(xsock->fd, xsock->addr) < 0) &&
-                errno != EISCONN)
-            {
-                read(xsock->fd, &ch, 1);   /* must fail */
-		return ICONFAIL(xsock, "nonblocking connect 2/read", strerror(errno));
-            }
-        }
-#endif
         if (err != 0) {
 	    return ICONFAIL_AI(xsock, strerror(err));
         }
@@ -2033,7 +1766,7 @@ static void killsock(Sock *sock)
     if (sock->pid >= 0) {
         kill(sock->pid, SIGTERM);
         if (waitpid(sock->pid, NULL, 0) < 0)
-            tfprintf(tferr, "waitpid: %ld: %s", sock->pid, strerror(errno));
+            tfprintf(tferr, "waitpid: %ld: %s", (long)sock->pid, strerror(errno));
         sock->pid = -1;
     }
 # endif /* PLATFORM_UNIX */
@@ -3005,7 +2738,8 @@ static int handle_socket_input(const char *simbuffer, int simlen)
                 case TN_EC:
                 case TN_EL:
                     valid = 1;
-		    /* Unsupported.  Fall through to default case. */
+		    /* Unsupported. */
+		    /* FALLTHROUGH */
                 default:
                     if (xsock->flags & SOCKTELNET ||
                         (xsock->flags & SOCKMAYTELNET && valid))

@@ -5,17 +5,13 @@
  *  TinyFugue (aka "tf") is protected under the terms of the GNU
  *  General Public License.  See the file "COPYING" for details.
  ************************************************************************/
-static const char RCSid[] = "$Id: pattern.c,v 35004.4 2007/01/13 23:12:39 kkeys Exp $";
-
 
 /*
  * Regexp wrappers and glob pattern matching.
  */
 
 #include "tfconfig.h"
-#if HAVE_LOCALE_H
-# include <locale.h>
-#endif
+#include <locale.h>
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <limits.h>
@@ -443,7 +439,7 @@ int smatch(const char *pat, const char *str)
 
         case '}': case '|':
             if (inword) return (*str && !is_space(*str));
-            /* else FALL THROUGH to default case */
+            /* FALLTHROUGH */
 
         default:
             if (lcase(*pat++) != lcase(*str++)) return 1;

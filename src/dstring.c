@@ -5,8 +5,6 @@
  *  TinyFugue (aka "tf") is protected under the terms of the GNU
  *  General Public License.  See the file "COPYING" for details.
  ************************************************************************/
-static const char RCSid[] = "$Id: dstring.c,v 35004.49 2007/01/13 23:12:39 kkeys Exp $";
-
 
 /*********************************************************************
  * Fugue dynamically allocated string handling                       *
@@ -26,11 +24,7 @@ static const char RCSid[] = "$Id: dstring.c,v 35004.49 2007/01/13 23:12:39 kkeys
 static String *Stringpool = NULL;	/* freelist */
 conString blankline[1] = { STRING_LITERAL("") };
 
-#if USE_MMALLOC
-# define MD(str)	(str->md)
-#else
 # define MD(str)	(NULL)
-#endif
 
 #define lcheck(str, file, line) \
     do { if ((str)->len >= (str)->size)  resize(str, file, line); } while(0)
@@ -119,14 +113,7 @@ String *dSinit(
     if (!str) {
         if (data) {
             /* allocate String and data in one chunk for better locality */
-#if USE_MMALLOC
-            if (md) str = dmalloc(md, sizeof(*str) + len + 1, file, line);
-            if (!md || !str)
-#endif
-            {
-                md = NULL;
-                str = xmalloc(NULL, sizeof(*str) + len + 1, file, line);
-            }
+            str = xmalloc(NULL, sizeof(*str) + len + 1, file, line);
             str->data = (char*)str + sizeof(*str);
             str->dynamic_data = 0;
         } else {
@@ -144,18 +131,12 @@ String *dSinit(
         }
     }
     if (data) {
-#if USE_MMALLOC
-        str->md = md;
-#endif
         str->resizable = 0;
         str->len = len;
         str->size = len + 1;
         memcpy(str->data, data, str->len);
         str->data[str->len] = '\0';
     } else if (len >= 0) {
-#if USE_MMALLOC
-        str->md = NULL;
-#endif
         str->resizable = 1;
         str->dynamic_data = 1;
         str->size = ((len + ALLOCSIZE) / ALLOCSIZE) * ALLOCSIZE;
@@ -163,9 +144,6 @@ String *dSinit(
         str->len = 0;
         str->data[str->len] = '\0';
     } else {
-#if USE_MMALLOC
-        str->md = NULL;
-#endif
         str->resizable = 1;
         str->dynamic_data = 1;
         str->data = NULL;
@@ -200,10 +178,6 @@ void dSfree(String *str, const char *file, int line)
     if (str->dynamic_struct) {
         if (!str->dynamic_data)	/* str and data were alloced together */
             Sfree(str, str);
-#if USE_MMALLOC
-        else if (str->md)
-            Sfree(str, str);
-#endif
         else
             pfree_fl(str, Stringpool, data, file, line);
     }

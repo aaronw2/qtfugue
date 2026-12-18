@@ -1,15 +1,16 @@
 # configure's output
+/aclocal.m4
+/autom4te.cache/
 /config.log
 /config.status
-/autom4te.cache/
 /configure~
+/Makefile
 /src/Makefile
 /src/tfconfig.h
 /src/tfdefs.h
-/src/TF_LIBDIR.build
-/unix/vars.mak
 # the build's output
 *.o
+*.d
 /src/tf
 /src/makehelp
 /tf-lib/tf-help.idx

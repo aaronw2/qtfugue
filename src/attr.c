@@ -5,8 +5,6 @@
  *  TinyFugue (aka "tf") is protected under the terms of the GNU
  *  General Public License.  See the file "COPYING" for details.
  ************************************************************************/
-static const char RCSid[] = "$Id: attr.c,v 35004.10 2007/01/13 23:12:39 kkeys Exp $";
-
 #include "tfconfig.h"
 #include "port.h"
 #include "tf.h"
@@ -656,7 +654,7 @@ String *attr2str(String *buffer, attr_t attrs)
 
 String *encode_attr(const conString *str, int offset)
 {
-    attr_t oldattrs = 0, attrs;
+    attr_t oldattrs = 0, attrs = 0;
     int i;
     String *new;
     
@@ -743,7 +741,7 @@ static String *attr2ansi(String *str, attr_t attrs)
 
 String *encode_ansi(const conString *str, int offset)
 {
-    attr_t oldattrs = 0, attrs;
+    attr_t oldattrs = 0, attrs = 0;
     int i;
     String *new;
     
@@ -751,7 +749,7 @@ String *encode_ansi(const conString *str, int offset)
     if (!str->charattrs) {
 	if (str->attrs)
 	    Stringadd(attr2ansi(Stringcat(new, "\033["), str->attrs), 'm');
-	Stringcat(new, str->data);
+	Stringcat(new, str->data + offset);
 	if (str->attrs)
 	    Stringcat(new, "\033[m");
     } else {

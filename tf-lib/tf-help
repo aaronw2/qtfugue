@@ -482,7 +482,7 @@ addworld()
       To automatically login to a world that expects a different login format, 
       define your own LOGIN [1mhook[22;0m.  
 
-  If you have trouble connecting (especially if you use SOCKS), try "[1m/set[22;0m 
+  If you have trouble connecting, try "[1m/set[22;0m 
   [1mconnect[22;0m=blocking".  
 
   If your host has multiple network interfaces, the OS will choose one of them 
@@ -1172,7 +1172,7 @@ eval()
     MCCPv1            Mud Client Compression Protocol version 1 (see: [1mmccp[22;0m)
     MCCPv2            Mud Client Compression Protocol version 2 (see: [1mmccp[22;0m)
     process           /repeat and /quote
-    SOCKS             SOCKS proxy
+    SOCKS             SOCKS proxy (always off: SOCKS support was removed)
     ssl               Secure Sockets Layer
     subsecond         time is measured with subsecond accuracy
     TZ                honors the [1mTZ[22;0m variable
@@ -4555,7 +4555,7 @@ copyright
   Copyright (C) 1993, 1994, 1995, 1996, 1997, 1998, 1999, 2002, 2003, 2004, 
   2005, 2006-2007 [1mKen Keys[22;0m 
 
-  PCRE regexp package is Copyright (C) 1997-1999 University of Cambridge 
+  TF uses the PCRE2 library, Copyright (C) 1997-2024 University of Cambridge 
 
   For bug reports, questions, suggestions, etc., see "[1mproblems[22;0m".  
 
@@ -7153,8 +7153,8 @@ Globbing ("glob")
 
 Regular expressions ("regexp")
 
-  TF implements regular expressions with the package PCRE 2.08, Copyright (c) 
-  1997-1999 University of Cambridge.  The PCRE regexp syntax is documented on 
+  TF implements regular expressions with the PCRE2 library, Copyright (c) 
+  1997-2024 University of Cambridge.  The basic regexp syntax is documented on 
   its own page under the topic "[1mpcre[22;0m".  
 
   The syntax and semantics of these regular expressions is nearly identical to 
@@ -7179,8 +7179,8 @@ Regular expressions ("regexp")
   After a regexp match, [1m%Pn[22;0m substitutions can be used to get the value of the 
   string that matched various parts of the regexp.  See [1m%Pn[22;0m.  
 
-  For those of you who care about code details: TF compiles PCRE regexps with 
-  the PCRE_DOLLAR_ENDONLY and PCRE_DOTALL options.  
+  For those of you who care about code details: TF compiles PCRE2 regexps with 
+  the PCRE2_DOLLAR_ENDONLY and PCRE2_DOTALL options, without UTF-8.  
 
   See also: [1mregmatch()[22;0m, [1msubstitution[22;0m.  
 
@@ -7224,7 +7224,9 @@ Notes.
 &pcre syntax
   This document was extracted from the pcre.3.html documentation, Copyright 
   (c) 1997-1999 University of Cambridge, and minimally adapted for use in 
-  TinyFugue.  
+  TinyFugue.  It describes PCRE 2.08, which earlier versions of TF used.  TF 
+  now uses PCRE2, which supports all of this and much more; for the full 
+  syntax, see the pcre2pattern(3) manual page or https://www.pcre.org/.  
 
     * 
 #SEC13

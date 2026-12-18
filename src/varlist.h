@@ -29,12 +29,10 @@
 /* These MUST be sorted by name! */
 /*      ID,		NAME,		VALUE,		FUNC,	ENUMS	*/
 
-#if HAVE_SETLOCALE
 varstrx(VAR_LANG,	"LANG",		NULL,		ch_locale)
 varstrx(VAR_LC_ALL,	"LC_ALL",	NULL,		ch_locale)
 varstrx(VAR_LC_CTYPE,	"LC_CTYPE",	NULL,		ch_locale)
 varstrx(VAR_LC_TIME,	"LC_TIME",	NULL,		ch_locale)
-#endif /* HAVE_SETLOCALE */
 varstr (VAR_MAIL,	"MAIL",		NULL,		ch_mailfile)
 varstr (VAR_TERM,	"TERM",		NULL,		change_term)
 varstr (VAR_TFLIBDIR,	"TFLIBDIR",	DEFAULT_TFLIBD,	NULL)

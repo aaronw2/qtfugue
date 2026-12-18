@@ -5,8 +5,6 @@
  *  TinyFugue (aka "tf") is protected under the terms of the GNU
  *  General Public License.  See the file "COPYING" for details.
  ************************************************************************/
-static const char RCSid[] = "$Id: output.c,v 35004.242 2007/01/14 00:44:19 kkeys Exp $";
-
 
 /*****************************************************************
  * Fugue output handling
@@ -176,11 +174,7 @@ static void  (*tp)(const char *str);
 #define bufputc(c)		Stringadd(outbuf, c)
 #define bufputnc(c, n)		Stringnadd(outbuf, c, n)
 
-#if USE_SGTTY  /* CRMOD is off (tty.c) */
-# define crnl(count)  do { bufputc('\r'); bufputnc('\n', count); } while (0)
-#else             /* ONLCR is on (tty.c) */
-# define crnl(count)  bufputnc('\n', count)
-#endif
+#define crnl(count)  bufputnc('\n', count)    /* ONLCR is on (tty.c) */
 
 
 /* Others */
@@ -201,7 +195,7 @@ static int cx = -1, cy = -1;        /* Real cursor ((-1,-1)==unknown) */
 static int ox = 1, oy = 1;          /* Output cursor */
 static int ix, iy;                  /* Input cursor */
 static int old_ix = -1;		    /* original ix before output clobbered it */
-static int in_top, in_bot;	    /* top & bottom line # of input window */
+static int in_top;		    /* top line # of input window */
 #define out_top 1		    /* top line # of output window */
 static int out_bot;		    /* bottom line # of output window */
 static int stat_top, stat_bot;	    /* top & bottom line # of status area */
@@ -368,7 +362,6 @@ static void init_line_numbers(void)
     stat_top = out_bot + 1;
     stat_bot = out_bot + status_height;
     in_top = stat_bot + 1;
-    in_bot = stat_bot + isize;
 }
 
 /* Initialize output data. */
@@ -412,6 +405,7 @@ static void init_term(void)
 {
 #if TERMCAP
     int i;
+    const char *term;
     /* Termcap entries are supposed to fit in 1024 bytes.  But, if a 'tc'
      * field is present, some termcap libraries will just append the second
      * entry to the original.  Also, some overzealous versions of tset will
@@ -463,10 +457,11 @@ static void init_term(void)
 	}
     }
 
-    if (!TERM || !*TERM) {
+    term = TERM;
+    if (!term || !*term) {
         wprintf("TERM undefined.");
-    } else if (tgetent(termcap_entry, TERM) <= 0) {
-        wprintf("\"%s\" terminal unsupported.", TERM);
+    } else if (tgetent(termcap_entry, term) <= 0) {
+        wprintf("\"%s\" terminal unsupported.", term);
     } else {
         if (columns <= 0) columns = tgetnum("co");
         if (lines   <= 0) lines   = tgetnum("li");
@@ -517,7 +512,7 @@ static void init_term(void)
 
 	if (!keypad_off) keypad_on = NULL;
 
-        if (strcmp(TERM, "xterm") == 0) {
+        if (strcmp(term, "xterm") == 0) {
 #if 0	    /* Now that tf has virtual screens, the secondary buffer is ok. */
             enter_ca_mode = exit_ca_mode = NULL; /* Avoid secondary buffer. */
 #endif
@@ -525,7 +520,7 @@ static void init_term(void)
             if (!set_scroll_region)
                 set_scroll_region = "\033[%i%d;%dr";
         }
-        if (strcmp(TERM, "linux") == 0) {
+        if (strcmp(term, "linux") == 0) {
             /* Many "linux" termcaps mistakenly omit "ks" and "ke". */
             if (!keypad_on && !keypad_off) {
 		keypad_on = "\033[?1h\033=";
