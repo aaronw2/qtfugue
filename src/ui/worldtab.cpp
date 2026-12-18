@@ -3,11 +3,18 @@
 
 #include "worldtab.h"
 
+#include "core/links.h"
 #include "core/scrollback.h"
 #include "searchbar.h"
 #include "tfstyle.h"
 
+#include <QApplication>
+#include <QClipboard>
 #include <QComboBox>
+#include <QDesktopServices>
+#include <QMenu>
+#include <QMessageBox>
+#include <QMouseEvent>
 #include <QFontMetrics>
 #include <QHBoxLayout>
 #include <QLineEdit>
@@ -120,6 +127,12 @@ WorldTab::WorldTab(const QString &world, const TfStyle *style, const InputFormat
     m_output->setFocusPolicy(Qt::ClickFocus);
     m_output->setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::TextSelectableByKeyboard
                                       | Qt::LinksAccessibleByMouse);
+
+    // links: a click opens them, the pointer and a tip show them
+    m_output->viewport()->installEventFilter(this);
+    m_output->viewport()->setMouseTracking(true);
+    m_output->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(m_output, &QWidget::customContextMenuRequested, this, &WorldTab::showContextMenu);
 
     m_prompt = new QLabel;
     m_prompt->setTextFormat(Qt::RichText);
@@ -378,6 +391,7 @@ void WorldTab::appendLine(const StyledLine &line, bool save)
         // tf sends a tab as itself; the view shows it as spaces to a tab stop
         cursor.insertText(run.text, m_style->format(run.attr));
     }
+    markLinks();
     if (atBottom)
         bar->setValue(bar->maximum());
 }
@@ -432,4 +446,120 @@ QSize WorldTab::cells() const
     const int h = m_output->viewport()->height();
     const int cw = fm.horizontalAdvance(QLatin1Char('M'));
     return QSize(cw > 0 ? qMax(20, w / cw) : 80, fm.lineSpacing() > 0 ? qMax(5, h / fm.lineSpacing()) : 24);
+}
+
+// ---- links ----
+
+void WorldTab::markLinks()
+{
+    const QTextBlock block = m_output->document()->lastBlock();
+    const auto links = Links::find(block.text());
+    for (const Links::Link &l : links) {
+        QTextCursor c(block);
+        c.setPosition(block.position() + l.start);
+        c.setPosition(block.position() + l.start + l.length, QTextCursor::KeepAnchor);
+        QTextCharFormat f;
+        f.setAnchor(true);
+        f.setAnchorHref(l.url.toString(QUrl::FullyEncoded));
+        f.setForeground(m_style->link());
+        f.setFontUnderline(true);
+        c.mergeCharFormat(f);
+    }
+}
+
+QUrl WorldTab::linkAt(const QPoint &pos) const
+{
+    // the cursor lands between characters: try the ones on both sides, and
+    // take the one the point is really over
+    const QTextCursor near = m_output->cursorForPosition(pos);
+    const QTextBlock block = near.block();
+    for (int q : {near.position(), near.position() - 1}) {
+        if (q < block.position() || q >= block.position() + block.length() - 1)
+            continue;
+        QTextCursor a(m_output->document());
+        a.setPosition(q);
+        QTextCursor b(m_output->document());
+        b.setPosition(q + 1);
+        const QRect ra = m_output->cursorRect(a), rb = m_output->cursorRect(b);
+        if (ra.top() != rb.top())	// wraps here: the char ends its line
+            continue;
+        if (pos.x() < ra.left() || pos.x() > rb.left() || pos.y() < ra.top() || pos.y() > ra.bottom())
+            continue;
+        const QTextCharFormat f = b.charFormat();	// the character before b: q
+        if (f.isAnchor()) {
+            const QUrl url(f.anchorHref(), QUrl::StrictMode);
+            return Links::isWeb(url) ? url : QUrl();
+        }
+    }
+    return QUrl();
+}
+
+void WorldTab::openLink(const QUrl &url)
+{
+    if (!Links::isWeb(url))
+        return;
+    if (!QDesktopServices::openUrl(url))
+        QMessageBox::warning(this, tr("Open Link"),
+                             tr("Couldn't open %1 in a web browser.").arg(url.toDisplayString()));
+}
+
+bool WorldTab::eventFilter(QObject *watched, QEvent *event)
+{
+    if (watched != m_output->viewport())
+        return QWidget::eventFilter(watched, event);
+    switch (event->type()) {
+    case QEvent::MouseMove: {
+        const auto *e = static_cast<QMouseEvent *>(event);
+        const QUrl url = e->buttons() == Qt::NoButton ? linkAt(e->position().toPoint()) : QUrl();
+        m_output->viewport()->setCursor(url.isEmpty() ? Qt::IBeamCursor : Qt::PointingHandCursor);
+        m_output->viewport()->setToolTip(url.isEmpty() ? QString() : url.toDisplayString());
+        break;
+    }
+    case QEvent::MouseButtonPress: {
+        const auto *e = static_cast<QMouseEvent *>(event);
+        if (e->button() == Qt::LeftButton) {
+            m_pressPos = e->position().toPoint();
+            m_pressLink = linkAt(m_pressPos);
+        }
+        break;
+    }
+    case QEvent::MouseButtonRelease: {
+        const auto *e = static_cast<QMouseEvent *>(event);
+        // a click, not the end of a drag to select text
+        if (e->button() == Qt::LeftButton && !m_pressLink.isEmpty()
+            && (e->position().toPoint() - m_pressPos).manhattanLength()
+                   < QApplication::startDragDistance()
+            && linkAt(e->position().toPoint()) == m_pressLink) {
+            const QUrl url = m_pressLink;
+            m_pressLink.clear();
+            openLink(url);
+        }
+        break;
+    }
+    case QEvent::Leave:
+        m_output->viewport()->setCursor(Qt::IBeamCursor);
+        break;
+    default:
+        break;
+    }
+    return QWidget::eventFilter(watched, event);
+}
+
+void WorldTab::showContextMenu(const QPoint &pos)
+{
+    QMenu *menu = m_output->createStandardContextMenu(pos);
+    const QUrl url = linkAt(pos);
+    if (!url.isEmpty()) {
+        QAction *first = menu->actions().value(0);
+        QAction *open = new QAction(tr("&Open Link"), menu);
+        connect(open, &QAction::triggered, this, [this, url] { openLink(url); });
+        QAction *copy = new QAction(tr("Copy &Link Address"), menu);
+        connect(copy, &QAction::triggered, this,
+                [url] { QApplication::clipboard()->setText(url.toString()); });
+        menu->insertAction(first, open);
+        menu->insertAction(first, copy);
+        menu->insertSeparator(first);
+    }
+    menu->setAttribute(Qt::WA_DeleteOnClose);
+    menu->popup(m_output->viewport()->mapToGlobal(pos));
 }

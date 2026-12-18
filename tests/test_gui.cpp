@@ -29,6 +29,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QCheckBox>
+#include <QDesktopServices>
 #include <QDialogButtonBox>
 #include <QListWidget>
 #include <QTextBlock>
@@ -42,6 +43,13 @@ private slots:
     void restored();
     void highlightDialog();
     void tfrcHighlights();
+    void links();
+
+public slots:
+    void openedUrl(const QUrl &url) { m_opened << url; }
+
+private:
+    QList<QUrl> m_opened;
 };
 
 static QByteArray readUntil(QTcpSocket *s, const QByteArray &until, int ms = 5000)
@@ -380,6 +388,71 @@ void TestGui::tfrcHighlights()
     // and QtFugue's own settings didn't get a copy
     QSettings s;
     QCOMPARE(Highlights::load(s).size(), 0);
+}
+
+// Web links in the output are marked, and a click opens them.
+void TestGui::links()
+{
+    // a stand-in for the browser
+    QDesktopServices::setUrlHandler(QStringLiteral("https"), this, "openedUrl");
+    QDesktopServices::setUrlHandler(QStringLiteral("http"), this, "openedUrl");
+    TfStyle style;
+    InputFormats formats;
+    WorldTab tab(QStringLiteral("linktest"), &style, &formats);
+    tab.resize(700, 400);
+    tab.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&tab));
+    StyledLine l;
+    l.text = "    (crappy ai pic: https://drgndreams.blob.core.windows.net/shean/q/shean%20q%20security.jpg )";
+    tab.appendLine(l, false);
+    l.text = "no link here, and then www.example.com.";
+    tab.appendLine(l, false);
+
+    QTextDocument *doc = tab.output()->document();
+    auto pointAt = [&](int pos) {	// the middle of the character at pos
+        QTextCursor a(doc), b(doc);
+        a.setPosition(pos);
+        b.setPosition(pos + 1);
+        const QRect ra = tab.output()->cursorRect(a), rb = tab.output()->cursorRect(b);
+        return QPoint((ra.left() + rb.left()) / 2, ra.center().y());
+    };
+    const QString first = doc->firstBlock().text();
+    const int h = int(first.indexOf(QLatin1String("https")));
+    const int dot = int(first.indexOf(QLatin1String(".jpg")));
+    const QUrl a(QStringLiteral("https://drgndreams.blob.core.windows.net/shean/q/shean%20q%20security.jpg"));
+    QCOMPARE(tab.linkAt(pointAt(h)), a);
+    QCOMPARE(tab.linkAt(pointAt(dot + 3)), a);	// the "g"
+    QVERIFY(tab.linkAt(pointAt(h - 2)).isEmpty());	// the ":" before it
+    QVERIFY(tab.linkAt(pointAt(dot + 5)).isEmpty());	// the " )" after it
+    // looks like a link
+    QTextCursor c(doc);
+    c.setPosition(h + 1);
+    QVERIFY(c.charFormat().fontUnderline());
+    QCOMPARE(c.charFormat().foreground().color(), style.link());
+
+    QWidget *view = tab.output()->viewport();
+    QTest::mouseClick(view, Qt::LeftButton, {}, pointAt(h + 10));
+    QCOMPARE(m_opened, QList<QUrl>{a});
+    // dragging across it selects text and opens nothing
+    QTest::mousePress(view, Qt::LeftButton, {}, pointAt(h + 2));
+    QTest::mouseMove(view, pointAt(h + 30));
+    QTest::mouseRelease(view, Qt::LeftButton, {}, pointAt(h + 30));
+    QCOMPARE(m_opened.size(), 1);
+    QVERIFY(!tab.output()->textCursor().selectedText().isEmpty());
+
+    const QString second = doc->lastBlock().text();
+    const int w = doc->lastBlock().position() + int(second.indexOf(QLatin1String("www")));
+    QTest::mouseClick(view, Qt::LeftButton, {}, pointAt(w + 4));
+    QCOMPARE(m_opened.last(), QUrl(QStringLiteral("http://www.example.com")));
+    QTest::mouseClick(view, Qt::LeftButton, {}, pointAt(doc->lastBlock().position() + 2));	// "no"
+    QCOMPARE(m_opened.size(), 2);
+    const QString shot = qEnvironmentVariable("QTFUGUE_SCREENSHOT");
+    if (!shot.isEmpty()) {
+        tab.output()->moveCursor(QTextCursor::End);	// no selection in the picture
+        QVERIFY(tab.grab().save(QString(shot).replace(QLatin1String(".png"), QLatin1String("-links.png"))));
+    }
+    QDesktopServices::unsetUrlHandler(QStringLiteral("https"));
+    QDesktopServices::unsetUrlHandler(QStringLiteral("http"));
 }
 
 QTEST_MAIN(TestGui)

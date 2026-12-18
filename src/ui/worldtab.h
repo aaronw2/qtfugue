@@ -7,6 +7,7 @@
 
 #include <QPlainTextEdit>
 #include <QStringList>
+#include <QUrl>
 #include <QWidget>
 
 #include <memory>
@@ -79,13 +80,22 @@ public:
     QString target() const;
     void setTarget(const QString &target);
 
+    // The web link at a point in the output view's viewport, if any.
+    QUrl linkAt(const QPoint &pos) const;
+
     // Character cells that fit in the output view.
     QSize cells() const;
 
 signals:
     void lineEntered(const QString &world, const QString &line);
 
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
+
 private:
+    void markLinks();	// in the last line added
+    void openLink(const QUrl &url);
+    void showContextMenu(const QPoint &pos);
     void submit(const QString &text);
     void updateLength();
     void updateTarget();
@@ -107,4 +117,6 @@ private:
     InputBox *m_input;
     QPalette m_inputPalette, m_lengthPalette;
     bool m_overLimit = false;
+    QPoint m_pressPos;	// where the mouse went down in the output
+    QUrl m_pressLink;
 };

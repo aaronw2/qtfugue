@@ -21,6 +21,8 @@ public:
     QColor color(int index) const;
     // text over a limit, e.g. a line too long for the server
     QColor warning() const { return m_palette[1]; }
+    // web links in the output
+    QColor link() const { return m_palette[117]; }
     // nearest of the 256 colours
     int nearest(const QColor &c) const;
     QFont font() const { return m_font; }

@@ -6,6 +6,7 @@
 
 #include "core/highlightrule.h"
 #include "core/inputformat.h"
+#include "core/links.h"
 #include "core/scrollback.h"
 #include "core/tfrc.h"
 
@@ -33,6 +34,8 @@ private slots:
     void tfrcFileSave();
     void tfrcFileRefusesChanged();
     void rulesSaved();
+    void links_data();
+    void links();
     void compose();
     void longest();
     void historyRoundTrip();
@@ -363,6 +366,56 @@ void TestCore::rulesSaved()
     const auto back = Highlights::load(s);
     QCOMPARE(back.size(), 2);
     QVERIFY(back.at(1) == r);
+}
+
+void TestCore::links_data()
+{
+    QTest::addColumn<QString>("line");
+    QTest::addColumn<QStringList>("found");	// the text of each link
+    QTest::addColumn<QStringList>("urls");
+    const QString a = QStringLiteral("https://drgndreams.blob.core.windows.net/shean/q/shean%20q%20security.jpg");
+    const QString b = QStringLiteral("https://drgndreams.blob.core.windows.net/shean/q/q.jpg");
+    // the two from the user's screenshot
+    QTest::newRow("space before )") << QStringLiteral("    (crappy ai pic of security uniform: %1 )").arg(a)
+                                    << QStringList{a} << QStringList{a};
+    QTest::newRow("words after") << QStringLiteral("    (crappy ai pic with no uniform: %1 legs too long").arg(b)
+                                 << QStringList{b} << QStringList{b};
+    QTest::newRow("sentence end") << QStringLiteral("See http://example.org/page.")
+                                  << QStringList{QStringLiteral("http://example.org/page")}
+                                  << QStringList{QStringLiteral("http://example.org/page")};
+    QTest::newRow("in brackets") << QStringLiteral("(see https://example.org/x)")
+                                 << QStringList{QStringLiteral("https://example.org/x")}
+                                 << QStringList{QStringLiteral("https://example.org/x")};
+    QTest::newRow("its own brackets") << QStringLiteral("(https://en.wikipedia.org/wiki/Fugue_(music)).")
+                                      << QStringList{QStringLiteral("https://en.wikipedia.org/wiki/Fugue_(music)")}
+                                      << QStringList{QStringLiteral("https://en.wikipedia.org/wiki/Fugue_(music)")};
+    QTest::newRow("angle brackets") << QStringLiteral("<https://example.org/a?b=1&c=2>")
+                                    << QStringList{QStringLiteral("https://example.org/a?b=1&c=2")}
+                                    << QStringList{QStringLiteral("https://example.org/a?b=1&c=2")};
+    QTest::newRow("www") << QStringLiteral("Go to www.example.com, then HTTPS://EXAMPLE.NET/X")
+                         << QStringList{QStringLiteral("www.example.com"), QStringLiteral("HTTPS://EXAMPLE.NET/X")}
+                         << QStringList{QStringLiteral("http://www.example.com"), QStringLiteral("https://example.net/X")};
+    QTest::newRow("quoted") << QStringLiteral("page \"https://example.org/\"")
+                            << QStringList{QStringLiteral("https://example.org/")}
+                            << QStringList{QStringLiteral("https://example.org/")};
+    QTest::newRow("not links") << QStringLiteral("https:// and www. and ftp://x.org and file:///etc/passwd "
+                                                 "and javascript:alert(1) and a@www.x.org and wwwx.org")
+                               << QStringList{} << QStringList{};
+}
+
+void TestCore::links()
+{
+    QFETCH(QString, line);
+    QFETCH(QStringList, found);
+    QFETCH(QStringList, urls);
+    const auto got = Links::find(line);
+    QStringList texts, gotUrls;
+    for (const auto &l : got) {
+        texts << line.mid(l.start, l.length);
+        gotUrls << l.url.toString(QUrl::FullyEncoded);
+    }
+    QCOMPARE(texts, found);
+    QCOMPARE(gotUrls, urls);
 }
 
 void TestCore::compose()
