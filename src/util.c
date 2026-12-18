@@ -17,6 +17,7 @@
 
 #include "tfconfig.h"
 #include <locale.h>
+#include <langinfo.h>
 #include <math.h>	/* HUGE_VAL */
 #include <sys/types.h>
 #include <sys/stat.h>
@@ -30,6 +31,7 @@
 #include "output.h"	/* fix_screen() */
 #include "tty.h"	/* reset_tty() */
 #include "signals.h"	/* core() */
+#include "utf8.h"
 #include "variable.h"
 #include "parse.h"	/* for expression in nextopt() numeric option */
 
@@ -140,6 +142,15 @@ const conString *ascii_to_print(const char *str)
     char c;
 
     for (Stringtrunc(buffer, 0); *str; str++) {
+        if (utf8mode && (*str & 0x80)) {
+            long cp;
+            int n = u8_decode(str, 4, &cp);	/* stops at the '\0' */
+            if (cp >= 0 && u8_cpwidth(cp) >= 0) {
+                Stringncat(buffer, str, n);
+                str += n - 1;
+                continue;
+            }
+        }
         c = unmapchar(*str);
         if (c == '^' || c == '\\') {
             Stringadd(Stringadd(buffer, '\\'), c);
@@ -525,6 +536,20 @@ int ch_locale(Var *var)
 
     tf_setlocale(LC_CTYPE, "LC_CTYPE", "");
     tf_setlocale(LC_TIME,  "LC_TIME",  "");
+
+    /* Text is UTF-8 when the character set of the locale says so;
+     * "/set utf8" can still change it afterwards. */
+    {
+        const char *codeset = nl_langinfo(CODESET);
+        int is_utf8 = codeset &&
+            (cstrcmp(codeset, "UTF-8") == 0 || cstrcmp(codeset, "utf8") == 0);
+        if (is_utf8 != utf8mode) {
+            /* at startup (var == NULL), there is nothing to redraw yet */
+            utf8_quiet = !var;
+            set_var_by_id(VAR_utf8, is_utf8);
+            utf8_quiet = 0;
+        }
+    }
 
     /* XXX memory leak: old re_tables can't be freed if any compiled regexps
      * use it.  But we don't expect the user to change locales very often

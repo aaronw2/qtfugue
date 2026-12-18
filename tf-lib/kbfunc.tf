@@ -25,17 +25,17 @@
 
 ;;; /dokey functions.
 
-/def -i dokey_bspc	= /@test kbdel(kbpoint() - (kbnum?:1))
+/def -i dokey_bspc	= /@test kbdel(kbcharpos(-(kbnum?:1)))
 /def -i dokey_bword	= /@test regmatch("[^ ]* *$$", kbhead()), \
 			        kbdel(kbpoint() - strlen({P0}))
-/def -i dokey_dch	= /@test kbdel(kbpoint() + (kbnum?:1))
+/def -i dokey_dch	= /@test kbdel(kbcharpos(kbnum?:1))
 /def -i dokey_deol	= /@test kbdel(kblen())
 /def -i dokey_dline	= /@test kbgoto(0), kbdel(kblen())
-/def -i dokey_down	= /@test kbgoto(kbpoint() + wrapsize * (kbnum?:1))
+/def -i dokey_down	= /@test kbgoto(kbcharpos(wrapsize * (kbnum?:1)))
 /def -i dokey_dword	= /kb_kill_word
 /def -i dokey_end	= /@test kbgoto(kblen())
 /def -i dokey_home	= /@test kbgoto(0)
-/def -i dokey_left	= /@test kbgoto(kbpoint() - (kbnum?:1))
+/def -i dokey_left	= /@test kbgoto(kbcharpos(-(kbnum?:1)))
 /def -i dokey_lnext	= /dokey lnext
 /def -i dokey_newline	= /dokey newline
 /def -i dokey_pause	= /dokey pause
@@ -44,12 +44,12 @@
 /def -i dokey_recallend	= /dokey recallend
 /def -i dokey_recallf	= /dokey recallf
 /def -i dokey_redraw	= /dokey redraw
-/def -i dokey_right	= /@test kbgoto(kbpoint() + (kbnum?:1))
+/def -i dokey_right	= /@test kbgoto(kbcharpos(kbnum?:1))
 /def -i dokey_searchb	= /dokey searchb
 /def -i dokey_searchf	= /dokey searchf
 /def -i dokey_socketb	= /fg -c$[-kbnum?:-1]
 /def -i dokey_socketf	= /fg -c$[+kbnum?:1]
-/def -i dokey_up	= /@test kbgoto(kbpoint() - wrapsize * (kbnum?:1))
+/def -i dokey_up	= /@test kbgoto(kbcharpos(-wrapsize * (kbnum?:1)))
 /def -i dokey_wleft	= /test kbgoto(kb_nth_word(-(kbnum?:1)))
 /def -i dokey_wright	= /test kbgoto(kb_nth_word(kbnum?:1))
 /def -i dokey_page	= /test morescroll(winlines() * (kbnum?:1))
@@ -83,7 +83,7 @@
     /repeat -S $[kbnum>0?+kbnum:1] \
 	/@test kbgoto(kbwordright()), kbgoto(kbwordleft()) %%;\
 	/let end=$$[kbwordright()]%%;\
-	/@test input(toupper(substr(kbtail(), 0, 1))) %%;\
+	/@test input(toupper(substr(kbtail(), 0, kbcharpos(1) - kbpoint()))) %%;\
 	/@test input(tolower(substr(kbtail(), 0, end - kbpoint()))) %;\
     /set insert=%{_old_insert}
 
@@ -106,9 +106,12 @@
     /let _old_insert=$[+insert]%;\
     /set insert=0%;\
 ;   Can't use /dokey_left because it would use %kbnum.
-    /@test kbgoto(kbpoint() - (kbpoint()==kblen()) - 1)%; \
-    /@test input(strcat(substr(kbtail(),1,kbnum>0?kbnum:1), \
-	substr(kbtail(),0,1)))%; \
+    /@test kbgoto(kbcharpos(-(kbpoint()==kblen()) - 1))%; \
+;   Offsets are in bytes; with %utf8 on, a character can be several.
+    /let _first=$[kbcharpos(1) - kbpoint()]%; \
+    /let _rest=$[kbcharpos(1 + (kbnum>0?kbnum:1)) - kbpoint() - _first]%; \
+    /@test input(strcat(substr(kbtail(),_first,_rest), \
+	substr(kbtail(),0,_first)))%; \
     /set insert=%{_old_insert}
 
 /def -i kb_last_argument = \

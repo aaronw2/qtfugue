@@ -18,6 +18,7 @@
 #include "port.h"
 #include "tf.h"
 #include "util.h"
+#include "utf8.h"
 #include "pattern.h"
 #include "search.h"	/* for tfio.h */
 #include "tfio.h"
@@ -169,6 +170,14 @@ static RegInfo *tf_reg_compile_fl(const char *pattern, int optimize,
 	    break;
 	}
     }
+
+#ifdef PCRE2_MATCH_INVALID_UTF
+    /* With %utf8 on, "." and character classes match whole characters,
+     * \w and [[:alpha:]] know letters outside ASCII, and so does case.
+     * Text that is not valid UTF-8 still matches what it can. */
+    if (utf8mode)
+	options |= PCRE2_UTF | PCRE2_UCP | PCRE2_MATCH_INVALID_UTF;
+#endif
 
     ri->re = pcre2_compile((PCRE2_SPTR)pattern, PCRE2_ZERO_TERMINATED,
 	options, &errcode, &eoffset, re_context);
@@ -358,6 +367,14 @@ static const char *cmatch(const char *class, int ch)
  */
 /* Based on code by Leo Plotkin. */
 
+/* The length of the character at s: with %utf8 on, a whole UTF-8
+ * character.  (s ends in '\0', which stops u8_decode() in time.) */
+static int charlen(const char *s)
+{
+    long cp;
+    return (utf8mode && (*s & 0x80)) ? u8_decode(s, 4, &cp) : 1;
+}
+
 int smatch(const char *pat, const char *str)
 {
     const char *start = str;
@@ -373,7 +390,7 @@ int smatch(const char *pat, const char *str)
 
         case '?':
             if (!*str || (inword && is_space(*str))) return 1;
-            str++;
+            str += charlen(str);
             pat++;
             break;
 
@@ -381,7 +398,7 @@ int smatch(const char *pat, const char *str)
             while (*pat == '*' || *pat == '?') {
                 if (*pat == '?') {
                     if (!*str || (inword && is_space(*str))) return 1;
-                    str++;
+                    str += charlen(str);
                 }
                 pat++;
             }

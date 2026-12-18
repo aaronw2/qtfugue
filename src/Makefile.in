@@ -41,7 +41,7 @@ LN_S        = @LN_S@
 
 OBJS = attr.o command.o dstring.o expand.o expr.o help.o history.o \
   keyboard.o macro.o main.o malloc.o output.o pattern.o process.o \
-  search.o signals.o socket.o tfio.o tty.o util.o variable.o world.o
+  search.o signals.o socket.o tfio.o tty.o utf8.o util.o variable.o world.o
 
 # Old names of library files, still linked to their new names.
 OLDLIBNAMES = bind-bash.tf:kb-bash.tf bind-emacs.tf:kb-emacs.tf \

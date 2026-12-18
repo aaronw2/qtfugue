@@ -13,6 +13,7 @@
 #include "search.h"
 #include "tfio.h"
 #include "output.h"
+#include "utf8.h"
 #include "attr.h"
 #include "variable.h"
 #include "parse.h"	/* valstd() */
@@ -468,7 +469,11 @@ String *decode_ansi(const char *s, attr_t attrs, int emul, attr_t *final_attrs)
 
     for ( ; *s; s++) {
         if ((emul >= EMUL_ANSI_STRIP) &&
-            (*s == ANSI_CSI || (s[0] == '\033' && s[1] == '[' && s++)))
+            ((utf8mode ?
+		/* with %utf8 on, CSI is the character U+009B */
+		(s[0] == '\302' && s[1] == ANSI_CSI && s++) :
+		*s == ANSI_CSI) ||
+	     (s[0] == '\033' && s[1] == '[' && s++)))
         {
 	    /* Start with current value of attrs, and collect attributes from
 	     * ANSI codes.  But we don't write to attrs directly, in case this
@@ -541,10 +546,11 @@ String *decode_ansi(const char *s, attr_t attrs, int emul, attr_t *final_attrs)
             if (*s == '(' || *s == ')' || *s == '#')
                 if (!*++s) break;
 
-        } else if (is_print(*s) || *s == '\t') {
+        } else if (is_text(*s) || *s == '\t') {
 	    int orig_len = dst->len;
 	    if (*s == '\t' && expand_tabs) {
-		Stringnadd(dst, ' ', tabsize - dst->len % tabsize);
+		int col = utf8mode ? u8_width(dst->data, dst->len) : dst->len;
+		Stringnadd(dst, ' ', tabsize - col % tabsize);
 	    } else {
 		Stringadd(dst, *s);
 	    }
@@ -553,7 +559,8 @@ String *decode_ansi(const char *s, attr_t attrs, int emul, attr_t *final_attrs)
         } else if (*s == '\b') {
 	    /* bug: doesn't handle expanded tabs */
 	    if (dst->len > 0)
-		Stringtrunc(dst, dst->len - 1);
+		Stringtrunc(dst, utf8mode ? u8_prev(dst->data, dst->len) :
+		    dst->len - 1);
 
         } else if (*s == '\07') {
             dst->attrs |= F_BELL;

@@ -5126,25 +5126,30 @@ String functions
   [1mascii[22m([4ms[24m) 
           (int) Integer code of the first character of <[4ms[24m>, The character does 
           not have to be ASCII, but may be any character allowed by your 
-          [1mlocale[22;0m.  
+          [1mlocale[22;0m.  With [1m%utf8[22;0m on, this is the Unicode code point of 
+          the first character, which may be more than one byte.  
 #char
 #char()
   [1mchar[22m([4mi[24m) 
           (str) character with integer code <[4mi[24m>.  If <[4mi[24m> is outside the range 
           allowed by your [1mlocale[22;0m, it will be silently forced into the allowed 
-          range.  
+          range.  With [1m%utf8[22;0m on, a code of 128 or more gives the UTF-8 
+          encoding of that Unicode code point; e.g., [1mchar[22m(9731) is a 
+          snowman.  
 #tolower
 #tolower()
   [1mtolower[22m([4ms[24m) 
   [1mtolower[22m([4ms[24m, [4mi[24m) 
           (str) Convert the first <[4mi[24m> (default all) characters in <[4ms[24m> to lower 
-          case.  
+          case.  With [1m%utf8[22;0m on, letters outside ASCII are converted too, 
+          and <[4mi[24m> counts bytes.  
 #toupper
 #toupper()
   [1mtoupper[22m([4ms[24m) 
   [1mtoupper[22m([4ms[24m, [4mi[24m) 
           (str) Convert the first <[4mi[24m> (default all) characters in <[4ms[24m> to upper 
-          case.  
+          case.  With [1m%utf8[22;0m on, letters outside ASCII are converted too, 
+          and <[4mi[24m> counts bytes.  
 #pad
 #pad()
   [1mpad[22m([[4ms[24m, [4mi[24m]...) 
@@ -5281,6 +5286,16 @@ Keyboard buffer functions
   [1mkbdel[22m([4mi[24m) 
           (int) Delete from the cursor to position <[4mi[24m> in the input buffer.  
           Returns the new position.  
+#kbcharpos
+#kbcharpos()
+  [1mkbcharpos[22m([4mi[24m) 
+          (int) The position <[4mi[24m> characters after the cursor, or before it 
+          if <[4mi[24m> is negative.  Positions in the input buffer count bytes, 
+          and with [1m%utf8[22;0m on, a character can be more than one byte; so 
+          [1mkbgoto[22m([1mkbcharpos[22m(-1)) moves left one character, where 
+          [1mkbgoto[22m([1mkbpoint()[22;0m-1) moves left one byte.  Past either end of the 
+          input, the result is out of range by as many characters as were left 
+          over.  (See also: [1mkbgoto()[22;0m, [1mkbdel()[22;0m) 
 #kbgoto
 #kbgoto()
   [1mkbgoto[22m([4mi[24m) 
@@ -6763,6 +6778,15 @@ locale
   If your system has locale support, but does not have any locales installed, 
   you can get the POSIX 1003.2 WG15-collection locale definitions from 
   [1mftp://dkuug.dk/i18n/[22;0m or [1mftp://i44ftp.info.uni-karlsruhe.de/pub/linux/ctype/[22;0m. 
+
+  UTF-8: If the character set of the LC_CTYPE locale is UTF-8 (e.g., 
+  "en_US.UTF-8", the default on most systems today), TF turns on [1m%utf8[22;0m 
+  and handles text as UTF-8 characters of one to four bytes.  See [1m%utf8[22;0m 
+  for what that changes.  With %utf8 on, the byte 0x80 is kept when it is 
+  part of a character (U+00C0 and the euro sign both contain it); only a 
+  0x80 that is not part of one is converted to 0x00 as described below.  TF 
+  does not convert between character sets: if a server sends text in another 
+  character set, such as ISO-8859-1, its 8-bit characters are shown as U+FFFD.  
 
   Note that even though TF supports locales with non-ASCII character sets, not 
   all MUD servers support non-ASCII character sets.  Many servers simply 
@@ -9577,6 +9601,25 @@ Special global variables
           The format used to display times in [1m/recall[22;0m and [1m/time[22;0m.  The default 
           displays hours and minutes.  See [1mftime()[22;0m for a description of the 
           format.  See also: [1m%clock_format[22;0m.  
+
+#utf8
+#%utf8
+  [1mutf8[22m=(from the locale) 
+          (flag) Text is UTF-8.  TF sets this from the character set of the 
+          LC_CTYPE [1mlocale[22;0m when it starts, and again whenever the locale 
+          changes; "/set utf8" can change it afterwards.  When it is on, TF: 
+          shows characters of more than one byte, and knows how many columns 
+          each takes (most CJK characters take two); wraps output and lays out 
+          the input line without splitting a character; moves, deletes, and 
+          overwrites input by character; shows bytes that are not UTF-8, and 
+          C1 control characters, as U+FFFD; matches a [1mregexp[22;0m by character, 
+          with "\w", "[[:alpha:]]" and case knowing letters outside ASCII; lets 
+          "?" in a glob match one character; and treats 8-bit bytes typed at 
+          the keyboard as text, not as meta keys (unless [1m%meta_esc[22;0m is "on").  
+          Lengths and positions in TF still count bytes: [1mstrlen()[22;0m, 
+          [1msubstr()[22;0m, [1mkbpoint()[22;0m, and [1mregmatch()[22;0m offsets.  To move the 
+          cursor by characters, use [1mkbcharpos()[22;0m.  The screen is redrawn 
+          when this is changed.  
 
 #visual
 #%visual

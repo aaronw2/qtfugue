@@ -25,6 +25,7 @@
 #include "search.h"
 #include "tfio.h"
 #include "socket.h"	/* fgprompt(), fgname() */
+#include "utf8.h"
 #include "output.h"
 #include "attr.h"
 #include "macro.h"	/* add_ibind(), rebind_key_macros() */
@@ -179,6 +180,14 @@ String status_line[][1] = {	    /* formatted status lines, without alert */
     STATIC_BUFFER_INIT, STATIC_BUFFER_INIT, STATIC_BUFFER_INIT };
 #define max_status_height   (sizeof(status_line)/sizeof(String))
 static StatusField *variable_width_field[max_status_height];
+
+/* Each byte of status_line[row] is one column.  With %utf8 on, a column
+ * can hold a character of several bytes: then status_cp[row] holds its
+ * code point, status_line[row] a placeholder, and the right half of a
+ * wide character is STATUS_CONT.  0 means the byte itself. */
+#define STATUS_CONT	(-2L)
+static long *status_cp[max_status_height];
+static int status_cp_cols = 0;
 
 STATIC_BUFFER(outbuf);              /* output buffer */
 static int top_margin = -1, bottom_margin = -1;	/* scroll region */
@@ -1705,13 +1714,74 @@ int handle_status_width_func(const char *name)
     return field ? status_width(field, statusfield_column(field)) : 0;
 }
 
+/* Make status_cp match the size of the status line. */
+static void fit_status_cp(void)
+{
+    int row;
+
+    if (status_cp_cols == columns) return;
+    for (row = 0; row < max_status_height; row++) {
+	status_cp[row] = XREALLOC(status_cp[row], columns * sizeof(long));
+	memset(status_cp[row], 0, columns * sizeof(long));
+    }
+    status_cp_cols = columns;
+}
+
+static void set_status_cell(int row, int x, char c, long cp, attr_t attr)
+{
+    if (x >= columns) return;
+    fit_status_cp();
+    status_line[row]->data[x] = c;
+    status_line[row]->charattrs[x] = attr;
+    status_cp[row][x] = cp;
+}
+
+/* Draw width columns of status row row, starting at column start. */
+static void status_write(int row, int start, int width)
+{
+    STATIC_BUFFER(buf);
+    int x, oldlen, n;
+    char u[4];
+
+    fit_status_cp();
+    if (!utf8mode) {
+	hwrite(CS(status_line[row]), start, width, 0);
+	return;
+    }
+    /* Spell the cells out as UTF-8, so hwrite() can draw them. */
+    Stringtrunc(buf, 0);
+    check_charattrs(buf, 0, 0, __FILE__, __LINE__);
+    for (x = start; x < start + width && x < columns; x++) {
+	long cp = status_cp[row][x];
+	oldlen = buf->len;
+	if (cp == STATUS_CONT) {
+	    if (x == start) Stringadd(buf, ' ');	/* half a character */
+	    else continue;
+	} else if (cp > 0) {
+	    if (x + 1 < columns && status_cp[row][x+1] == STATUS_CONT &&
+		x + 1 >= start + width)
+		Stringadd(buf, ' ');	/* only half of it is drawn */
+	    else if ((n = u8_encode(cp, u)) > 0)
+		Stringfncat(buf, u, n);
+	    else
+		Stringadd(buf, '?');
+	} else {
+	    Stringadd(buf, status_line[row]->data[x]);
+	}
+	for (n = oldlen; n < buf->len; n++)
+	    buf->charattrs[n] = status_line[row]->charattrs[x];
+    }
+    buf->attrs = status_line[row]->attrs;
+    hwrite(CS(buf), 0, buf->len, 0);
+}
+
 static int format_statusfield(StatusField *field)
 {
     STATIC_BUFFER(scratch);
     const char *old_command;
     Value *fmtval, *val = NULL;
     Program *prog;
-    int width, x, i;
+    int width, vwidth, x, i, n;
 
     output_disabled++;
     Stringtrunc(scratch, 0);
@@ -1752,14 +1822,17 @@ static int format_statusfield(StatusField *field)
 
     x = statusfield_column(field);
     width = status_width(field, x);
-    if (scratch->len > width)
-        Stringtrunc(scratch, width);
+    if (utf8mode) {
+        Stringtrunc(scratch, u8_fit(scratch->data, scratch->len, width, &vwidth));
+    } else {
+        if (scratch->len > width)
+            Stringtrunc(scratch, width);
+        vwidth = scratch->len;
+    }
 
-    if (field->rightjust && scratch->len < width) {          /* left pad */
-	for (i = 0; i < width - scratch->len; i++, x++) {
-	    status_line[field->row]->data[x] = true_status_pad;
-	    status_line[field->row]->charattrs[x] = status_attr;
-	}
+    if (field->rightjust && vwidth < width) {          /* left pad */
+	for (i = 0; i < width - vwidth; i++, x++)
+	    set_status_cell(field->row, x, true_status_pad, 0, status_attr);
     }
 
     if (scratch->len) {                                      /* value */
@@ -1767,18 +1840,38 @@ static int format_statusfield(StatusField *field)
         attrs = adj_attr(attrs, status_attr);
         attrs = adj_attr(attrs, field->attrs);
         attrs = adj_attr(attrs, field->vattrs);
-	for (i = 0; i < scratch->len; i++, x++) {
-	    status_line[field->row]->data[x] = scratch->data[i];
-	    status_line[field->row]->charattrs[x] = scratch->charattrs ?
+	for (i = 0; i < scratch->len; i += n) {
+	    attr_t a = scratch->charattrs ?
 		adj_attr(attrs, scratch->charattrs[i]) : attrs;
+	    long cp;
+	    int w;
+	    n = 1;
+	    if (!utf8mode || !(scratch->data[i] & 0x80)) {
+		set_status_cell(field->row, x++, scratch->data[i], 0, a);
+		continue;
+	    }
+	    n = u8_decode(scratch->data + i, scratch->len - i, &cp);
+	    if (cp < 0 && scratch->data[i] == (char)0x80) {
+		/* tf's stand-in for NUL: hwrite() shows it as ^@ */
+		set_status_cell(field->row, x++, scratch->data[i], 0, a);
+		continue;
+	    }
+	    w = cp < 0 ? -1 : u8_cpwidth(cp);
+	    if (w < 0) {
+		cp = 0xFFFD;
+		w = 1;
+	    }
+	    if (w == 0)
+		continue;	/* a combining mark has no column of its own */
+	    set_status_cell(field->row, x++, '?', cp, a);
+	    if (w == 2)
+		set_status_cell(field->row, x++, ' ', STATUS_CONT, a);
 	}
     }
 
-    if (!field->rightjust && scratch->len < width) {         /* right pad */
-	for (i = 0; i < width - scratch->len; i++, x++) {
-	    status_line[field->row]->data[x] = true_status_pad;
-	    status_line[field->row]->charattrs[x] = status_attr;
-	}
+    if (!field->rightjust && vwidth < width) {         /* right pad */
+	for (i = 0; i < width - vwidth; i++, x++)
+	    set_status_cell(field->row, x, true_status_pad, 0, status_attr);
     }
 
     if (field->internal == STAT_MORE)
@@ -1806,18 +1899,18 @@ static void display_status_segment(int row, int start, int width)
     {
 	/* no overlap with alert */
 	xy(start + 1, stat_top + row);
-	hwrite(CS(status_line[row]), start, width, 0);
+	status_write(row, start, width);
     } else {
 	if (start < alert_pos) {
 	    /* segment starts left of alert */
 	    xy(start + 1, stat_top + row);
-	    hwrite(CS(status_line[row]), start, alert_pos - start, 0);
+	    status_write(row, start, alert_pos - start);
 	}
 	if (start + width >= alert_pos) {
 	    /* segment ends right of alert */
 	    xy(alert_pos + alert_len + 1, stat_top + row);
-	    hwrite(CS(status_line[row]), alert_pos + alert_len,
-		start + width - (alert_pos + alert_len), 0);
+	    status_write(row, alert_pos + alert_len,
+		start + width - (alert_pos + alert_len));
 	}
     }
 }
@@ -1882,10 +1975,8 @@ void format_status_line(void)
 	    width = format_statusfield(field);
 	}
 
-	for (column += width; column < columns; column++) {
-	    status_line[row]->data[column] = true_status_pad;
-	    status_line[row]->charattrs[column] = status_attr;
-	}
+	for (column += width; column < columns; column++)
+	    set_status_cell(row, column, true_status_pad, 0, status_attr);
     }
 }
 
@@ -1917,7 +2008,7 @@ int update_status_line(Var *var)
 void alert(conString *msg)
 {
     int row = 0;
-    int new_pos, new_len;
+    int new_pos, new_len, msgbytes;
     ListEntry *node;
     StatusField *field;
     attr_t orig_attrs;
@@ -1931,8 +2022,13 @@ void alert(conString *msg)
     } else {
 	/* default to position 0 */
 	new_pos = 0;
-	new_len = msg->len > Wrap ? Wrap : msg->len;
-	if (msg->len < Wrap) {
+	if (utf8mode) {
+	    msgbytes = u8_fit(msg->data, msg->len, Wrap, &new_len);
+	} else {
+	    new_len = msg->len > Wrap ? Wrap : msg->len;
+	    msgbytes = new_len;
+	}
+	if (new_len < Wrap) {
 	    /* if there's a field after @world, and msg fits there, use it */
 	    for (node = statusfield_list[row]->head; node; node = node->next) {
 		field = (StatusField*)node->datum;
@@ -1965,7 +2061,7 @@ void alert(conString *msg)
 	xy(alert_pos + 1, stat_top + alert_row);
 	orig_attrs = msg->attrs;
 	msg->attrs = adj_attr(msg->attrs, alert_attr);
-	hwrite(msg, 0, alert_len, 0);
+	hwrite(msg, 0, msgbytes, 0);
 	msg->attrs = orig_attrs;
 
 	bufflush();
@@ -1978,7 +2074,7 @@ void clear_alert(void)
 {
     if (!alert_len) return;
     xy(alert_pos + 1, stat_top + alert_row);
-    hwrite(CS(status_line[alert_row]), alert_pos, alert_len, 0);
+    status_write(alert_row, alert_pos, alert_len);
     bufflush();
     set_refresh_pending(REF_PHYSICAL);
     alert_timeout = tvzero;
@@ -2048,6 +2144,17 @@ int ch_expnonvis(Var *var)
 }
 
 /* used by %{wrap}, %{wrappunct}, %{wrapsize}, %{wrapspace} */
+/* %utf8 changed: everything on the screen is drawn differently. */
+int utf8_quiet = 0;	/* set by ch_locale() at startup */
+
+int ch_utf8(Var *var)
+{
+    if (screen_mode < 0 || utf8_quiet)	/* e.g., called by init_variables() */
+	return 1;
+    redraw();
+    return 1;
+}
+
 int ch_wrap(Var *var)
 {
     if (screen_mode < 0)	/* e.g., called by init_variables() */
@@ -2225,10 +2332,285 @@ static void ioutall(int kpos)
         ioutputs(keybuf->data + kpos, keybuf->len - kpos);
 }
 
+/*
+ * The input window with %utf8 on.
+ *
+ * The code below this counts one byte of input as one column.  In UTF-8
+ * a character is one to four bytes and takes 0, 1 or 2 columns, and a
+ * wide one that does not fit at the end of a row starts the next.  So
+ * with %utf8 on, these lay the line out from its start and redraw it,
+ * except when text is simply added at the end of a row.
+ */
+
+static int u8_first = 0;	/* visual: first row of the line shown */
+static int u8_shown = 0;	/* non-visual: first byte of keybuf shown */
+
+/* Draw n bytes of input, control characters as bold reverse ^X.
+ * Returns the columns used; the caller updates cx. */
+static int u8_ictrl_put(const char *s, int n)
+{
+    int i, len, w, width = 0;
+    long cp;
+
+    for (i = 0; i < n; i += len) {
+        len = 1;
+        if (!(s[i] & 0x80)) {
+            ictrl_put(s + i, 1);
+            width++;
+            continue;
+        }
+        len = u8_decode(s + i, n - i, &cp);
+        if (cp < 0 && s[i] == (char)0x80) {
+            ictrl_put(s + i, 1);		/* tf's stand-in for NUL: ^@ */
+            width++;
+        } else if (cp < 0 || (w = u8_cpwidth(cp)) < 0) {
+            bufputs(U8_REPLACEMENT);
+            width++;
+        } else {
+            bufputns(s + i, len);
+            width += w;
+        }
+    }
+    return width;
+}
+
+/* The part of the prompt drawn on the input line: from byte *ppos, and
+ * *pcol columns wide; as without %utf8, what is left past whole rows. */
+static void u8_prompt_tail(int *ppos, int *pcol)
+{
+    int pw, target, i, n;
+
+    *ppos = 0;
+    *pcol = 0;
+    if (!prompt) return;
+    pw = u8_width(prompt->data, prompt->len);
+    target = pw % Wrap;
+    for (i = 0; i < prompt->len && pw > target; i += n)
+        pw -= u8_charwidth(prompt->data + i, prompt->len - i, &n);
+    *ppos = i;
+    *pcol = pw;
+}
+
+/* Where the cursor goes when the input follows pcol columns of prompt:
+ * row *crow, column *ccol (both from 0).  Returns the rows the text takes. */
+static int u8_layout(int pcol, int *crow, int *ccol)
+{
+    int row = 0, col = pcol, i, n, w;
+    int len = sockecho() ? keybuf->len : 0;
+    int pos = sockecho() ? keyboard_pos : 0;
+
+    *crow = -1;
+    for (i = 0; i < len; i += n) {
+        w = u8_charwidth(keybuf->data + i, len - i, &n);
+        if (col + w > Wrap && col > 0) {
+            row++;
+            col = 0;
+        }
+        if (i == pos) {
+            *crow = row;
+            *ccol = col;
+        }
+        col += w;
+    }
+    if (*crow < 0) {
+        if (col >= Wrap) {
+            row++;
+            col = 0;
+        }
+        *crow = row;
+        *ccol = col;
+    }
+    return row + 1;
+}
+
+/* Redraw the input line in visual mode. */
+static void u8_redraw_visual(void)
+{
+    int ppos, pcol, crow, ccol, row, col, i, n, w;
+    int len = sockecho() ? keybuf->len : 0;
+
+    setscroll(1, lines);
+    u8_prompt_tail(&ppos, &pcol);
+    u8_layout(pcol, &crow, &ccol);
+
+    u8_first = 0;
+    if (istarty + crow > lines) {
+        /* the cursor would be below the window */
+        int up = istarty + crow - lines;
+        if (scroll && !clearfull && istarty - up >= in_top) {
+            scroll_input(up);
+            istarty -= up;
+        } else {
+            istarty = in_top;
+            u8_first = crow - (lines - in_top);
+        }
+    }
+    clear_lines(istarty, lines);
+    xy(1, istarty);
+
+    if (u8_first == 0 && ppos < (prompt ? prompt->len : 0))
+        hwrite(prompt, ppos, prompt->len - ppos, 0);
+
+    row = 0;
+    col = pcol;
+    for (i = 0; i < len; i += n) {
+        w = u8_charwidth(keybuf->data + i, len - i, &n);
+        if (col + w > Wrap && col > 0) {
+            row++;
+            col = 0;
+            if (istarty + row - u8_first > lines) break;
+            if (row >= u8_first) xy(1, istarty + row - u8_first);
+        }
+        if (row >= u8_first)
+            cx += u8_ictrl_put(keybuf->data + i, n);
+        col += w;
+    }
+    if (istarty + row - u8_first > lines) {
+        iendy = lines;
+        iendx = Wrap + 1;
+    } else {
+        iendy = istarty + row - u8_first;
+        iendx = col + 1;
+    }
+    ix = ccol + 1;
+    iy = istarty + crow - u8_first;
+    ipos();
+}
+
+/* Redraw the input line in non-visual mode: one line, scrolled sideways
+ * so the cursor stays in view. */
+static void u8_redraw_line(void)
+{
+    int ppos, pcol, avail, i, n, w, col, ccol = -1, p;
+    int len = sockecho() ? keybuf->len : 0;
+    int pos = sockecho() ? keyboard_pos : 0;
+
+    clear_input_line();
+    u8_prompt_tail(&ppos, &pcol);
+    if (pcol > Wrap / 2) {
+        /* keep at least half the line for input */
+        ppos += u8_fit(prompt->data + ppos, prompt->len - ppos,
+            pcol - Wrap / 2, NULL);
+        pcol = u8_width(prompt->data + ppos, prompt->len - ppos);
+    }
+    if (ppos < (prompt ? prompt->len : 0))
+        hwrite(prompt, ppos, prompt->len - ppos, 0);
+
+    /* leave the last column free, so the cursor can follow the text */
+    avail = Wrap - pcol - 1;
+    if (u8_shown > pos || u8_shown > len ||
+        u8_inside(keybuf->data, u8_shown, len) ||
+        u8_width(keybuf->data + u8_shown, pos - u8_shown) >= avail)
+    {
+        /* put the cursor in the middle */
+        for (u8_shown = pos, w = 0; u8_shown > 0; u8_shown = p) {
+            p = u8_prev(keybuf->data, u8_shown);
+            w += u8_width(keybuf->data + p, u8_shown - p);
+            if (w > avail / 2) break;
+        }
+    }
+    col = 0;
+    for (i = u8_shown; i < len; i += n) {
+        if (i == pos) ccol = col;
+        w = u8_charwidth(keybuf->data + i, len - i, &n);
+        if (col + w > avail) break;
+        cx += u8_ictrl_put(keybuf->data + i, n);
+        col += w;
+    }
+    if (ccol < 0) ccol = col;
+    iendx = pcol + col + 1;
+    ix = pcol + ccol + 1;
+    bufputnc('\010', iendx - ix);
+    cx -= iendx - ix;
+}
+
+static void u8_refresh(void)
+{
+    if (visual) u8_redraw_visual();
+    else u8_redraw_line();
+    bufflush();
+}
+
+/* iput() with %utf8 on: len bytes were added before keyboard_pos. */
+static void u8_iput(int len)
+{
+    const char *s = keybuf->data + keyboard_pos - len;
+    int w;
+
+    if (!sockecho()) return;
+    if (visual) physical_refresh();
+
+    /* Adding to the end of the line, if it fits on the row, needs only
+     * the new text.  (Not if it completes a character already drawn.) */
+    if (keyboard_pos == keybuf->len && !need_refresh &&
+        !u8_inside(keybuf->data, keyboard_pos - len, keybuf->len))
+    {
+        w = u8_width(s, len);
+        if (ix - 1 + w <= (visual ? Wrap : Wrap - 1)) {
+            cx += u8_ictrl_put(s, len);
+            ix += w;
+            iendx = ix;
+            iendy = iy;
+            bufflush();
+            return;
+        }
+    }
+    u8_refresh();
+}
+
+/* igoto() with %utf8 on. */
+static void u8_igoto(void)
+{
+    int ppos, pcol, crow, ccol, y;
+
+    if (!sockecho()) return;
+    if (visual) {
+        u8_prompt_tail(&ppos, &pcol);
+        u8_layout(pcol, &crow, &ccol);
+        y = istarty + crow - u8_first;
+        if (crow >= u8_first && y <= lines) {
+            ix = ccol + 1;
+            iy = y;
+            ipos();
+            bufflush();
+            return;
+        }
+    }
+    u8_refresh();
+}
+
+/* Move pos out of the middle of a character, in direction dir. */
+int kb_snap(int pos, int dir)
+{
+    if (utf8mode)
+        while (u8_inside(keybuf->data, pos, keybuf->len))
+            pos += dir;
+    return pos;
+}
+
+/* The offset n characters after (n < 0: before) the cursor; past either
+ * end of the line, as far past as there were characters left over. */
+int kb_charpos(int n)
+{
+    int pos = keyboard_pos;
+
+    if (!utf8mode) return pos + n;
+    for (; n > 0 && pos < keybuf->len; n--)
+        pos = u8_next(keybuf->data, pos, keybuf->len);
+    for (; n < 0 && pos > 0; n++)
+        pos = u8_prev(keybuf->data, pos);
+    return pos + n;
+}
+
 void iput(int len)
 {
     const char *s;
     int count, scrolled = 0, oiex = iendx, oiey = iendy;
+
+    if (utf8mode) {
+        u8_iput(len);
+        return;
+    }
 
     s = keybuf->data + keyboard_pos - len;
 
@@ -2330,6 +2712,8 @@ void iput(int len)
 
 void inewline(void)
 {
+    u8_shown = 0;
+    u8_first = 0;
     ix = iendx = 1;
     if (!visual) {
 	if (expnonvis) {
@@ -2368,6 +2752,10 @@ void idel(int place)
 
     if ((len = place - keyboard_pos) < 0) keyboard_pos = place;
     if (!sockecho()) return;
+    if (utf8mode) {
+        u8_refresh();
+        return;
+    }
     if (len < 0) ix += len;
     
     if (!visual) {
@@ -2469,8 +2857,14 @@ int igoto(int place)
         place = 0;
     if (place > keybuf->len)
         place = keybuf->len;
+    place = kb_snap(place, place < keyboard_pos ? -1 : 1);
     diff = place - keyboard_pos;
     keyboard_pos = place;
+
+    if (diff && utf8mode) {
+        u8_igoto();
+        return keyboard_pos;
+    }
 
     if (!diff) {
         /* no physical change */
@@ -2568,7 +2962,9 @@ void do_refresh(void)
 
 void physical_refresh(void)
 {
-    if (visual) {
+    if (utf8mode && !visual) {
+        u8_refresh();
+    } else if (visual) {
         setscroll(1, lines);
         ipos();
     } else {
@@ -2606,6 +3002,12 @@ void logical_refresh(void)
 
     if (!visual)
         oflush();  /* no sense refreshing if there's going to be output after */
+
+    if (utf8mode) {
+        u8_refresh();
+        if (need_refresh <= REF_LOGICAL) need_refresh = 0;
+        return;
+    }
 
     kpos = prompt ? -(prompt->len % Wrap) : 0;
     nix = ((sockecho() ? keyboard_pos : 0) - kpos) % Wrap + 1;
@@ -2755,9 +3157,10 @@ static void hwrite(conString *line, int start, int len, int indent)
     attr_t attrs = line->attrs & F_HWRITE;
     attr_t current = 0;
     attr_t new;
-    int i, ctrl;
+    int i, n, ctrl, kind;
     int col = 0;
-    char c;
+    char c = '\0';
+    int u8 = utf8mode && emulation > EMUL_RAW;
 
     if (line->attrs & F_BELL && start == 0) {
         dobell(1);
@@ -2768,15 +3171,29 @@ static void hwrite(conString *line, int start, int len, int indent)
         cx += indent;
     }
 
-    cx += len;
+    if (!u8) cx += len;
 
     if (!line->charattrs && hilite && attrs)
         attributes_on(current = attrs);
 
-    for (i = start; i < start + len; ++i) {
+    for (i = start; i < start + len; i += n) {
+        const char *s = line->data + i;
+        n = 1;
+        kind = 0;	/* 0: the byte c; 1: n bytes of UTF-8; 2: U+FFFD */
+        if (u8 && (*s & 0x80)) {
+            long cp;
+            n = u8_decode(s, start + len - i, &cp);
+            if (cp >= 0 && u8_cpwidth(cp) >= 0)
+                kind = 1;
+            else if (cp < 0 && *s == (char)0x80)
+                c = '\0';	/* tf's stand-in for NUL */
+            else
+                kind = 2;	/* not UTF-8, or a C1 control */
+        } else {
+            c = unmapchar(localize(*s));
+        }
         new = line->charattrs ? adj_attr(attrs, line->charattrs[i]) : attrs;
-        c = unmapchar(localize(line->data[i]));
-        ctrl = (emulation > EMUL_RAW && is_cntrl(c) && c != '\t');
+        ctrl = (kind == 0 && emulation > EMUL_RAW && is_cntrl(c) && c != '\t');
         if (ctrl)
             new |= F_BOLD | F_REVERSE;
         if (new != current) {
@@ -2784,7 +3201,15 @@ static void hwrite(conString *line, int start, int len, int indent)
             current = new;
             if (current) attributes_on(current);
         }
-        if (c == '\t') {
+        if (kind == 1) {
+            long cp;
+            u8_decode(s, n, &cp);
+            bufputns(s, n);
+            col += u8_cpwidth(cp);
+        } else if (kind == 2) {
+            bufputs(U8_REPLACEMENT);
+            col++;
+        } else if (c == '\t') {
             bufputnc(' ', tabsize - col % tabsize);
             col += tabsize - col % tabsize;
         } else {
@@ -2792,6 +3217,7 @@ static void hwrite(conString *line, int start, int len, int indent)
             col++;
         }
     }
+    if (u8) cx += col;
     if (current) attributes_off(current);
 }
 
@@ -3023,11 +3449,33 @@ int wraplen(const char *str, int len, int indent)
 
     max = Wrap - indent;
 
-    for (visible = total = 0; total < len && visible < max; total++) {
-	if (str[total] == '\t')
-	    visible += tabsize - visible % tabsize;
-	else
-	    visible++;
+    if (utf8mode) {
+	/* Count columns, and never split a character.  A character too
+	 * wide for what is left goes on the next line. */
+	int n, w;
+	for (visible = total = 0; total < len && visible < max; total += n) {
+	    if (str[total] == '\t') {
+		n = 1;
+		w = tabsize - visible % tabsize;
+	    } else {
+		w = u8_charwidth(str + total, len - total, &n);
+		if (visible + w > max && total > 0)
+		    break;
+	    }
+	    visible += w;
+	}
+	/* a character of width 0 (a combining mark) stays with the one
+	 * before it */
+	while (total < len && (str[total] & 0x80) &&
+	    u8_charwidth(str + total, len - total, &n) == 0)
+	    total += n;
+    } else {
+	for (visible = total = 0; total < len && visible < max; total++) {
+	    if (str[total] == '\t')
+		visible += tabsize - visible % tabsize;
+	    else
+		visible++;
+	}
     }
 
     if (total == len) return len;
@@ -3305,6 +3753,7 @@ void free_output(void)
     Stringfree(outbuf);
     for (row = 0; row < max_status_height; row++) {
 	Stringfree(status_line[row]);
+	if (status_cp[row]) FREE(status_cp[row]);
 	while (statusfield_list[row]->head)
 	    free_statusfield(unlist(statusfield_list[row]->head,
 		statusfield_list[row]));

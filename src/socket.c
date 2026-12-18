@@ -47,6 +47,7 @@ struct World   *world_decl;	/* declares struct World */
 #include "tfselect.h"
 #include "history.h"
 #include "world.h"
+#include "utf8.h"
 #include "socket.h"
 #include "output.h"
 #include "attr.h"
@@ -2289,6 +2290,18 @@ int send_line(const char *src, unsigned int len, int eol_flag)
         buf = XREALLOC(buf, buflen = max);
     }
     while (j < len) {
+        if (utf8mode && (src[j] & 0x80)) {
+            /* Send a UTF-8 character whole: its bytes may include 0x80,
+             * which on its own stands for '\0'.  (UTF-8 never has 0xFF,
+             * so there is no IAC to double.) */
+            long cp;
+            int n = u8_decode(src + j, len - j, &cp);
+            if (cp >= 0) {
+                memcpy(buf + i, src + j, n);
+                i += n, j += n;
+                continue;
+            }
+        }
         if (xsock->flags & SOCKTELNET && src[j] == TN_IAC)
             buf[i++] = TN_IAC;    /* double IAC */
         buf[i] = unmapchar(src[j]);
@@ -2973,7 +2986,7 @@ non_telnet:
                 Stringadd(xsock->buffer, localchar);
                 end = ++place;
                 /* Quickly skip characters that can't possibly be special. */
-                while (end - buffer < count && is_print(*end) && *end != TN_IAC)
+                while (end - buffer < count && is_text(*end) && *end != TN_IAC)
                     end++;
                 Stringfncat(xsock->buffer, (char*)place, end - place);
                 place = end - 1;

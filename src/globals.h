@@ -259,6 +259,7 @@ enum Vars {
 /* visual is special: initial value of -1 indicates it was never explicitly
  * set, but is still treated like "off".
  */
+#define utf8mode	getintvar(VAR_utf8)
 #define visual		((long)(getintvar(VAR_visual) > 0))
 
 extern Var special_var[];

@@ -18,6 +18,7 @@
 #include "search.h"
 #include "tfio.h"
 #include "macro.h"	/* Macro, find_macro(), do_macro()... */
+#include "utf8.h"
 #include "keyboard.h"
 #include "output.h"	/* iput(), idel(), redraw()... */
 #include "history.h"	/* history_sub() */
@@ -103,7 +104,7 @@ int handle_keyboard_input(int read_flag)
 {
     char buf[64];
     const char *s;
-    int i, count = 0;
+    int i, count = 0, limit;
     static int key_start = 0;
     static int input_start = 0;
     static int place = 0;
@@ -139,7 +140,9 @@ int handle_keyboard_input(int read_flag)
 
     for (i = 0; i < count; i++) {
         if (istrip) buf[i] &= 0x7F;
-        if (buf[i] & 0x80) {
+        if (utf8mode && (buf[i] & 0x80) && meta_esc != META_ON) {
+	    /* part of a UTF-8 character */
+        } else if (buf[i] & 0x80) {
 	    if (!literal_next &&
 		(meta_esc == META_ON || (!is_print(buf[i]) && meta_esc)))
 	    {
@@ -155,7 +158,10 @@ int handle_keyboard_input(int read_flag)
     s = current_input->data;
     if (!s) /* no good chars; current_input not yet allocated */
 	goto end;
-    while (place < current_input->len) {
+    /* Wait for the rest of a UTF-8 character that read() split. */
+    limit = current_input->len -
+	(utf8mode ? u8_incomplete(s, current_input->len) : 0);
+    while (place < limit) {
         if (!keynode) keynode = keytrie;
         if ((pending_input = pending_line))
             break;
@@ -177,7 +183,7 @@ int handle_keyboard_input(int read_flag)
             } else if (s[key_start] == '\b' || s[key_start] == '\177') {
                 handle_input_string(s + input_start, key_start - input_start);
                 place = input_start = ++key_start;
-                do_kbdel(keyboard_pos - kbnumval);
+                do_kbdel(kb_charpos(-kbnumval));
 		reset_kbnum();
             } else if (kbnum && is_digit(s[key_start]) &&
 		key_start == input_start)
@@ -226,16 +232,28 @@ end:
     return eof < 100;
 }
 
+/* Add extra copies of the first rl bytes of input at the cursor. */
+static void add_repeats(const char *input, int rl, int extra)
+{
+    for (; extra > 0; extra--) {
+	Stringncat(keybuf, input, rl);
+	keyboard_pos += rl;
+    }
+}
+
 /* Update the input window and keyboard buffer. */
 static void handle_input_string(const char *input, unsigned int len)
 {
-    int putlen = len, extra = 0;
+    int putlen = len, extra = 0, rl = 1;
 
     if (len == 0) return;
     if (kbnum) {
 	if (kbnumval > 1) {
 	    extra = kbnumval - 1;
-	    putlen = len + extra;
+	    /* a count repeats the first character, which with %utf8 on
+	     * can be more than one byte */
+	    if (utf8mode) u8_charwidth(input, len, &rl);
+	    putlen = len + extra * rl;
 	}
 	reset_kbnum();
     }
@@ -247,18 +265,26 @@ static void handle_input_string(const char *input, unsigned int len)
     if (keybuf->len) sync_input_hist();
 
     if (keyboard_pos == keybuf->len) {                    /* add to end */
-	if (extra) {
-	    Stringnadd(keybuf, *input, extra);
-	    keyboard_pos += extra;
-	}
+	add_repeats(input, rl, extra);
 	Stringncat(keybuf, input, len);
     } else if (insert) {                                  /* insert in middle */
         Stringcpy(scratch, keybuf->data + keyboard_pos);
         Stringtrunc(keybuf, keyboard_pos);
-	if (extra) {
-	    Stringnadd(keybuf, *input, extra);
-	    keyboard_pos += extra;
+	add_repeats(input, rl, extra);
+        Stringncat(keybuf, input, len);
+        SStringcat(keybuf, CS(scratch));
+    } else if (utf8mode) {                            /* overwrite chars */
+	/* replace as many characters as are being typed */
+	int i, end = keyboard_pos, n;
+	for (i = 0; i < (int)len; i += n) {
+	    u8_charwidth(input + i, len - i, &n);
+	    end = u8_next(keybuf->data, end, keybuf->len);
 	}
+	for (i = 0; i < extra; i++)
+	    end = u8_next(keybuf->data, end, keybuf->len);
+        Stringcpy(scratch, keybuf->data + end);
+        Stringtrunc(keybuf, keyboard_pos);
+	add_repeats(input, rl, extra);
         Stringncat(keybuf, input, len);
         SStringcat(keybuf, CS(scratch));
     } else if (keyboard_pos + len + extra < keybuf->len) {    /* overwrite */
@@ -269,10 +295,7 @@ static void handle_input_string(const char *input, unsigned int len)
 	memcpy(keybuf->data + keyboard_pos, input, len);
     } else {                                              /* write past end */
         Stringtrunc(keybuf, keyboard_pos);
-	if (extra) {
-	    Stringnadd(keybuf, *input, extra);
-	    keyboard_pos += extra;
-	}
+	add_repeats(input, rl, extra);
         Stringncat(keybuf, input, len);
     }                      
     keyboard_pos += len;
@@ -368,6 +391,7 @@ static int replace_input(String *line)
 
 int do_kbdel(int place)
 {
+    place = kb_snap(place, place < keyboard_pos ? -1 : 1);
     if (place >= 0 && place < keyboard_pos) {
         Stringcpy(scratch, keybuf->data + keyboard_pos);
         SStringcat(Stringtrunc(keybuf, place), CS(scratch));
@@ -383,7 +407,9 @@ int do_kbdel(int place)
     return keyboard_pos;
 }
 
-#define is_inword(c) (is_alnum(c) || (wordpunct && strchr(wordpunct, (c))))
+/* With %utf8 on, a character outside ASCII counts as part of a word. */
+#define is_inword(c) (is_alnum(c) || (utf8mode && ((c) & 0x80)) || \
+    (wordpunct && strchr(wordpunct, (c))))
 
 int do_kbword(int start, int dir)
 {

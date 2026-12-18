@@ -30,6 +30,13 @@ Fixed: --prefix or --datadir containing "linux" or "unix" broke TFLIBDIR.
 Fixed: lost signals, and signal-handler buffer overruns.
 Fixed: resolver results misread on a short read or with many addresses.
 Fixed: OpenSSL 3 reported servers' ordinary disconnects as SSL errors.
+UTF-8: when the locale's character set is UTF-8, tf shows, wraps, edits,
+  sends, and matches text by character, counting wide characters as two
+  columns.  New variable %utf8 and function kbcharpos(); see "/help %utf8".
+Fixed: in a UTF-8 locale, non-ASCII text from servers was masked or dropped,
+  and typed non-ASCII characters were read as meta keys.
+Fixed: text containing the byte 0x80 (as UTF-8 "\303\200" and the euro
+  sign do) was sent with a NUL in its place.
 See the git history for details.
 
 5.0 beta 8 (2007-01-14)
