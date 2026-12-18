@@ -61,6 +61,7 @@ private slots:
     void twoWorlds();
     void restored();
     void highlightDialog();
+    void highlightFromOutput();
     void tfrcHighlights();
     void links();
     void commandHistory();
@@ -385,6 +386,57 @@ void TestGui::highlightDialog()
 }
 
 // The .tfrc's highlights show in the dialog, and an edit goes back into it.
+void TestGui::highlightFromOutput()
+{
+    {
+        AppSettings s;
+        Highlights::save(s, {});
+    }
+    Engine engine;	// not started: the rule and the menu are tested
+    MainWindow window(&engine);
+    window.resize(800, 500);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    auto *tab = qobject_cast<WorldTab *>(window.findChild<QTabWidget *>()->widget(0));
+    StyledLine l;
+    l.text = "Then Bob_2 waves to you.";
+    tab->appendLine(l, false);
+    QPlainTextEdit *out = tab->output();
+    QTextCursor c(out->document()->lastBlock());
+    c.movePosition(QTextCursor::Right, QTextCursor::MoveAnchor, 7);	// in Bob_2
+    const QPoint at = out->cursorRect(c).center();
+
+    auto menuItem = [&]() -> QAction * {
+        emit out->customContextMenuRequested(at);
+        QWidget *menu = QApplication::activePopupWidget();
+        return menu ? menu->findChild<QAction *>(QStringLiteral("highlightText")) : nullptr;
+    };
+    QVERIFY(!menuItem());	// nothing selected
+    QVERIFY(QApplication::activePopupWidget());
+    QApplication::activePopupWidget()->close();
+
+    QTest::mouseDClick(out->viewport(), Qt::LeftButton, {}, at);
+    QCOMPARE(out->textCursor().selectedText(), QStringLiteral("Bob_2"));
+    QTest::mouseClick(out->viewport(), Qt::RightButton, {}, at);	// keeps the selection
+    QCOMPARE(out->textCursor().selectedText(), QStringLiteral("Bob_2"));
+    for (int i = 0; i < 2; ++i) {	// the second time adds no second rule
+        QAction *hl = menuItem();
+        QVERIFY(hl);
+        QCOMPARE(hl->text(), QStringLiteral("&Highlight \"Bob_2\""));
+        hl->trigger();
+        QApplication::activePopupWidget()->close();
+        AppSettings s;
+        const auto rules = Highlights::load(s);
+        QCOMPARE(rules.size(), 1);
+        QCOMPARE(rules.at(0).pattern, QStringLiteral("\\bBob_2\\b"));
+        QVERIFY(rules.at(0).caseInsensitive && rules.at(0).enabled);
+        QCOMPARE(rules.at(0).foreground, 11);
+    }
+    QVERIFY(out->toPlainText().contains(QStringLiteral("New lines will show \"Bob_2\" highlighted")));
+    AppSettings s;
+    Highlights::save(s, {});
+}
+
 void TestGui::tfrcHighlights()
 {
     QTemporaryDir dir;

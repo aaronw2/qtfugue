@@ -406,13 +406,17 @@ int WorldTab::loadHistory(int maxLines)
     for (const StyledLine &l : saved.lines)
         appendLine(l, false);
     // a line between the saved output and this run's (not saved itself)
-    StyledLine mark;
-    mark.text = tr("---- Saved output ends, %1 ----")
-                    .arg(QLocale().toString(saved.last, QLocale::ShortFormat))
-                    .toUtf8();
-    mark.lineAttr = fgcolor2attr(8);	// gray
-    appendLine(mark, false);
+    appendNote(tr("---- Saved output ends, %1 ----")
+                   .arg(QLocale().toString(saved.last, QLocale::ShortFormat)));
     return int(saved.lines.size());
+}
+
+void WorldTab::appendNote(const QString &text)
+{
+    StyledLine note;
+    note.text = text.toUtf8();
+    note.lineAttr = fgcolor2attr(8);	// gray
+    appendLine(note, false);
 }
 
 void WorldTab::clearHistory()
@@ -599,6 +603,16 @@ void WorldTab::showContextMenu(const QPoint &pos)
         menu->insertAction(first, open);
         menu->insertAction(first, copy);
         menu->insertSeparator(first);
+    }
+    // the selected words (a double click selects one) can be highlighted
+    const QString text = m_output->textCursor().selectedText().trimmed();
+    if (!text.isEmpty() && text.size() <= 200 && !text.contains(QChar::ParagraphSeparator)) {
+        QString shown = text.size() > 30 ? text.left(29) + QChar(0x2026) : text;
+        shown.replace(QLatin1Char('&'), QLatin1String("&&"));
+        menu->addSeparator();
+        QAction *hl = menu->addAction(tr("&Highlight \"%1\"").arg(shown));
+        hl->setObjectName(QStringLiteral("highlightText"));
+        connect(hl, &QAction::triggered, this, [this, text] { emit highlightRequested(text); });
     }
     menu->setAttribute(Qt::WA_DeleteOnClose);
     menu->popup(m_output->viewport()->mapToGlobal(pos));

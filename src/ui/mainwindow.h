@@ -39,6 +39,7 @@ public:
         m_tfrcSaveTo = saveTo;
     }
     void editHighlights();
+    void highlightText(const QString &text);	// adds a rule for it
     void editWorlds();
     void setStatusLine(int row, int rows, const StyledLine &line);
     void applyStatusStyle();

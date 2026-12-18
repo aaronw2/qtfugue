@@ -143,6 +143,27 @@ QString HighlightRule::problem() const
     return QString();
 }
 
+HighlightRule HighlightRule::forText(const QString &text)
+{
+    HighlightRule r;
+    for (const QChar ch : text) {
+        // just what a regular expression reads as special, so the pattern
+        // stays easy to read in the Highlights dialog
+        if (QStringLiteral("\\^$.|?*+()[]{}").contains(ch))
+            r.pattern += QLatin1Char('\\');
+        r.pattern += ch;
+    }
+    // \b only where there is a word to end
+    auto wordChar = [](QChar ch) { return ch.isLetterOrNumber() || ch == QLatin1Char('_'); };
+    if (!text.isEmpty() && wordChar(text.front()))
+        r.pattern.prepend(QStringLiteral("\\b"));
+    if (!text.isEmpty() && wordChar(text.back()))
+        r.pattern += QStringLiteral("\\b");
+    r.caseInsensitive = true;
+    r.foreground = 11;	// brightyellow, as the dialog's new rules
+    return r;
+}
+
 bool HighlightRule::sameRule(const HighlightRule &o) const
 {
     return enabled == o.enabled && pattern == o.pattern && caseInsensitive == o.caseInsensitive

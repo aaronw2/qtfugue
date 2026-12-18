@@ -248,6 +248,8 @@ text turn red.
   one. Tick **Match case** or **Regular expression** as needed. Esc closes
   the bar.
 - **Edit › Copy** (Ctrl+C) copies the selected output.
+- **Double-click** a word to select it. Right-click the selection for
+  **Highlight**, which adds it to your [highlights](#highlights).
 - **Saved output.** Each world's output is saved as it arrives, the last
   20,000 lines. When the tab opens again it shows the saved lines, then a
   grey line saying when they end.
@@ -302,6 +304,14 @@ can instead be saved in it (**Save in .tfrc**), as a `/def` line that
 terminal tf reads too. The highlight `/def`s already in your `.tfrc` are
 listed with **(.tfrc)** and can be edited here. If the `.tfrc` changed
 since the dialog opened, QtFugue refuses to save over it.
+
+### Highlighting a word from the output
+
+Double-click a word in the output (or drag across a few), then right-click
+and choose **Highlight "..."**. It is added to the list in **Options ›
+Highlights...** as a rule for that text as whole words, in any case, on
+every world, in bright yellow. New lines show it; lines already in the
+output stay as they are. Change its colour or remove it in the same list.
 
 ### Names on your watchfor list
 

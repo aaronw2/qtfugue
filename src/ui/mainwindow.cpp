@@ -43,6 +43,8 @@
 #include <QToolButton>
 #include <QToolTip>
 
+#include <algorithm>
+
 static QString key(const QString &world)
 {
     return world.toLower();	// tf compares world names without case
@@ -96,6 +98,7 @@ MainWindow::MainWindow(Engine *engine, QWidget *parent)
     if (SpellChecker::builtIn())
         m_console->setSpelling(m_spell, m_spellAsYouType);
     connect(m_console, &WorldTab::lineEntered, m_engine, &Engine::sendLine);
+    connect(m_console, &WorldTab::highlightRequested, this, &MainWindow::highlightText);
     m_tabs->addTab(m_console, tr("tf"));
     m_tabs->setTabToolTip(0, tr("TinyFugue's own messages and commands"));
     // tf's own tab can't be closed
@@ -442,6 +445,7 @@ WorldTab *MainWindow::tabFor(const QString &world, bool create)
     if (SpellChecker::builtIn())
         tab->setSpelling(m_spell, m_spellAsYouType);
     connect(tab, &WorldTab::lineEntered, m_engine, &Engine::sendLine);
+    connect(tab, &WorldTab::highlightRequested, this, &MainWindow::highlightText);
     m_worldTabs.insert(key(world), tab);
     m_tabs->addTab(tab, world);
     tab->loadHistory(WorldTab::MaxLines);
@@ -736,6 +740,26 @@ bool MainWindow::saveHighlights(TfrcFile *tfrc, const QList<HighlightRule> &rule
     applyHighlights();
     *saved = tfrc->highlights() + m_rules;
     return true;
+}
+
+void MainWindow::highlightText(const QString &text)
+{
+    const HighlightRule rule = HighlightRule::forText(text);
+    // highlighted before: keep that rule's look, and turn it on
+    const auto old = std::find_if(m_rules.begin(), m_rules.end(), [&rule](const HighlightRule &r) {
+        return r.world.isEmpty() && r.caseInsensitive
+            && r.pattern.compare(rule.pattern, Qt::CaseInsensitive) == 0;
+    });
+    if (old == m_rules.end())
+        m_rules << rule;
+    else
+        old->enabled = true;
+    AppSettings s;
+    Highlights::save(s, m_rules);
+    applyHighlights();
+    if (WorldTab *tab = currentTab())
+        tab->appendNote(tr("---- New lines will show \"%1\" highlighted; "
+                           "Options > Highlights changes or removes it ----").arg(text));
 }
 
 // ---- macros ----

@@ -70,6 +70,7 @@ private slots:
     void historySearch();
     void historySaved();
     void compose();
+    void highlightForText();
     void longest();
     void historyRoundTrip();
     void historyDamaged();
@@ -698,6 +699,21 @@ void TestCore::historySaved()
     InputHistory tf(QString(), true);	// tf's own tab has one too
     tf.add(QStringLiteral("/help"));
     QCOMPARE(InputHistory(QString(), true).lines(), QStringList{QStringLiteral("/help")});
+}
+
+void TestCore::highlightForText()
+{
+    auto matches = [](const QString &text, const QString &line) {
+        const HighlightRule r = HighlightRule::forText(text);
+        return r.problem().isEmpty()
+            && Highlights::tfRegex(r.effectivePattern()).match(line).hasMatch();
+    };
+    QVERIFY(matches(QStringLiteral("Bob"), QStringLiteral("hi bob!")));
+    QVERIFY(!matches(QStringLiteral("Bob"), QStringLiteral("a bobcat")));
+    QVERIFY(matches(QStringLiteral("a.b (c)"), QStringLiteral("see A.B (C), ok")));
+    QVERIFY(!matches(QStringLiteral("a.b"), QStringLiteral("axb")));
+    QVERIFY(matches(QStringLiteral("C++"), QStringLiteral("in c++.")));
+    QVERIFY(matches(QStringLiteral("\\d"), QStringLiteral("a \\d b")));
 }
 
 void TestCore::compose()

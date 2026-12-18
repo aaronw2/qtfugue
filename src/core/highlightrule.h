@@ -42,6 +42,9 @@ struct HighlightRule {
     // Why the rule can't be defined, or empty
     QString problem() const;
 
+    // A new rule for a word or phrase as it stands: whole words, any case
+    static HighlightRule forText(const QString &text);
+
     // the same rule, wherever it lives
     bool sameRule(const HighlightRule &o) const;
     bool operator==(const HighlightRule &o) const;

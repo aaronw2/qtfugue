@@ -72,6 +72,7 @@ public:
 
     // save: keep it in the world's saved history
     void appendLine(const StyledLine &line, bool save = true);
+    void appendNote(const QString &text);	// QtFugue's own, gray, not saved
     // Shows the output saved in earlier runs; returns the number of lines.
     int loadHistory(int maxLines);
     void clearHistory();	// the view and the saved history
@@ -106,6 +107,7 @@ public:
 
 signals:
     void lineEntered(const QString &world, const QString &line);
+    void highlightRequested(const QString &text);	// from the output's context menu
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;

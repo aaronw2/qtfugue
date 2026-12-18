@@ -15,7 +15,8 @@ puts it in a desktop window for Linux, Windows and macOS.
   formats you can change to fit your server, and a counter that warns
   before a line passes the server's limit.
 - **Highlights**: colour matching lines or parts of lines. QtFugue edits
-  the highlight `/def`s in your `.tfrc` too.
+  the highlight `/def`s in your `.tfrc` too. Double-click a word in the
+  output and right-click it to add it.
 - **Command buttons** that send commands with one click.
 - **Saved, searchable output**: the last 20,000 lines of each world are
   kept, and Ctrl+F searches them.
