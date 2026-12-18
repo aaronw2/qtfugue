@@ -3,6 +3,9 @@
 
 #include "mainwindow.h"
 
+#include "buttonsdialog.h"
+#include "highlightdialog.h"
+#include "inputformatsdialog.h"
 #include "worldtab.h"
 
 #include <QAction>
@@ -18,7 +21,10 @@
 #include <QStatusBar>
 #include <QTabBar>
 #include <QTabWidget>
+#include <QSettings>
 #include <QTimer>
+#include <QToolBar>
+#include <QToolButton>
 
 static QString key(const QString &world)
 {
@@ -35,7 +41,14 @@ MainWindow::MainWindow(Engine *engine, QWidget *parent)
     m_tabs->setTabsClosable(true);
     setCentralWidget(m_tabs);
 
-    m_console = new WorldTab(QString(), &m_style, m_tabs);
+    {
+        QSettings s;
+        m_formats = InputFormats::load(s);
+        m_rules = Highlights::load(s);
+        m_buttons = CommandButtons::load(s);
+    }
+
+    m_console = new WorldTab(QString(), &m_style, &m_formats, m_tabs);
     connect(m_console, &WorldTab::lineEntered, m_engine, &Engine::sendLine);
     m_tabs->addTab(m_console, tr("tf"));
     m_tabs->setTabToolTip(0, tr("TinyFugue's own messages and commands"));
@@ -63,8 +76,17 @@ MainWindow::MainWindow(Engine *engine, QWidget *parent)
     m_resizeTimer->setInterval(200);
     connect(m_resizeTimer, &QTimer::timeout, this, &MainWindow::sendScreenSize);
 
+    m_buttonBar = new QToolBar(tr("Command Buttons"), this);
+    m_buttonBar->setObjectName(QStringLiteral("commandButtons"));
+    addToolBar(Qt::BottomToolBarArea, m_buttonBar);
+    rebuildButtonBar();
+
     createMenus();
     resize(1000, 700);
+    restoreSession();
+    // tf reads these once it has loaded its config, so they come after the
+    // .tfrc's own triggers
+    applyHighlights();
     m_console->focusInput();
 }
 
@@ -109,10 +131,28 @@ void MainWindow::createMenus()
         if (WorldTab *tab = currentTab())
             tab->output()->copy();
     });
-    QAction *clear = edit->addAction(tr("C&lear Output"));
-    connect(clear, &QAction::triggered, this, [this] {
+    QAction *find = edit->addAction(tr("&Find..."));
+    find->setShortcut(QKeySequence::Find);
+    connect(find, &QAction::triggered, this, [this] {
         if (WorldTab *tab = currentTab())
+            tab->openSearch();
+    });
+    edit->addSeparator();
+    QAction *clear = edit->addAction(tr("C&lear Output..."));
+    connect(clear, &QAction::triggered, this, [this] {
+        WorldTab *tab = currentTab();
+        if (!tab)
+            return;
+        if (tab == m_console) {
             tab->clearOutput();
+            return;
+        }
+        const auto answer = QMessageBox::question(
+            this, tr("Clear Output"),
+            tr("Clear %1's output? Its saved history is deleted too.").arg(tab->world()),
+            QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel);
+        if (answer == QMessageBox::Yes)
+            tab->clearHistory();
     });
 
     QMenu *view = menuBar()->addMenu(tr("&View"));
@@ -138,6 +178,17 @@ void MainWindow::createMenus()
     connect(prev, &QAction::triggered, this, [this] {
         m_tabs->setCurrentIndex((m_tabs->currentIndex() + m_tabs->count() - 1) % m_tabs->count());
     });
+
+    view->addSeparator();
+    view->addAction(m_buttonBar->toggleViewAction());
+
+    QMenu *options = menuBar()->addMenu(tr("&Options"));
+    QAction *hl = options->addAction(tr("&Highlights..."));
+    connect(hl, &QAction::triggered, this, &MainWindow::editHighlights);
+    QAction *fmt = options->addAction(tr("&Input Formats..."));
+    connect(fmt, &QAction::triggered, this, &MainWindow::editInputFormats);
+    QAction *btn = options->addAction(tr("Command &Buttons..."));
+    connect(btn, &QAction::triggered, this, &MainWindow::editButtons);
 
     QMenu *help = menuBar()->addMenu(tr("&Help"));
     QAction *tfhelp = help->addAction(tr("tf &Help"));
@@ -177,11 +228,13 @@ WorldTab *MainWindow::tabFor(const QString &world, bool create)
         return tab;
     if (!create)
         return nullptr;
-    auto *tab = new WorldTab(world, &m_style, m_tabs);
+    auto *tab = new WorldTab(world, &m_style, &m_formats, m_tabs);
     connect(tab, &WorldTab::lineEntered, m_engine, &Engine::sendLine);
     m_worldTabs.insert(key(world), tab);
     m_tabs->addTab(tab, world);
+    tab->loadHistory(WorldTab::MaxLines);
     updateTabTitle(tab);
+    saveSession();
     return tab;
 }
 
@@ -242,6 +295,13 @@ void MainWindow::onWorldEvent(const QString &world, Engine::WorldEvent event)
         if (!m_worlds.contains(world, Qt::CaseInsensitive)) {
             m_worlds.append(world);
             rebuildConnectMenu();
+        }
+        // a rule for this world couldn't be defined before the world was
+        for (const HighlightRule &r : std::as_const(m_rules)) {
+            if (r.enabled && key(r.world) == key(world)) {
+                applyHighlights();
+                break;
+            }
         }
         break;
     case Engine::Undefined:
@@ -314,6 +374,7 @@ void MainWindow::closeTab(int index)
     m_unseen.remove(tab);
     m_tabs->removeTab(index);
     tab->deleteLater();
+    saveSession();
 }
 
 void MainWindow::closeEvent(QCloseEvent *event)
@@ -328,7 +389,8 @@ void MainWindow::closeEvent(QCloseEvent *event)
     if (connected > 0 && !m_closing) {
         const auto answer = QMessageBox::question(
             this, tr("Quit QtFugue"),
-            tr("%n world(s) still connected. Disconnect and quit?", nullptr, connected),
+            connected == 1 ? tr("A world is still connected. Disconnect and quit?")
+                           : tr("%1 worlds are still connected. Disconnect and quit?").arg(connected),
             QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel);
         if (answer != QMessageBox::Yes) {
             event->ignore();
@@ -336,6 +398,7 @@ void MainWindow::closeEvent(QCloseEvent *event)
         }
     }
     m_closing = true;
+    saveSession();
     event->ignore();	// close when the engine has finished
     m_engine->quit();
     // if tf doesn't finish (busy in a macro), close anyway
@@ -368,4 +431,107 @@ void MainWindow::sendScreenSize()
         const QSize c = tab->cells();
         m_engine->setScreenSize(c.width(), c.height());
     }
+}
+
+// ---- settings ----
+
+void MainWindow::saveSession()
+{
+    QStringList worlds;
+    for (int i = 0; i < m_tabs->count(); ++i) {
+        auto *tab = qobject_cast<WorldTab *>(m_tabs->widget(i));
+        if (tab && tab != m_console)
+            worlds << tab->world();
+    }
+    QSettings s;
+    s.setValue(QStringLiteral("session/worlds"), worlds);
+    const auto *cur = currentTab();
+    s.setValue(QStringLiteral("session/current"), cur ? cur->world() : QString());
+}
+
+void MainWindow::restoreSession()
+{
+    QSettings s;
+    const QStringList worlds = s.value(QStringLiteral("session/worlds")).toStringList();
+    const QString current = s.value(QStringLiteral("session/current")).toString();
+    for (const QString &w : worlds)
+        if (!w.isEmpty())
+            tabFor(w, true);
+    if (WorldTab *tab = tabFor(current, false))
+        m_tabs->setCurrentWidget(tab);
+}
+
+void MainWindow::applyHighlights()
+{
+    const QStringList cmds = Highlights::tfCommands(m_rules);
+    for (const QString &c : cmds)
+        runCommand(c);
+}
+
+void MainWindow::editHighlights()
+{
+    HighlightDialog dlg(m_rules, m_worlds, &m_style, this);
+    auto apply = [this](const QList<HighlightRule> &rules) {
+        m_rules = rules;
+        QSettings s;
+        Highlights::save(s, m_rules);
+        applyHighlights();
+    };
+    connect(&dlg, &HighlightDialog::applied, this, apply);
+    if (dlg.exec() == QDialog::Accepted)
+        apply(dlg.rules());
+}
+
+void MainWindow::editInputFormats()
+{
+    InputFormatsDialog dlg(m_formats, this);
+    if (dlg.exec() != QDialog::Accepted)
+        return;
+    m_formats = dlg.formats();
+    QSettings s;
+    m_formats.save(s);
+    m_console->formatsChanged();
+    for (WorldTab *tab : std::as_const(m_worldTabs))
+        tab->formatsChanged();
+}
+
+void MainWindow::editButtons()
+{
+    ButtonsDialog dlg(m_buttons, this);
+    if (dlg.exec() != QDialog::Accepted)
+        return;
+    m_buttons = dlg.buttons();
+    QSettings s;
+    CommandButtons::save(s, m_buttons);
+    rebuildButtonBar();
+    m_buttonBar->setVisible(true);
+}
+
+void MainWindow::rebuildButtonBar()
+{
+    m_buttonBar->clear();
+    for (const CommandButton &b : std::as_const(m_buttons)) {
+        QAction *a = m_buttonBar->addAction(b.label);
+        a->setToolTip(tr("Send: %1").arg(b.command));
+        connect(a, &QAction::triggered, this, [this, b] { runButton(b); });
+    }
+    if (!m_buttons.isEmpty())
+        m_buttonBar->addSeparator();
+    QAction *edit = m_buttonBar->addAction(tr("Edit Buttons..."));
+    connect(edit, &QAction::triggered, this, &MainWindow::editButtons);
+}
+
+void MainWindow::runButton(const CommandButton &button)
+{
+    WorldTab *tab = currentTab();
+    const QString world = tab ? tab->world() : QString();
+    // several commands: one per line, or separated by %; as in tf
+    QString all = button.command;
+    all.replace(QStringLiteral("%;"), QStringLiteral("\n"));
+    const QStringList cmds = all.split(QLatin1Char('\n'));
+    for (const QString &c : cmds)
+        if (!c.trimmed().isEmpty())
+            m_engine->sendLine(world, c.trimmed());
+    if (tab)
+        tab->focusInput();
 }

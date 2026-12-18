@@ -2983,8 +2983,15 @@ void world_output(World *world, conString *line)
 		    world->screen->active = 1;
 		    ++active_count;
 		    update_status_field(NULL, STAT_ACTIVE);
+#if TF_QT
+		    /* every world has its own tab, which shows new text
+		     * itself: run the user's ACTIVITY hooks, without tf's
+		     * message */
+		    do_hook(H_ACTIVITY, NULL, "%s", world->name);
+#else
 		    do_hook(H_ACTIVITY, "%% Activity in world %s", "%s",
 			world->name);
+#endif
 		}
 		do_hook(H_BGTEXT, NULL, "%s", world->name);
             }

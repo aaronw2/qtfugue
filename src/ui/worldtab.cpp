@@ -3,10 +3,18 @@
 
 #include "worldtab.h"
 
+#include "core/scrollback.h"
+#include "searchbar.h"
 #include "tfstyle.h"
 
+#include <QComboBox>
 #include <QFontMetrics>
+#include <QHBoxLayout>
+#include <QLineEdit>
+#include <QShortcut>
+#include <QSplitter>
 #include <QKeyEvent>
+#include <QLocale>
 #include <QLabel>
 #include <QPlainTextEdit>
 #include <QScrollBar>
@@ -14,81 +22,294 @@
 #include <QTextCursor>
 #include <QVBoxLayout>
 
-// ---- InputLine ----
+// ---- InputBox ----
 
-InputLine::InputLine(QWidget *parent) : QLineEdit(parent)
+InputBox::InputBox(QWidget *parent) : QPlainTextEdit(parent)
 {
-    connect(this, &QLineEdit::returnPressed, this, [this] {
-        const QString line = text();
-        if (!line.isEmpty() && (m_history.isEmpty() || m_history.last() != line))
-            m_history.append(line);
-        if (m_history.size() > 500)
-            m_history.removeFirst();
-        m_pos = int(m_history.size());
-        m_draft.clear();
-        clear();
-        emit submitted(line);	// empty lines too: tf sends them to the world
-    });
+    setTabChangesFocus(true);
+    setLineWrapMode(QPlainTextEdit::WidgetWidth);
+    setWordWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
+    setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
 }
 
-void InputLine::keyPressEvent(QKeyEvent *event)
+void InputBox::setVisibleLines(int lines)
 {
+    m_lines = qMax(1, lines);
+    updateGeometry();
+}
+
+QSize InputBox::sizeHint() const
+{
+    const QFontMetrics fm(font());
+    const int margins = 2 * (frameWidth() + int(document()->documentMargin()));
+    return QSize(QPlainTextEdit::sizeHint().width(), m_lines * fm.lineSpacing() + margins);
+}
+
+void InputBox::keyPressEvent(QKeyEvent *event)
+{
+    const bool plain = !(event->modifiers() & (Qt::ShiftModifier | Qt::ControlModifier
+                                               | Qt::AltModifier | Qt::MetaModifier));
     switch (event->key()) {
+    case Qt::Key_Return:
+    case Qt::Key_Enter:
+        if (event->modifiers() & Qt::ShiftModifier)
+            break;	// a new line in the box
+        {
+            const QString text = toPlainText();
+            if (!text.isEmpty() && (m_history.isEmpty() || m_history.last() != text))
+                m_history.append(text);
+            if (m_history.size() > 500)
+                m_history.removeFirst();
+            m_pos = int(m_history.size());
+            m_draft.clear();
+            emit submitted(text);
+        }
+        return;
     case Qt::Key_Up:
-        if (m_pos > 0) {
-            if (m_pos == m_history.size())
-                m_draft = text();
-            setText(m_history.at(--m_pos));
+        if (plain) {
+            QTextCursor c = textCursor();
+            if (!c.movePosition(QTextCursor::Up)) {	// on the first line
+                if (m_pos > 0) {
+                    if (m_pos == m_history.size())
+                        m_draft = toPlainText();
+                    setPlainText(m_history.at(--m_pos));
+                    moveCursor(QTextCursor::End);
+                }
+                return;
+            }
         }
-        return;
+        break;
     case Qt::Key_Down:
-        if (m_pos < m_history.size()) {
-            ++m_pos;
-            setText(m_pos == m_history.size() ? m_draft : m_history.at(m_pos));
+        if (plain) {
+            QTextCursor c = textCursor();
+            if (!c.movePosition(QTextCursor::Down)) {	// on the last line
+                if (m_pos < m_history.size()) {
+                    ++m_pos;
+                    setPlainText(m_pos == m_history.size() ? m_draft : m_history.at(m_pos));
+                    moveCursor(QTextCursor::End);
+                }
+                return;
+            }
         }
-        return;
+        break;
     case Qt::Key_PageUp:
     case Qt::Key_PageDown:
-        emit pageKey(event->key());
-        return;
+        if (plain) {
+            emit pageKey(event->key());
+            return;
+        }
+        break;
     default:
-        QLineEdit::keyPressEvent(event);
+        break;
     }
+    QPlainTextEdit::keyPressEvent(event);
 }
 
 // ---- WorldTab ----
 
-WorldTab::WorldTab(const QString &world, const TfStyle *style, QWidget *parent)
-    : QWidget(parent), m_world(world), m_style(style)
+WorldTab::WorldTab(const QString &world, const TfStyle *style, const InputFormats *formats,
+                   QWidget *parent)
+    : QWidget(parent), m_world(world), m_style(style), m_formats(formats)
 {
-    m_output = new QPlainTextEdit(this);
+    m_output = new QPlainTextEdit;
     m_output->setReadOnly(true);
     m_output->setUndoRedoEnabled(false);
-    m_output->setMaximumBlockCount(20000);
+    m_output->setMaximumBlockCount(MaxLines);
     m_output->setLineWrapMode(QPlainTextEdit::WidgetWidth);
     m_output->setFocusPolicy(Qt::ClickFocus);
     m_output->setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::TextSelectableByKeyboard
                                       | Qt::LinksAccessibleByMouse);
 
-    m_prompt = new QLabel(this);
+    m_prompt = new QLabel;
     m_prompt->setTextFormat(Qt::RichText);
     m_prompt->setVisible(false);
 
-    m_input = new InputLine(this);
+    // how the line is sent, and to whom
+    m_mode = new QComboBox;
+    for (int m = 0; m < InputFormats::ModeCount; ++m)
+        m_mode->addItem(InputFormats::modeName(InputFormats::Mode(m)), m);
+    m_mode->setToolTip(tr("How a typed line is sent (Ctrl+1 to Ctrl+%1). "
+                          "A line starting with / is always a tf command.")
+                           .arg(int(InputFormats::ModeCount)));
+    m_mode->setAccessibleName(tr("Send as"));
+    m_mode->setFocusPolicy(Qt::ClickFocus);
+
+    m_targetLabel = new QLabel(tr("&To:"));
+    m_target = new QComboBox;
+    m_target->setEditable(true);
+    m_target->setInsertPolicy(QComboBox::NoInsert);
+    m_target->setMinimumContentsLength(14);
+    m_target->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    m_target->lineEdit()->setPlaceholderText(tr("Name"));
+    m_target->setToolTip(tr("Who to whisper or page"));
+    m_targetLabel->setBuddy(m_target);
+
+    m_length = new QLabel;
+    m_length->setToolTip(tr("Length of the longest line the world receives, in bytes, "
+                            "and the server's limit"));
+
+    m_input = new InputBox;
     m_input->setAccessibleName(world.isEmpty() ? tr("Command for tf")
                                                : tr("Command for %1").arg(world));
-    connect(m_input, &InputLine::submitted, this,
-            [this](const QString &line) { emit lineEntered(m_world, line); });
-    connect(m_input, &InputLine::pageKey, this, &WorldTab::scrollPage);
+    m_input->setToolTip(tr("Enter sends. Shift+Enter starts a new line; each line is sent "
+                           "on its own."));
+    m_input->setToolTipDuration(4000);
+    m_inputPalette = m_input->palette();
+    m_lengthPalette = m_length->palette();
+
+    auto *options = new QHBoxLayout;
+    options->setContentsMargins(0, 0, 0, 0);
+    options->addWidget(m_mode);
+    options->addWidget(m_targetLabel);
+    options->addWidget(m_target);
+    options->addStretch(1);
+    options->addWidget(m_length);
+
+    auto *bottom = new QWidget;
+    auto *bottomLayout = new QVBoxLayout(bottom);
+    bottomLayout->setContentsMargins(0, 0, 0, 0);
+    bottomLayout->addWidget(m_prompt);
+    bottomLayout->addLayout(options);
+    bottomLayout->addWidget(m_input, 1);
+
+    // the input area can be dragged taller or shorter
+    m_search = new SearchBar(m_output);
+    m_search->setVisible(false);
+    connect(m_search, &SearchBar::closed, this, &WorldTab::focusInput);
+    auto *top = new QWidget;
+    auto *topLayout = new QVBoxLayout(top);
+    topLayout->setContentsMargins(0, 0, 0, 0);
+    topLayout->setSpacing(0);
+    topLayout->addWidget(m_output, 1);
+    topLayout->addWidget(m_search);
+
+    m_splitter = new QSplitter(Qt::Vertical);
+    m_splitter->addWidget(top);
+    m_splitter->addWidget(bottom);
+    m_splitter->setStretchFactor(0, 1);
+    m_splitter->setStretchFactor(1, 0);
+    m_splitter->setCollapsible(0, false);
+    m_splitter->setCollapsible(1, false);
 
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(2);
-    layout->addWidget(m_output, 1);
-    layout->addWidget(m_prompt);
-    layout->addWidget(m_input);
+    layout->addWidget(m_splitter);
+
+    for (int m = 0; m < InputFormats::ModeCount; ++m) {
+        auto *sc = new QShortcut(QKeySequence(QStringLiteral("Ctrl+%1").arg(m + 1)), this);
+        sc->setContext(Qt::WidgetWithChildrenShortcut);
+        connect(sc, &QShortcut::activated, this, [this, m] {
+            setMode(InputFormats::Mode(m));
+            if (InputFormats::needsTarget(InputFormats::Mode(m)) && target().isEmpty())
+                m_target->setFocus();
+            else
+                focusInput();
+        });
+    }
+
+    connect(m_input, &InputBox::submitted, this, &WorldTab::submit);
+    connect(m_input, &InputBox::pageKey, this, &WorldTab::scrollPage);
+    connect(m_input, &QPlainTextEdit::textChanged, this, &WorldTab::updateLength);
+    connect(m_mode, &QComboBox::currentIndexChanged, this, [this] {
+        updateTarget();
+        updateLength();
+    });
+    connect(m_target, &QComboBox::editTextChanged, this, &WorldTab::updateLength);
+    connect(m_target->lineEdit(), &QLineEdit::returnPressed, this, &WorldTab::focusInput);
+
+    // tf's own tab takes tf commands only
+    if (world.isEmpty()) {
+        m_mode->setVisible(false);
+        m_mode->setEnabled(false);
+    }
+
     setFocusProxy(m_input);
     applyStyle();
+    updateTarget();
+    updateLength();
+}
+
+InputFormats::Mode WorldTab::mode() const
+{
+    return InputFormats::Mode(m_mode->currentData().toInt());
+}
+
+void WorldTab::setMode(InputFormats::Mode mode)
+{
+    m_mode->setCurrentIndex(m_mode->findData(int(mode)));
+}
+
+QString WorldTab::target() const
+{
+    return m_target->currentText().trimmed();
+}
+
+void WorldTab::setTarget(const QString &target)
+{
+    m_target->setEditText(target);
+}
+
+void WorldTab::updateTarget()
+{
+    const bool needs = InputFormats::needsTarget(mode());
+    m_targetLabel->setVisible(needs);
+    m_target->setVisible(needs);
+}
+
+void WorldTab::formatsChanged()
+{
+    updateLength();
+}
+
+void WorldTab::updateLength()
+{
+    const int limit = m_formats->limit;
+    const int n = m_formats->longestLine(mode(), target(), m_input->toPlainText());
+    const bool over = n >= limit;
+    m_length->setText(tr("%1 / %2").arg(n).arg(limit));
+    if (over == m_overLimit)
+        return;
+    m_overLimit = over;
+    QPalette in = m_inputPalette, len = m_lengthPalette;
+    if (over) {
+        in.setColor(QPalette::Text, m_style->warning());
+        len.setColor(QPalette::WindowText, m_style->warning());
+    }
+    m_input->setPalette(in);
+    m_length->setPalette(len);
+    m_length->setAccessibleDescription(over ? tr("Over the server's limit") : QString());
+}
+
+void WorldTab::submit(const QString &text)
+{
+    const InputFormats::Mode m = mode();
+    const QStringList lines = text.split(QLatin1Char('\n'));
+    // a whisper or page needs someone to go to
+    if (InputFormats::needsTarget(m) && target().isEmpty()) {
+        for (const QString &line : lines) {
+            if (!line.isEmpty() && !line.startsWith(QLatin1Char('/'))) {
+                m_length->setText(tr("Enter a name first"));
+                m_target->setFocus();
+                return;
+            }
+        }
+    }
+    m_input->clear();
+    for (const QString &line : lines)
+        emit lineEntered(m_world, line.isEmpty() ? line : m_formats->compose(m, target(), line));
+    if (InputFormats::needsTarget(m)) {
+        // most recent names first
+        const QString t = target();
+        const int i = m_target->findText(t, Qt::MatchFixedString);
+        if (i >= 0)
+            m_target->removeItem(i);
+        m_target->insertItem(0, t);
+        while (m_target->count() > 20)
+            m_target->removeItem(m_target->count() - 1);
+        m_target->setCurrentIndex(0);
+    }
+    updateLength();
 }
 
 void WorldTab::applyStyle()
@@ -99,11 +320,52 @@ void WorldTab::applyStyle()
     m_output->setPalette(pal);
     m_output->setFont(m_style->font());
     m_input->setFont(m_style->font());
+    m_input->updateGeometry();
     m_prompt->setFont(m_style->font());
 }
 
-void WorldTab::appendLine(const StyledLine &line)
+WorldTab::~WorldTab() = default;
+
+int WorldTab::loadHistory(int maxLines)
 {
+    if (m_world.isEmpty())
+        return 0;
+    if (!m_history)
+        m_history = std::make_unique<Scrollback>(m_world);
+    const Scrollback::Loaded saved = m_history->load(maxLines);
+    if (saved.lines.isEmpty())
+        return 0;
+    for (const StyledLine &l : saved.lines)
+        appendLine(l, false);
+    // a line between the saved output and this run's (not saved itself)
+    StyledLine mark;
+    mark.text = tr("---- Saved output ends, %1 ----")
+                    .arg(QLocale().toString(saved.last, QLocale::ShortFormat))
+                    .toUtf8();
+    mark.lineAttr = 0x40 | (8u << 8);	// F_FGCOLOR, gray
+    appendLine(mark, false);
+    return int(saved.lines.size());
+}
+
+void WorldTab::clearHistory()
+{
+    clearOutput();
+    if (m_history)
+        m_history->clear();
+}
+
+void WorldTab::openSearch()
+{
+    m_search->open();
+}
+
+void WorldTab::appendLine(const StyledLine &line, bool save)
+{
+    if (save && !m_world.isEmpty()) {
+        if (!m_history)
+            m_history = std::make_unique<Scrollback>(m_world);
+        m_history->append(line);
+    }
     QScrollBar *bar = m_output->verticalScrollBar();
     const bool atBottom = bar->value() >= bar->maximum() - 2;
 

@@ -5,6 +5,7 @@
 // server on 127.0.0.1.  tf's engine is a singleton, so everything runs in one
 // test function, step by step.
 
+#include "core/highlightrule.h"
 #include "engine/engine.h"
 
 #include <QElapsedTimer>
@@ -139,6 +140,65 @@ void TestEngine::session()
         QVERIFY(!r->line.attrs.isEmpty());
         QCOMPARE(r->line.attrAt(0) & 0xff40, fg(2));	// "Somebody": green
         QCOMPARE(r->line.attrAt(int(qstrlen("Somebody ")) + 1) & 0xff40, 0u);	// "pages"
+    }
+
+    // ---- rules from the Highlights dialog, defined in tf ----
+    {
+        HighlightRule every;	// every match, ignoring case
+        every.pattern = QStringLiteral("dragon");
+        every.caseInsensitive = true;
+        every.foreground = 214;
+        HighlightRule group;	// one group, bold
+        group.pattern = QStringLiteral("^(\\w+) says,");
+        group.part = 1;
+        group.foreground = 12;
+        group.bold = true;
+        HighlightRule line;	// the whole line, in one world only
+        line.pattern = QStringLiteral("^\\[OOC\\]");
+        line.part = HighlightRule::WholeLine;
+        line.background = 52;
+        line.world = QStringLiteral("testmud");
+        HighlightRule elsewhere = line;	// a world that isn't this one
+        elsewhere.pattern = QStringLiteral("quiet");
+        elsewhere.world = QStringLiteral("otherworld");
+        engine.sendLine(QString(), QStringLiteral("/addworld otherworld 127.0.0.1 1"));
+        elsewhere.background = 17;
+        const int before = int(m_lines.size());
+        for (const QString &c : Highlights::tfCommands({every, group, line, elsewhere}))
+            engine.sendLine(QString(), c);
+        client->write("A Dragon and a DRAGON fly.\r\nBob says, \"hi\"\r\n[OOC] brb\r\n"
+                      "a quiet line\r\n");
+        client->flush();
+        QVERIFY(waitForLine(QStringLiteral("testmud"), QStringLiteral("a quiet line")));
+        for (int i = before; i < m_lines.size(); ++i)	// tf said nothing about them
+            QVERIFY2(!m_lines.at(i).world.isEmpty(), m_lines.at(i).line.text.constData());
+
+        const StyledLine d = findLine(QStringLiteral("testmud"), QStringLiteral("A Dragon"))->line;
+        const int first = int(d.text.indexOf("Dragon")), second = int(d.text.indexOf("DRAGON"));
+        QCOMPARE(d.attrAt(first) & 0xff40, fg(214));
+        QCOMPARE(d.attrAt(second + 5) & 0xff40, fg(214));
+        QCOMPARE(d.attrAt(0) & 0xff40, 0u);	// "A"
+
+        const StyledLine b = findLine(QStringLiteral("testmud"), QStringLiteral("Bob says"))->line;
+        QCOMPARE(b.attrAt(0) & 0xff44, fg(12) | F_BOLD);
+        QCOMPARE(b.attrAt(4) & 0xff44, 0u);	// "says"
+
+        const StyledLine o = findLine(QStringLiteral("testmud"), QStringLiteral("[OOC]"))->line;
+        const quint32 bg52 = 0x80 | (52u << 16);
+        QCOMPARE(o.attrAt(0) & 0xff0080, bg52);
+        QCOMPARE(o.attrAt(int(o.text.size()) - 1) & 0xff0080, bg52);
+
+        const StyledLine q = findLine(QStringLiteral("testmud"), QStringLiteral("a quiet line"))->line;
+        QCOMPARE(q.attrAt(2) & 0xff0080, 0u);
+
+        // replacing the rules removes the old ones
+        for (const QString &c : Highlights::tfCommands({}))
+            engine.sendLine(QString(), c);
+        client->write("Another dragon.\r\n");
+        client->flush();
+        QVERIFY(waitForLine(QStringLiteral("testmud"), QStringLiteral("Another dragon.")));
+        const StyledLine a = findLine(QStringLiteral("testmud"), QStringLiteral("Another dragon."))->line;
+        QCOMPARE(a.attrAt(int(a.text.indexOf("dragon"))) & 0xff40, 0u);
     }
 
     // ---- a prompt (telnet GA) goes to the prompt, not the output ----

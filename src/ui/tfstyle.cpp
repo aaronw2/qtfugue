@@ -50,6 +50,22 @@ QColor TfStyle::color(int index) const
     return (index >= 0 && index < 256) ? m_palette[index] : m_fg;
 }
 
+int TfStyle::nearest(const QColor &c) const
+{
+    int best = 0;
+    long bestDist = -1;
+    for (int i = 0; i < 256; ++i) {
+        const long dr = m_palette[i].red() - c.red(), dg = m_palette[i].green() - c.green(),
+                   db = m_palette[i].blue() - c.blue();
+        const long d = 2 * dr * dr + 4 * dg * dg + 3 * db * db;
+        if (bestDist < 0 || d < bestDist) {
+            bestDist = d;
+            best = i;
+        }
+    }
+    return best;
+}
+
 QTextCharFormat TfStyle::format(quint32 attr) const
 {
     QTextCharFormat f;

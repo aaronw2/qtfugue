@@ -2,33 +2,45 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "core/inputformat.h"
 #include "engine/styledline.h"
 
-#include <QLineEdit>
+#include <QPlainTextEdit>
 #include <QStringList>
 #include <QWidget>
 
+#include <memory>
+
+class QComboBox;
 class QLabel;
-class QPlainTextEdit;
+class QSplitter;
+class Scrollback;
+class SearchBar;
 class TfStyle;
 
-// The input line: Enter sends, Up/Down walk this tab's history.
-class InputLine : public QLineEdit {
+// Where lines are typed: a few lines high, wrapping.  Enter sends,
+// Shift+Enter starts a new line (each line is sent on its own), Up/Down on
+// the first/last line walk this tab's history.
+class InputBox : public QPlainTextEdit {
     Q_OBJECT
 public:
-    explicit InputLine(QWidget *parent = nullptr);
+    explicit InputBox(QWidget *parent = nullptr);
+    void setVisibleLines(int lines);
+    int visibleLines() const { return m_lines; }
 
 signals:
-    void submitted(const QString &line);
+    void submitted(const QString &text);
     void pageKey(int key);	// Page Up/Down, for the output view
 
 protected:
     void keyPressEvent(QKeyEvent *event) override;
+    QSize sizeHint() const override;
 
 private:
     QStringList m_history;
-    int m_pos = 0;	// index into m_history; == size() for the line being typed
+    int m_pos = 0;	// index into m_history; == size() for the text being typed
     QString m_draft;
+    int m_lines = 4;
 };
 
 // One tab: a world's output, its prompt, and where to type.
@@ -37,19 +49,35 @@ class WorldTab : public QWidget {
     Q_OBJECT
 public:
     enum State { NotConnected, Connecting, Connected };
+    static constexpr int MaxLines = 20000;	// output kept, on screen and on disk
 
-    WorldTab(const QString &world, const TfStyle *style, QWidget *parent = nullptr);
+    WorldTab(const QString &world, const TfStyle *style, const InputFormats *formats,
+             QWidget *parent = nullptr);
+    ~WorldTab() override;
 
     QString world() const { return m_world; }
     State state() const { return m_state; }
     void setState(State state) { m_state = state; }
 
-    void appendLine(const StyledLine &line);
+    // save: keep it in the world's saved history
+    void appendLine(const StyledLine &line, bool save = true);
+    // Shows the output saved in earlier runs; returns the number of lines.
+    int loadHistory(int maxLines);
+    void clearHistory();	// the view and the saved history
+    void openSearch();
+    SearchBar *searchBar() const { return m_search; }
     void setPrompt(const StyledLine &prompt);
     void clearOutput();
     void focusInput();
     void applyStyle();
+    void formatsChanged();	// the input formats or limit changed
     QPlainTextEdit *output() const { return m_output; }
+    InputBox *input() const { return m_input; }
+
+    InputFormats::Mode mode() const;
+    void setMode(InputFormats::Mode mode);
+    QString target() const;
+    void setTarget(const QString &target);
 
     // Character cells that fit in the output view.
     QSize cells() const;
@@ -58,12 +86,25 @@ signals:
     void lineEntered(const QString &world, const QString &line);
 
 private:
+    void submit(const QString &text);
+    void updateLength();
+    void updateTarget();
     void scrollPage(int key);
 
     QString m_world;
     const TfStyle *m_style;
+    const InputFormats *m_formats;
     State m_state = NotConnected;
+    QSplitter *m_splitter;
     QPlainTextEdit *m_output;
+    SearchBar *m_search;
+    std::unique_ptr<Scrollback> m_history;
     QLabel *m_prompt;
-    InputLine *m_input;
+    QComboBox *m_mode;
+    QLabel *m_targetLabel;
+    QComboBox *m_target;
+    QLabel *m_length;
+    InputBox *m_input;
+    QPalette m_inputPalette, m_lengthPalette;
+    bool m_overLimit = false;
 };

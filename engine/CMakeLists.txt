@@ -20,5 +20,9 @@ if(NOT WIN32)
 endif()
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     # old K&R-era code: keep the noise down, but not real errors
-    target_compile_options(tfengine PRIVATE -Wno-pointer-sign -Wno-unused-result)
+    target_compile_options(tfengine PRIVATE
+        $<$<COMPILE_LANGUAGE:C>:-Wno-pointer-sign -Wno-unused-result>)
 endif()
+# plain C: nothing for Qt's code generators (qt_standard_project_setup turns
+# them on for every target)
+set_target_properties(tfengine PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)

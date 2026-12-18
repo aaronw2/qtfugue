@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "core/commandbutton.h"
+#include "core/highlightrule.h"
+#include "core/inputformat.h"
 #include "engine/engine.h"
 #include "tfstyle.h"
 
@@ -12,6 +15,7 @@
 class QMenu;
 class QTabWidget;
 class QTimer;
+class QToolBar;
 class WorldTab;
 
 class MainWindow : public QMainWindow {
@@ -37,9 +41,21 @@ private:
     void sendScreenSize();
     void createMenus();
     void runCommand(const QString &command);	// a tf command in tf's own tab
+    void applyHighlights();
+    void editHighlights();
+    void editInputFormats();
+    void editButtons();
+    void rebuildButtonBar();
+    void runButton(const CommandButton &button);
+    void saveSession();
+    void restoreSession();
 
     Engine *m_engine;
     TfStyle m_style;
+    InputFormats m_formats;
+    QList<HighlightRule> m_rules;
+    QList<CommandButton> m_buttons;
+    QToolBar *m_buttonBar = nullptr;
     QTabWidget *m_tabs;
     WorldTab *m_console;
     QHash<QString, WorldTab *> m_worldTabs;	// key: world name, lower case

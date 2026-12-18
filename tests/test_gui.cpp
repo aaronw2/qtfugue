@@ -6,10 +6,21 @@
 // QTFUGUE_SCREENSHOT=<file.png> to save a picture of the window.
 
 #include "engine/engine.h"
+#include "core/scrollback.h"
+#include "ui/highlightdialog.h"
 #include "ui/mainwindow.h"
+#include "ui/searchbar.h"
+#include "ui/tfstyle.h"
 #include "ui/worldtab.h"
 
+#include <QComboBox>
+#include <QDir>
 #include <QElapsedTimer>
+#include <QLabel>
+#include <QPushButton>
+#include <QSettings>
+#include <QStandardPaths>
+#include <QToolBar>
 #include <QLineEdit>
 #include <QPlainTextEdit>
 #include <QTabWidget>
@@ -17,12 +28,16 @@
 #include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QCheckBox>
 #include <QTextBlock>
 
 class TestGui : public QObject {
     Q_OBJECT
 private slots:
+    void initTestCase();
     void twoWorlds();
+    void restored();
+    void highlightDialog();
 };
 
 static QByteArray readUntil(QTcpSocket *s, const QByteArray &until, int ms = 5000)
@@ -37,10 +52,19 @@ static QByteArray readUntil(QTcpSocket *s, const QByteArray &until, int ms = 500
     return got;
 }
 
+void TestGui::initTestCase()
+{
+    // settings and saved output in Qt's test folders, never the user's
+    QStandardPaths::setTestModeEnabled(true);
+    QCoreApplication::setOrganizationName(QStringLiteral("QtFugueTest"));
+    QCoreApplication::setApplicationName(QStringLiteral("QtFugueTest"));
+    QDir(Scrollback::directory()).removeRecursively();
+    QSettings().clear();
+}
+
 static void typeLine(WorldTab *tab, const QString &text)
 {
-    QLineEdit *input = tab->findChild<QLineEdit *>();
-    QVERIFY(input);
+    InputBox *input = tab->input();
     input->setFocus();
     QTest::keyClicks(input, text);
     QTest::keyClick(input, Qt::Key_Return);
@@ -125,6 +149,76 @@ void TestGui::twoWorlds()
     typeLine(alpha, QStringLiteral("say Hello, Alpha!"));
     QVERIFY(readUntil(a, "\n").contains("say Hello, Alpha!\r\n"));
 
+    // ---- ways of sending a line ----
+    QComboBox *modeBox = nullptr;
+    for (QComboBox *c : alpha->findChildren<QComboBox *>())
+        if (!c->isEditable())
+            modeBox = c;
+    QVERIFY(modeBox && modeBox->isVisible());
+    alpha->setMode(InputFormats::Say);
+    typeLine(alpha, QStringLiteral("Hi there"));
+    QVERIFY(readUntil(a, "\n").contains("\"Hi there\r\n"));
+    typeLine(alpha, QStringLiteral("/echo still a tf command"));	// not wrapped
+    QTRY_VERIFY(outputHas(alpha, QStringLiteral("still a tf command")));
+
+    alpha->setMode(InputFormats::Whisper);
+    typeLine(alpha, QStringLiteral("psst"));	// nobody to whisper to: not sent
+    QTest::qWait(200);
+    QVERIFY(a->readAll().isEmpty());
+    QCOMPARE(alpha->input()->toPlainText(), QStringLiteral("psst"));	// kept
+    alpha->setTarget(QStringLiteral("Bob"));
+    alpha->input()->setFocus();
+    QTest::keyClick(alpha->input(), Qt::Key_Return);
+    QVERIFY(readUntil(a, "\n").contains("whisper Bob=psst\r\n"));
+
+    alpha->setMode(InputFormats::Page);
+    typeLine(alpha, QStringLiteral("are you there?"));
+    QVERIFY(readUntil(a, "\n").contains("page Bob=are you there?\r\n"));
+
+    QTest::keyClick(alpha->input(), Qt::Key_5, Qt::ControlModifier);	// Ctrl+5: spoof
+    QCOMPARE(alpha->mode(), InputFormats::Spoof);
+    typeLine(alpha, QStringLiteral("Thunder rolls."));
+    QVERIFY(readUntil(a, "\n").contains("spoof Thunder rolls.\r\n"));
+
+    // several lines at once, Shift+Enter between them
+    alpha->setMode(InputFormats::Command);
+    alpha->input()->setFocus();
+    QTest::keyClicks(alpha->input(), QStringLiteral("north"));
+    QTest::keyClick(alpha->input(), Qt::Key_Return, Qt::ShiftModifier);
+    QTest::keyClicks(alpha->input(), QStringLiteral("east"));
+    QCOMPARE(alpha->input()->toPlainText(), QStringLiteral("north\neast"));
+    QTest::keyClick(alpha->input(), Qt::Key_Return);
+    QVERIFY(readUntil(a, "east\r\n").contains("north\r\neast\r\n"));
+
+    // the input turns red at the server's limit, counting what's sent
+    const QColor normal = alpha->input()->palette().color(QPalette::Text);
+    TfStyle style;
+    alpha->setMode(InputFormats::Say);
+    alpha->input()->setPlainText(QString(1022, QLatin1Char('x')));	// "x... = 1023 bytes
+    QCOMPARE(alpha->input()->palette().color(QPalette::Text), normal);
+    alpha->input()->insertPlainText(QStringLiteral("x"));	// 1024
+    QCOMPARE(alpha->input()->palette().color(QPalette::Text), style.warning());
+    QLabel *length = nullptr;
+    for (QLabel *l : alpha->findChildren<QLabel *>())
+        if (l->text().endsWith(QLatin1String("/ 1024")))
+            length = l;
+    QVERIFY(length);
+    QCOMPARE(length->text(), QStringLiteral("1024 / 1024"));
+    alpha->input()->clear();
+    QCOMPARE(alpha->input()->palette().color(QPalette::Text), normal);
+    alpha->setMode(InputFormats::Command);
+
+    // ---- command buttons send to the current tab's world ----
+    auto *bar = window.findChild<QToolBar *>(QStringLiteral("commandButtons"));
+    QVERIFY(bar && bar->isVisible());
+    QAction *wf = nullptr;
+    for (QAction *act : bar->actions())
+        if (act->text() == QLatin1String("wf"))
+            wf = act;
+    QVERIFY(wf);
+    wf->trigger();
+    QVERIFY(readUntil(a, "\n").contains("wf\r\n"));
+
     // a second world in its own tab
     typeLine(alpha, QStringLiteral("/connect beta"));
     QTRY_VERIFY_WITH_TIMEOUT(serverB.hasPendingConnections(), 5000);
@@ -157,14 +251,87 @@ void TestGui::twoWorlds()
     QTRY_COMPARE(beta->state(), WorldTab::NotConnected);
     QTRY_VERIFY(tabs->tabText(2).startsWith(QLatin1Char('(')));
 
+    // ---- search the output ----
     tabs->setCurrentWidget(alpha);
+    alpha->openSearch();
+    SearchBar *search = alpha->searchBar();
+    QVERIFY(search->isVisible());
+    QTest::keyClicks(search->field(), QStringLiteral("alice"));
+    QCOMPARE(search->matchCount(), 2);	// "Alice pages", "Alice arrives"
+    QVERIFY(alpha->output()->textCursor().selectedText() == QLatin1String("Alice"));
+    QVERIFY(search->findNext(true));
+    QCOMPARE(alpha->output()->textCursor().block().text(),
+             QStringLiteral("Alice pages, \"meet me at the fountain\""));
+    for (QCheckBox *c : search->findChildren<QCheckBox *>())
+        if (c->text().contains(QLatin1String("xpression")))
+            c->setChecked(true);
+    search->field()->setText(QStringLiteral("^You see (Bob|Carol)"));
+    QCOMPARE(search->matchCount(), 1);
     QTest::qWait(100);
     const QString shot = qEnvironmentVariable("QTFUGUE_SCREENSHOT");
     if (!shot.isEmpty())
         QVERIFY(window.grab().save(shot));
 
+    search->close();
     engine.quit();
     QTRY_VERIFY_WITH_TIMEOUT(!engine.isRunning(), 5000);
+}
+
+// The next run shows the tabs and output of the last one.
+void TestGui::restored()
+{
+    Engine engine;	// not started: only the window is tested
+    MainWindow window(&engine);
+    window.show();
+    auto *tabs = window.findChild<QTabWidget *>();
+    QCOMPARE(tabs->count(), 3);
+    auto *alpha = qobject_cast<WorldTab *>(tabs->widget(1));
+    auto *beta = qobject_cast<WorldTab *>(tabs->widget(2));
+    QCOMPARE(alpha->world(), QStringLiteral("alpha"));
+    QCOMPARE(beta->world(), QStringLiteral("beta"));
+    QCOMPARE(alpha->state(), WorldTab::NotConnected);
+    QVERIFY(outputHas(alpha, QStringLiteral("Alice arrives.")));
+    QVERIFY(outputHas(alpha, QStringLiteral("Saved output ends")));
+    QVERIFY(outputHas(beta, QStringLiteral("This is Beta.")));
+    QVERIFY(!outputHas(alpha, QStringLiteral("This is Beta.")));
+    // colours are kept too
+    QCOMPARE(colorOf(alpha, QStringLiteral("Alice pages")), QColor(0x5c, 0x5c, 0xff));
+    QCOMPARE(tabs->currentWidget(), alpha);	// the tab that was current
+    // the saved output can be searched like the rest
+    alpha->openSearch();
+    QTest::keyClicks(alpha->searchBar()->field(), QStringLiteral("fountain"));
+    QCOMPARE(alpha->searchBar()->matchCount(), 1);
+}
+
+void TestGui::highlightDialog()
+{
+    TfStyle style;
+    HighlightDialog dlg({}, {QStringLiteral("alpha")}, &style);
+    dlg.show();
+    dlg.findChild<QPushButton *>(QStringLiteral("add"))->click();
+    auto *pattern = dlg.findChild<QLineEdit *>(QStringLiteral("pattern"));
+    auto *problem = dlg.findChild<QLabel *>(QStringLiteral("problem"));
+    QTest::keyClicks(pattern, QStringLiteral("(\\w+ pages"));
+    QVERIFY(problem->isVisible());	// unbalanced (
+    QTest::keyClick(pattern, Qt::Key_Home);
+    pattern->setText(QStringLiteral("^(\\w+) pages"));
+    QVERIFY(!problem->isVisible());
+    auto *part = dlg.findChild<QComboBox *>(QStringLiteral("part"));
+    part->setCurrentIndex(part->findData(1));
+    dlg.findChild<QPlainTextEdit *>(QStringLiteral("sample"))
+        ->setPlainText(QStringLiteral("Alice pages, hi\nnothing here"));
+    QCOMPARE(dlg.findChild<QLabel *>(QStringLiteral("matches"))->text(),
+             QStringLiteral("Matches 1 of 2 lines."));
+    const auto rules = dlg.rules();
+    QCOMPARE(rules.size(), 1);
+    QCOMPARE(rules.at(0).pattern, QStringLiteral("^(\\w+) pages"));
+    QCOMPARE(rules.at(0).part, 1);
+    QCOMPARE(rules.at(0).foreground, 11);	// a new rule starts bright yellow
+    QVERIFY(rules.at(0).problem().isEmpty());
+    const QString shot = qEnvironmentVariable("QTFUGUE_SCREENSHOT");
+    if (!shot.isEmpty())
+        QVERIFY(dlg.grab().save(QString(shot).replace(QLatin1String(".png"),
+                                                      QLatin1String("-highlights.png"))));
 }
 
 QTEST_MAIN(TestGui)

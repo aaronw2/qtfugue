@@ -37,16 +37,27 @@ find_package(ZLIB QUIET)
 add_subdirectory(engine)
 
 # ---- the application ----
-qt_add_executable(qtfugue
-    src/main.cpp
+# everything but main(), shared by the program and the tests
+qt_add_library(qtfugue_app STATIC
     src/engine/engine.cpp src/engine/engine.h src/engine/styledline.h
+    src/core/commandbutton.cpp src/core/commandbutton.h
+    src/core/highlightrule.cpp src/core/highlightrule.h
+    src/core/inputformat.cpp src/core/inputformat.h
+    src/core/scrollback.cpp src/core/scrollback.h
+    src/ui/buttonsdialog.cpp src/ui/buttonsdialog.h
+    src/ui/colorbutton.cpp src/ui/colorbutton.h
+    src/ui/highlightdialog.cpp src/ui/highlightdialog.h
+    src/ui/inputformatsdialog.cpp src/ui/inputformatsdialog.h
     src/ui/mainwindow.cpp src/ui/mainwindow.h
-    src/ui/worldtab.cpp src/ui/worldtab.h
-    src/ui/tfstyle.cpp src/ui/tfstyle.h)
-target_include_directories(qtfugue PRIVATE src)
-target_compile_definitions(qtfugue PRIVATE QTFUGUE_VERSION="${PROJECT_VERSION}"
-)
-target_link_libraries(qtfugue PRIVATE tfengine Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Network)
+    src/ui/searchbar.cpp src/ui/searchbar.h
+    src/ui/tfstyle.cpp src/ui/tfstyle.h
+    src/ui/worldtab.cpp src/ui/worldtab.h)
+target_include_directories(qtfugue_app PUBLIC src)
+target_compile_definitions(qtfugue_app PUBLIC QTFUGUE_VERSION="${PROJECT_VERSION}")
+target_link_libraries(qtfugue_app PUBLIC tfengine Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Network)
+
+qt_add_executable(qtfugue src/main.cpp)
+target_link_libraries(qtfugue PRIVATE qtfugue_app)
 set_target_properties(qtfugue PROPERTIES
     WIN32_EXECUTABLE ON
     MACOSX_BUNDLE ON
@@ -75,26 +86,20 @@ option(QTFUGUE_BUILD_TESTS "Build the tests" ON)
 if(QTFUGUE_BUILD_TESTS)
     enable_testing()
     find_package(Qt6 REQUIRED COMPONENTS Test)
-    qt_add_executable(test_engine tests/test_engine.cpp
-        src/engine/engine.cpp src/engine/engine.h src/engine/styledline.h)
-    target_include_directories(test_engine PRIVATE src)
-    target_compile_definitions(test_engine PRIVATE
-        TF_LIB_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tf-lib")
-    target_link_libraries(test_engine PRIVATE tfengine Qt6::Core Qt6::Network Qt6::Test)
+    qt_add_executable(test_engine tests/test_engine.cpp)
+    target_compile_definitions(test_engine PRIVATE TF_LIB_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tf-lib")
+    target_link_libraries(test_engine PRIVATE qtfugue_app Qt6::Test)
     add_test(NAME engine COMMAND test_engine)
+    qt_add_executable(test_core tests/test_core.cpp)
+    target_link_libraries(test_core PRIVATE qtfugue_app Qt6::Test)
+    add_test(NAME core COMMAND test_core)
+    set_tests_properties(core PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
     set_tests_properties(engine PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
 endif()
 if(QTFUGUE_BUILD_TESTS)
-    qt_add_executable(test_gui tests/test_gui.cpp
-        src/engine/engine.cpp src/engine/engine.h src/engine/styledline.h
-        src/ui/mainwindow.cpp src/ui/mainwindow.h
-        src/ui/worldtab.cpp src/ui/worldtab.h
-        src/ui/tfstyle.cpp src/ui/tfstyle.h)
-    target_include_directories(test_gui PRIVATE src)
-    target_compile_definitions(test_gui PRIVATE QTFUGUE_VERSION="${PROJECT_VERSION}"
-        TF_LIB_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tf-lib")
-    target_link_libraries(test_gui PRIVATE tfengine
-        Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Network Qt6::Test)
+    qt_add_executable(test_gui tests/test_gui.cpp)
+    target_compile_definitions(test_gui PRIVATE TF_LIB_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tf-lib")
+    target_link_libraries(test_gui PRIVATE qtfugue_app Qt6::Test)
     add_test(NAME gui COMMAND test_gui)
     set_tests_properties(gui PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
 endif()
