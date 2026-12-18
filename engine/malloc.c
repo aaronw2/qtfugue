@@ -19,64 +19,55 @@ void init_malloc(void)
     reserve = MALLOC(1024*16);
 }
 
-void *xmalloc(void *md, long unsigned size, const char *file, const int line)
+void *xmalloc(size_t size, const char *file, int line)
 {
     void *memory;
 
-    if ((long)size <= 0)
+    if (size == 0)
         core("xmalloc(%ld).", file, line, (long)size);
 
-    memory = (void*)dmalloc(md, size, file, line);
-    if (!memory) {
+    if (!(memory = malloc(size))) {
         if (reserve) {
             low_memory_warning = 1;
-            FREE(reserve);
+            free(reserve);
             reserve = NULL;
-            memory = (void*)dmalloc(md, size, file, line);
+            memory = malloc(size);
         }
         if (!memory)
             error_exit("xmalloc(%ld): out of memory.", file, line, (long)size);
     }
-
     return memory;
 }
 
-void *xrealloc(void *md, void *ptr, long unsigned size,
-    const char *file, const int line)
+void *xrealloc(void *ptr, size_t size, const char *file, int line)
 {
     void *memory;
 
-    if ((long)size <= 0)
+    if (size == 0)
         core("xrealloc(%ld).", file, line, (long)size);
 
-    memory = (void*)drealloc(md, ptr, size, file, line);
-    if (!memory) {
+    if (!(memory = realloc(ptr, size))) {
         if (reserve) {
             low_memory_warning = 1;
-            FREE(reserve);
+            free(reserve);
             reserve = NULL;
-            memory = (void*)drealloc(md, ptr, size, file, line);
+            memory = realloc(ptr, size);
         }
         if (!memory)
             error_exit("xrealloc(%ld): out of memory.", file, line, (long)size);
     }
-
     return memory;
 }
 
-void *xcalloc(void *md, long unsigned size, const char *file, const int line)
+void *xcalloc(size_t size, const char *file, int line)
 {
-    void *memory;
-
-    if ((memory = xmalloc(md, size, file, line)))
-        memset(memory, '\0', size);
-    return memory;
+    return memset(xmalloc(size, file, line), '\0', size);
 }
 
-void xfree(void *md, void *ptr, const char *file, const int line)
+void xfree(void *ptr, const char *file, int line)
 {
-    dfree(md, ptr, file, line);
+    (void)file; (void)line;
+    free(ptr);
     if (!reserve)
         init_malloc();
 }
-

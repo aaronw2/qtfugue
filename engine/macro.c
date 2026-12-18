@@ -85,7 +85,7 @@ static int     list_defs(TFILE *file, Macro *spec, int mflag, ListOpts *opts);
 static void    apply_attrs_of_match(Macro *macro, String *text, int hooknum,
 		String *line);
 static int     run_match(Macro *macro, String *text, int hooknum);
-static const String *hook_name(const hookvec_t *hook) PURE;
+static const String *hook_name(const hookvec_t *hook);
 static conString *print_def(TFILE *file, String *buffer, Macro *p);
 static int     rpricmp(const Macro *m1, const Macro *m2);
 static void    nuke_macro(Macro *macro);
@@ -231,8 +231,7 @@ static Macro *macro_spec(String *args, int offset, int *xmflag, ListOpts *listop
     spec->used[USED_NAME] = spec->used[USED_TRIG] =
 	spec->used[USED_HOOK] = spec->used[USED_KEY] = 0;
 
-    startopt(CS(args), "usSp#c#b:B:E:t:w:h:a:f:P:T:FiIn#1m:q" +
-	(listopts ? 0 : 3));
+    startopt(CS(args), &"usSp#c#b:B:E:t:w:h:a:f:P:T:FiIn#1m:q"[listopts ? 0 : 3]);
     while (!error && (opt = nextopt(&ptr, &uval, NULL, &offset))) {
         switch (opt) {
         case 'u':

@@ -121,7 +121,8 @@ static RegInfo *tf_reg_compile_fl(const char *pattern, int optimize,
     /* tfregex.c always adds DOTALL and DOLLAR_ENDONLY, as tf did */
     int caseless = 1;
 
-    ri = dmalloc(NULL, sizeof(RegInfo), file, line);
+    (void)file; (void)line;
+    ri = malloc(sizeof(RegInfo));
     if (!ri) return NULL;
     ri->re = NULL;
     ri->match_data = NULL;

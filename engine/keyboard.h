@@ -21,7 +21,6 @@ extern struct Macro *find_key(const char *key);
 extern int           do_kbdel(int place);
 extern int           do_kbword(int start, int dir);
 extern int           do_kbmatch(int start);
-extern int           handle_keyboard_input(int read_flag);
 extern int           handle_input_line(void);
 
 

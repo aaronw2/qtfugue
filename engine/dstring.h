@@ -94,14 +94,14 @@ static inline conString *CS(String *s) { return (conString*)s; }
     SStringcpy(Stringnew(NULL, -1, 0), (src))
 #define Stringodup(src, start) \
     SStringocat(Stringnew(NULL, -1, 0), (src), (start))
-#define StringnewM(data, len, attrs, arena) \
-    dSinit(NULL, (data), (len), (attrs), (arena), __FILE__, __LINE__)
+#define Stringnew_(data, len, attrs) \
+    dSinit(NULL, (data), (len), (attrs), __FILE__, __LINE__)
 #define Stringnew(data, len, attrs) \
-    StringnewM(data, len, attrs, NULL)
+    Stringnew_(data, len, attrs)
 #define Stringinit(str) \
-    ((void)(dSinit((str), NULL, 0, 0, NULL, __FILE__, __LINE__)->links++))
+    ((void)(dSinit((str), NULL, 0, 0, __FILE__, __LINE__)->links++))
 #define Stringninit(str, size) \
-    ((void)(dSinit((str), NULL, (size), 0, NULL, __FILE__, __LINE__)->links++))
+    ((void)(dSinit((str), NULL, (size), 0, __FILE__, __LINE__)->links++))
 #define Stringzero(str)		Stringninit((str), 0)
 
 #define Stringfree(str)		Stringfree_fl(str, __FILE__, __LINE__)
@@ -141,7 +141,7 @@ static inline conString *CS(String *s) { return (conString*)s; }
 #define FL	const char *file, int line
 
 extern String *dSinit  (String *str, const char *data, int len,
-               attr_t attrs, void *arena, FL);
+               attr_t attrs, FL);
 extern void    dSfree  (String *str, FL);  /* call via Stringfree() */
 extern String *dSadd   (String *str, int c, FL);
 extern String *dSnadd  (String *str, int c, int n, FL);

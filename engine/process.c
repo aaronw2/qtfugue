@@ -77,7 +77,6 @@ static void strip_escapes(char *src);
 
 struct timeval proctime = { 0, 0 };	/* when next process should be run */
 
-static int runall_depth = 0;
 static Proc *proclist = NULL;		/* head of process list */
 static Proc *proctail = NULL;		/* tail of process list */
 
@@ -363,7 +362,6 @@ void runall(int prompted, World *world)
     int promptable;	/* proc should be run iff prompted */
 
     gettime(&now);
-    runall_depth++;
     if (!prompted)
 	proctime = tvzero;
     for (proc = proclist; proc; proc = proc->next) {
@@ -398,7 +396,6 @@ void runall(int prompted, World *world)
             proctime = proc->timer;
         }
     }
-    runall_depth--;
 }
 
 static int runproc(Proc *p)
@@ -586,7 +583,9 @@ struct Value *handle_quote_command(String *args, int offset)
         break;
     case P_QSHELL:
         /* null input, and capture stderr */
-#ifdef PLATFORM_UNIX
+#ifdef _WIN32
+        Sprintf(newcmd, "%s <NUL 2>&1", cmd);
+#else
         Sprintf(newcmd, "{ %s; } </dev/null 2>&1", cmd);
 #endif
 	/* RESTRICT_SHELL is checked by tfopen() */

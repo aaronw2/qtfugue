@@ -94,12 +94,12 @@ typedef struct TFILE {
 } TFILE;
 
 
-#ifndef HAVE_DRIVES
+#ifndef _WIN32
 # define is_absolute_path(path) \
             ((path)[0] == '/' || (path)[0] == '~')
-#else
+#else	/* also C:\..., C:/... and \\server\share */
 # define is_absolute_path(path) \
-            ((path)[0] == '/' || (path)[0] == '~' || \
+            ((path)[0] == '/' || (path)[0] == '\\' || (path)[0] == '~' || \
             (is_alpha((path)[0]) && (path)[1] == ':'))
 #endif
 

@@ -45,17 +45,10 @@ typedef char smallstr[65];     /* Short buffer */
 extern attr_t adj_attr(attr_t base, attr_t adj);
 
 
-/* Macros for defining and manipulating bit vectors of arbitrary length.
- * We use an array of long because select() does, and these macros will be
- * used with select() on systems without the FD_* macros.
- */
+/* Macros for defining and manipulating bit vectors of arbitrary length
+ * (telnet options, hooks). */
 
-#ifndef NBBY
-# define NBBY 8                                   /* bits per byte */
-#endif
-#ifndef LONGBITS
-# define LONGBITS  (sizeof(long) * NBBY)          /* bits per long */
-#endif
+#define LONGBITS  (sizeof(unsigned long) * CHAR_BIT)	/* bits per long */
 
 #define VEC_TYPEDEF(type, size) \
     typedef struct { \

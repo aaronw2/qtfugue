@@ -9,40 +9,31 @@
 #ifndef PORT_H
 #define PORT_H
 
-#ifndef INLINE
-# define INLINE
-#endif
-#ifndef PURE
-# define PURE
-#endif
-#ifndef NORET
+/* The C library, POSIX's where there is one, and Windows' names for it. */
+
+#include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <limits.h>
+
+#if defined(__GNUC__) || defined(__clang__)
+# define NORET	__attribute__((noreturn))
+#elif defined(_MSC_VER)
+# define NORET	/* MSVC puts __declspec(noreturn) first; not worth it */
+#else
 # define NORET
 #endif
 
-#  define format_printf(fmt, var)     /* empty */
+/* tf's own printf (vSprintf) has conversions the compiler doesn't know */
+#define format_printf(fmt, var)	/* empty */
 
-
-/* standard stuff */
-
-#include <errno.h>
-
-#include <stdio.h>
-
-#ifndef SEEK_SET
-# define SEEK_SET 0
-#endif
-
-
-#if HAVE_UNISTD_H
-# include <unistd.h>
-#endif
-
-#if defined(_WIN32)
-/* Windows' names for POSIX's */
-# define popen		_popen
-# define pclose		_pclose
+#ifdef _WIN32
+# include <io.h>
 # include <direct.h>	/* chdir, getcwd */
 # include <sys/stat.h>
+# define popen		_popen
+# define pclose		_pclose
 # ifndef S_IRUSR
 #  define S_IRUSR	_S_IREAD
 #  define S_IWUSR	_S_IWRITE
@@ -51,39 +42,23 @@
 # ifndef S_IFDIR
 #  define S_IFDIR	_S_IFDIR
 # endif
-#endif
-
-#ifndef STDIN_FILENO
-# define STDIN_FILENO        0
-# define STDOUT_FILENO       1
-# define STDERR_FILENO       2
-#endif
-
-# include <stdlib.h>
-# include <string.h>
-
-
-/* Case-insensitive strcmp: the system's (strcasecmp, or Windows' stricmp) */
-#if HAVE_STRCASECMP
-# define cstrcmp   strcasecmp
-#else
-# if HAVE_STRICMP
-#  define cstrcmp   stricmp
-# else
-#  if HAVE_STRCMPI
-#   define cstrcmp   strcmpi
-#  endif
+# ifndef STDIN_FILENO
+#  define STDIN_FILENO	0
+#  define STDOUT_FILENO	1
+#  define STDERR_FILENO	2
 # endif
+# define cstrcmp	_stricmp
+# define cstrncmp	_strnicmp
+#else
+# include <unistd.h>
+# include <strings.h>	/* strcasecmp */
+# define cstrcmp	strcasecmp
+# define cstrncmp	strncasecmp
 #endif
-#ifndef cstrcmp
-extern int    cstrcmp(const char *s, const char *t);
-#endif
-
 
 #include <ctype.h>
-  /* more efficient */
-# define lcase(x)  tolower((unsigned char)(x))
-# define ucase(x)  toupper((unsigned char)(x))
+#define lcase(x)  tolower((unsigned char)(x))
+#define ucase(x)  toupper((unsigned char)(x))
 
 /* The standard ctype functions expect an int argument, containing either EOF
  * or an unsigned char representation of a character.  The functions below do
@@ -102,14 +77,13 @@ extern int    cstrcmp(const char *s, const char *t);
 #define is_upper(c)	isupper((unsigned char)(c))
 #define is_xdigit(c)	isxdigit((unsigned char)(c))
 
-/* RRAND(lo,hi) returns a random integer in the range [lo,hi].
- * RAND() returns a random integer in the range [0,TF_RAND_MAX].
+/* RRAND(lo,hi) returns a random integer in the range [lo,hi], hi >= lo.
+ * RAND() returns a random integer in the range [0,RAND_MAX].
  * SRAND() seeds the generator.
  * random() is better than rand(), where it exists (not on Windows).
- * Warning: RRAND() is undefined if hi < lo.
  */
 
-#if HAVE_SRANDOM
+#ifndef _WIN32
 # define RAND()         (long)random()
 # define SRAND(seed)    srandom(seed)
 #else
@@ -133,10 +107,10 @@ static inline long tf_rrand(long lo, long hi)
 
 
 #ifndef PATH_MAX
-# ifdef MAXPATHLEN
-#  define PATH_MAX MAXPATHLEN
+# ifdef _MAX_PATH
+#  define PATH_MAX _MAX_PATH	/* Windows */
 # else
-#  define PATH_MAX 1024
+#  define PATH_MAX 4096
 # endif
 #endif
 

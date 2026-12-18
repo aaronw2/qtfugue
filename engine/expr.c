@@ -186,7 +186,7 @@ Value *newid_fl(const char *id, int len, const char *file, int line)
 
     val = newval_fl(file, line);
     val->type = TYPE_ID;
-    new = strncpy((char *)xmalloc(NULL, len + 1, file, line), id, len);
+    new = strncpy((char *)xmalloc(len + 1, file, line), id, len);
     new[len] = '\0';
     val->name = new;
     val->u.hash = hash_string(new);	/* cache hashkey to speed lookup */
@@ -267,7 +267,7 @@ void freeval_fl(Value *val, const char *file, int line)
     assert(val->count == 0); 
     clearval_fl(val, file, line);
     if (val->name) {
-        xfree(NULL, (void*)val->name, file, line);
+        xfree((void*)val->name, file, line);
 	val->name = NULL;
     }
     pfree_fl(val, valpool, u.next, file, line);
@@ -818,11 +818,11 @@ static Value *function_switch(const ExprFunc *func, int n, const char *parent)
 
     int symbol = func - functab;
 
-# ifdef PLATFORM_UNIX
+#ifdef _WIN32
+    STATIC_STRING(systype, "windows", 0);
+#else
     STATIC_STRING(systype, "unix", 0);
-# else
-    STATIC_STRING(systype, "unknown", 0);
-# endif
+#endif
 
         switch (symbol) {
 

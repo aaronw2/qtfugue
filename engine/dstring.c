@@ -25,14 +25,12 @@
 static String *Stringpool = NULL;	/* freelist */
 conString blankline[1] = { STRING_LITERAL("") };
 
-# define MD(str)	(NULL)
-
 #define lcheck(str, file, line) \
     do { if ((str)->len >= (str)->size)  resize(str, file, line); } while(0)
 
-# define Smalloc(str, size)		xmalloc(MD(str), size, file, line)
-# define Srealloc(str, ptr, size)	xrealloc(MD(str), ptr, size, file, line)
-# define Sfree(str, ptr)		xfree(MD(str), ptr, file, line)
+#define Smalloc(str, size)		xmalloc(size, file, line)
+#define Srealloc(str, ptr, size)	xrealloc(ptr, size, file, line)
+#define Sfree(str, ptr)			xfree(ptr, file, line)
 
 static void  resize(String *str, const char *file, int line);
 
@@ -87,14 +85,12 @@ static void resize(String *str, const char *file, int line)
  * !data && len >= 0:  allocate rounded len (allocating for 0 sometimes
  *                     wastes an allocation, but not doing it can cause
  *                     problems in code that expects (str->data != NULL))
- * md is used only if (!str && data).
  */
 String *dSinit(
     String *str,	/* if NULL, a String will be allocated */
     const char *data,	/* optional initializer data */
     int len,		/* optional length of data */
     attr_t attrs,	/* line display attributes */
-    void *md,		/* mmalloc descriptor */
     const char *file,
     int line)
 {
@@ -103,7 +99,7 @@ String *dSinit(
     if (!str) {
         if (data) {
             /* allocate String and data in one chunk for better locality */
-            str = xmalloc(NULL, sizeof(*str) + len + 1, file, line);
+            str = xmalloc(sizeof(*str) + len + 1, file, line);
             str->data = (char*)str + sizeof(*str);
             str->dynamic_data = 0;
         } else {

@@ -14,7 +14,7 @@
 #include <signal.h>
 #include "port.h"
 #include <sys/types.h>
-#if HAVE_SYS_WAIT_H
+#ifndef _WIN32
 # include <sys/wait.h>
 #endif
 #include "tf.h"

@@ -17,13 +17,8 @@
 
 #include "tfconfig.h"
 #include <sys/types.h>
-#if HAVE_SYS_SELECT_H
-# include <sys/select.h>
-#endif
-/* #include <sys/time.h> */   /* for struct timeval, in select() */
 #include <sys/stat.h>
-
-#if HAVE_PWD_H
+#ifndef _WIN32
 # include <pwd.h>	/* getpwnam() */
 #endif
 
@@ -115,7 +110,7 @@ char *expand_filename(const char *str)
             dir = getvar("HOME");
         } else {
 
-#if !(HAVE_GETPWNAM && HAVE_PWD_H)
+#ifdef _WIN32
             warnprintf("\"~user\" filename expansion is not supported.");
 #else
             struct passwd *pw;
@@ -123,7 +118,7 @@ char *expand_filename(const char *str)
             if ((pw = getpwnam(buffer->data)))
                 dir = pw->pw_dir;
             else
-#endif /* HAVE_GETPWNAM */
+#endif
                 return (char*)--user;
         }
         Stringcpy(buffer, dir ? dir : "");
@@ -247,7 +242,9 @@ TFILE *tfopen(const char *name, const char *mode)
 
         if ((fp = fopen(newname, mode)) != NULL) {  /* test readability */
             fclose(fp);
-#ifdef PLATFORM_UNIX
+#ifdef _WIN32
+            Sprintf(buffer, "%s \"%s\" 2>NUL", prog, newname);
+#else
             Sprintf(buffer, "%s %s 2>/dev/null", prog, newname);
 #endif
             fp = popen(buffer->data, mode);
@@ -395,7 +392,7 @@ static void queueputline(conString *line, TFILE *file)
 static void fileputs(const char *str, FILE *fp)
 {
     for ( ; *str; str++) {
-	register char c = *str == '\n' ? ' ' : *str;
+	char c = *str == '\n' ? ' ' : *str;
 	putc(c, fp);
     }
     putc('\n', fp);
@@ -405,7 +402,7 @@ static void fileputs(const char *str, FILE *fp)
 static void filenputs(const char *str, int n, FILE *fp)
 {
     for ( ; *str && n > 0; str++, n--) {
-	register char c = *str == '\n' ? ' ' : *str;
+	char c = *str == '\n' ? ' ' : *str;
 	putc(c, fp);
     }
     putc('\n', fp);

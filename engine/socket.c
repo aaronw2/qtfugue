@@ -316,12 +316,6 @@ void init_sock(void)
 	} \
     } while (0)
 
-/* main_loop
- * Here we mostly sit in select(), waiting for something to happen.
- * The select timeout is set for the earliest process,
- * or refresh event.  Signal processing and garbage collection is
- * done at the beginning of each loop, where we're in a "clean" state.
- */
 /* Make <name> the foreground world before running a line typed in its tab,
  * so the line goes where the user typed it.  A tab whose world has no
  * socket (never connected, or gone) gets no world, never another world's. */
@@ -367,11 +361,11 @@ static void take_gui_input(void)
     tfq_submit_line(line, strlen(line));
 }
 
-/* main_loop, Qt version.
- * Like the select() version below, but tfq_wait() runs the engine thread's
- * Qt event loop instead of select(): Qt's sockets deliver data into their
- * buffers, and the GUI's lines arrive in a queue.  Recursion (tf read()) is
- * kept: a nested main_loop just waits in a nested Qt event loop.
+/* main_loop
+ * Waits in tfq_wait(), which runs the engine thread's Qt event loop until
+ * the earliest process or refresh is due: Qt's sockets deliver data into
+ * their buffers, and the GUI's lines arrive in a queue.  Recursion (tf
+ * read()) is kept: a nested main_loop just waits in a nested Qt event loop.
  */
 void main_loop(void)
 {
@@ -982,16 +976,6 @@ static void killsock(Sock *sock)
 	FREE(sock->zstream);
     }
 #endif
-#ifdef NONBLOCKING_GETHOST
-# ifdef PLATFORM_UNIX
-    if (sock->pid >= 0) {
-        kill(sock->pid, SIGTERM);
-        if (waitpid(sock->pid, NULL, 0) < 0)
-            tfprintf(tferr, "waitpid: %ld: %s", sock->pid, strerror(errno));
-        sock->pid = -1;
-    }
-# endif /* PLATFORM_UNIX */
-#endif /* NONBLOCKING_GETHOST */
     if (sock == fsock)
 	update_status_field(NULL, STAT_WORLD);
     if (sock->world)
@@ -1049,7 +1033,7 @@ static void queue_socket_line(Sock *sock, const conString *line, int offset,
     attr_t attr)
 {
     String *new;
-    (new = StringnewM(NULL, line->len - offset, 0, sock->world->md))->links++;
+    (new = Stringnew(NULL, line->len - offset, 0))->links++;
     SStringocat(new, line, offset);
     new->attrs |= attr;
     gettime(&new->time);

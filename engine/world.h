@@ -29,7 +29,6 @@ struct World {		/* World structure */
     List triglist[1];		/* trigger macros for this world */
     List hooklist[1];		/* hook macros for this world */
     Screen *screen;		/* displayed and undisplayed text */
-    void *md;			/* mmalloc descriptor */
     struct History *history;	/* history and logging info */
 };
 

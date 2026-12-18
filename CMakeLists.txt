@@ -13,6 +13,13 @@ set(CMAKE_C_EXTENSIONS ON)
 find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Widgets Network)
 qt_standard_project_setup()
 
+# warnings for QtFugue's own C++ (the engine's C sets its own)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-Wall$<SEMICOLON>-Wextra>)
+elseif(MSVC)
+    add_compile_options($<$<COMPILE_LANGUAGE:CXX>:/W3>)
+endif()
+
 # ---- QtKeychain, optional: logins in the system's password manager ----
 option(QTFUGUE_PASSWORD_MANAGER "Keep logins in the system's password manager (QtKeychain), when it is found" ON)
 set(QTFUGUE_KEYCHAIN 0)

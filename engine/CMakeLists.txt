@@ -25,9 +25,12 @@ if(MSVC)
     target_compile_definitions(tfengine PRIVATE _CRT_SECURE_NO_WARNINGS _CRT_NONSTDC_NO_WARNINGS)
 endif()
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
-    # old K&R-era code: keep the noise down, but not real errors
+    # all of -Wall -Wextra but three of tf's deliberate habits: callbacks
+    # that ignore some arguments, partly initialized tables, and int
+    # lengths compared with sizes
     target_compile_options(tfengine PRIVATE
-        $<$<COMPILE_LANGUAGE:C>:-Wno-pointer-sign -Wno-unused-result>)
+        $<$<COMPILE_LANGUAGE:C>:-Wall -Wextra -Wno-unused-parameter
+            -Wno-missing-field-initializers -Wno-sign-compare>)
 endif()
 # plain C: nothing for Qt's code generators (qt_standard_project_setup turns
 # them on for every target)

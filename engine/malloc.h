@@ -6,62 +6,41 @@
  *  General Public License.  See the file "COPYING" for details.
  ************************************************************************/
 
-/* Function hierarchy:
- *  xmalloc: will kill process if it fails.  Calls dmalloc.
- *  dmalloc: if USE_DMALLOC, do debugging.  Calls mmalloc.
- *  mmalloc: if USE_MMALLOC, use GNU mmalloc; otherwise call native functions.
- *   malloc: if !USE_MMALLOC, use native functions; otherwise, call mmalloc.
- *
- * XMALLOC is like xmalloc, but has file and line built in.
- *  MALLOC is like dmalloc, but has file and line built in.
- *
- * Most code will call XMALLOC() (for automatic error checking) or MALLOC()
- * (if it can handle failure itself).  Code may call xmalloc() or dmalloc() 
- * to use nonlocal file and line info.  Code should almost never call
- * mmalloc() or malloc() directly.
+/* XMALLOC(), XCALLOC() and XREALLOC() never fail: if memory runs out, tf
+ * frees a reserve and tries again, then exits.  MALLOC(), CALLOC() and
+ * REALLOC() are the C library's, for code that handles failure itself.
+ * FREE() frees either.  The x functions take the caller's file and line,
+ * for code that passes on its own caller's.
  */
 
 #ifndef MALLOC_H
 #define MALLOC_H
 
+#include <stddef.h>
+
 extern int low_memory_warning;
 
-# define mmalloc(md, size)		malloc(size)
-# define mcalloc(md, size)		calloc(size)
-# define mrealloc(md, ptr, size)	realloc(ptr, size)
-# define mfree(md, ptr)			free(ptr)
+#define XMALLOC(size)       xmalloc((size), __FILE__, __LINE__)
+#define XCALLOC(size)       xcalloc((size), __FILE__, __LINE__)
+#define XREALLOC(ptr, size) xrealloc((ptr), (size), __FILE__, __LINE__)
+#define MALLOC(size)        malloc(size)
+#define CALLOC(size)        calloc(1, (size))
+#define REALLOC(ptr, size)  realloc((void*)(ptr), (size))
+#define FREE(ptr)           xfree((void*)(ptr), __FILE__, __LINE__)
 
-#define XMALLOC(size) xmalloc(NULL, (size), __FILE__, __LINE__)
-#define XCALLOC(size) xcalloc(NULL, (size), __FILE__, __LINE__)
-#define XREALLOC(ptr, size) xrealloc(NULL, (ptr), (size), __FILE__, __LINE__)
-#define MALLOC(size) dmalloc(NULL, (size), __FILE__, __LINE__)
-#define CALLOC(size) dcalloc(NULL, (size), __FILE__, __LINE__)
-#define REALLOC(ptr, size) drealloc(NULL, (ptr), (size), __FILE__, __LINE__)
-#define FREE(ptr) xfree(NULL, (void*)(ptr), __FILE__, __LINE__)
-
-# define dmalloc(md, size, file, line)	mmalloc(md, size)
-# define dcalloc(md, size, file, line)	mcalloc(md, size)
-# define drealloc(md, ptr, size, file, line) \
-					mrealloc(md, (void*)(ptr), (size))
-# define dfree(md, ptr, file, line)	mfree(md, (void*)(ptr))
-
-extern void  *xmalloc(void *md, long unsigned size,
-                       const char *file, const int line);
-extern void  *xcalloc(void *md, long unsigned size,
-                       const char *file, const int line);
-extern void  *xrealloc(void *md, void *ptr, long unsigned size,
-                       const char *file, const int line);
-extern void      xfree(void *md, void *ptr,
-                       const char *file, const int line);
-extern void      init_malloc(void);
+extern void *xmalloc(size_t size, const char *file, int line);
+extern void *xcalloc(size_t size, const char *file, int line);
+extern void *xrealloc(void *ptr, size_t size, const char *file, int line);
+extern void  xfree(void *ptr, const char *file, int line);
+extern void  init_malloc(void);
 
 /* Fast allocation from pool.
- * Should be used only on objects which are freed frequently, with md==NULL.
+ * Should be used only on objects which are freed frequently.
  */
 #define palloc(item, type, pool, next, file, line) \
     ((pool) ? \
       ((item) = (pool), (pool) = (void*)(pool)->next) : \
-      ((item) = (type *)xmalloc(NULL, sizeof(type), file, line)))
+      ((item) = (type *)xmalloc(sizeof(type), file, line)))
 
 # define pfree_fl(item, pool, next, file, line) \
     ((item)->next = (void*)(pool), (pool) = (item))

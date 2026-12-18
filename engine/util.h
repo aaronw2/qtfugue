@@ -26,7 +26,7 @@ struct feature {
 
 /* Note STRNDUP works only if src[len] == '\0', ie. len == strlen(src) */
 #define STRNDUP(src, len) \
-    (strcpy(xmalloc(NULL, (len) + 1, __FILE__, __LINE__), (src)))
+    (strcpy(xmalloc((len) + 1, __FILE__, __LINE__), (src)))
 #define STRDUP(src)  STRNDUP((src), strlen(src))
 
 
@@ -89,7 +89,6 @@ extern char  *estrchr(const char *s, int c, int e);
 extern int    numarg(const char **str);
 extern int    nullstrcmp(const char *s, const char *t);
 extern int    nullcstrcmp(const char *s, const char *t);
-extern int    cstrncmp(const char *s, const char *t, size_t n);
 extern char  *stringarg(char **str, const char **end);
 extern int    stringliteral(struct String *dest, const char **str);
 extern char  *stripstr(char *s);

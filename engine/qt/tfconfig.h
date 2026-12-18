@@ -9,37 +9,8 @@
 #ifndef TFCONFIG_H
 #define TFCONFIG_H
 
-#if !defined(_WIN32)
-# define PLATFORM_UNIX 1
-#endif
-
-#if defined(_WIN32)
-# define HAVE_UNISTD_H		0
-# define HAVE_SYS_WAIT_H	0
-# define HAVE_SYS_SELECT_H	0
-# define HAVE_PWD_H		0
-# define HAVE_GETPWNAM		0
-# define HAVE_GETTIMEOFDAY	0	/* port.h supplies one */
-# define HAVE_SIGACTION		0
-# define HAVE_WAITPID		0
-# define HAVE_SRANDOM		0
-# define HAVE_STRCASECMP	0
-# define HAVE_STRICMP		1
-# define HAVE_STRCMPI		0
-#else
-# define HAVE_UNISTD_H		1
-# define HAVE_SYS_WAIT_H	1
-# define HAVE_SYS_SELECT_H	1
-# define HAVE_PWD_H		1
-# define HAVE_GETPWNAM		1
-# define HAVE_GETTIMEOFDAY	1
-# define HAVE_SIGACTION		1
-# define HAVE_WAITPID		1
-# define HAVE_SRANDOM		1
-# define HAVE_STRCASECMP	1
-# define HAVE_STRICMP		0
-# define HAVE_STRCMPI		0
-#endif
+/* The engine is written for POSIX (Linux, macOS, the BSDs) and Windows; where
+ * Windows differs, the code tests _WIN32. */
 
 /* MCCP compression, with zlib */
 #if defined(HAVE_ZLIB_H) && defined(HAVE_LIBZ) && HAVE_ZLIB_H && HAVE_LIBZ

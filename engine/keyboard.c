@@ -28,7 +28,6 @@
 #include "variable.h"	/* unsetvar() */
 
 static int literal_next = FALSE;
-static TrieNode *keynode = NULL;	/* current node matched by input */
 static int kbnum_internal = 0;
 
 int pending_line = FALSE;
@@ -41,7 +40,6 @@ static void handle_input_string(const char *input, unsigned int len);
 
 
 STATIC_BUFFER(scratch);                 /* buffer for manipulating text */
-STATIC_BUFFER(current_input);           /* unprocessed keystrokes */
 static TrieNode *keytrie = NULL;        /* root of keybinding trie */
 
 AUTO_BUFFER(keybuf);                    /* input buffer */
@@ -97,135 +95,6 @@ int bind_key(Macro *spec, const char *key)
 void unbind_key(const char *key)
 {
     untrie(&keytrie, (const unsigned char*)key);
-    keynode = NULL;  /* in case it pointed to a node that no longer exists */
-}
-
-/* returns 0 at EOF, 1 otherwise */
-int handle_keyboard_input(int read_flag)
-{
-    char buf[64];
-    const char *s;
-    int i, count = 0;
-    static int key_start = 0;
-    static int input_start = 0;
-    static int place = 0;
-    static int eof = 0;
-
-    /* Solaris select() incorrectly reports the terminal as readable if
-     * the user typed LNEXT or FLUSH, when in fact there is nothing to read.
-     * So we wait for read() to return 0 several times in a row
-     * (hopefully, more times than anyone would realistically type FLUSH in
-     * a row) before deciding it's EOF.
-     */
-
-    if (eof < 100 && read_flag) {
-        /* read a block of text */
-        if ((count = read(STDIN_FILENO, buf, sizeof(buf))) < 0) {
-            /* error or interrupt */
-            if (errno == EINTR) return 1;
-            die("handle_keyboard_input: read", errno);
-        } else if (count > 0) {
-            /* something was read */
-	    eof = 0;
-            gettime(&keyboard_time);
-        } else {
-            /* nothing was read, and nothing is buffered */
-	    /* Don't close stdin; we might be wrong (solaris bug), and we
-	     * don't want the fd to be reused anyway. */
-	    eof++;
-        }
-    }
-
-    if (count == 0 && place == 0)
-	goto end;
-
-    for (i = 0; i < count; i++) {
-        if (istrip) buf[i] &= 0x7F;
-        if (buf[i] & 0x80) {
-	    if (!literal_next &&
-		(meta_esc == META_ON || (!is_print(buf[i]) && meta_esc)))
-	    {
-		Stringadd(current_input, '\033');
-		buf[i] &= 0x7F;
-	    }
-	    if (!is_print(buf[i]))
-		buf[i] &= 0x7F;
-        }
-        Stringadd(current_input, mapchar(buf[i]));
-    }
-
-    s = current_input->data;
-    if (!s) /* no good chars; current_input not yet allocated */
-	goto end;
-    while (place < current_input->len) {
-        if (!keynode) keynode = keytrie;
-        if ((pending_input = pending_line))
-            break;
-        if (literal_next) {
-            place++;
-            key_start++;
-            literal_next = FALSE;
-            continue;
-        }
-        while (place < current_input->len && keynode && keynode->children)
-            keynode = keynode->u.child[(unsigned char)s[place++]];
-        if (!keynode) {
-            /* No keybinding match; check for builtins. */
-            if (s[key_start] == '\n' || s[key_start] == '\r') {
-                handle_input_string(s + input_start, key_start - input_start);
-                place = input_start = ++key_start;
-                dokey_newline();
-                /* handle_input_line(); */
-            } else if (s[key_start] == '\b' || s[key_start] == '\177') {
-                handle_input_string(s + input_start, key_start - input_start);
-                place = input_start = ++key_start;
-                do_kbdel(keyboard_pos - kbnumval);
-		reset_kbnum();
-            } else if (kbnum && is_digit(s[key_start]) &&
-		key_start == input_start)
-	    {
-		int n;
-		SStringcpy(scratch, kbnum);
-		Stringadd(scratch, s[key_start]);
-		place = input_start = ++key_start;
-		n = kbnumval < 0 ? -kbnumval : kbnumval;
-		if (max_kbnum > 0 && n > max_kbnum)
-		    Sprintf(scratch, "%c%d", kbnumval<0 ? '-' : '+', max_kbnum);
-		setstrvar(&special_var[VAR_kbnum], CS(scratch), FALSE);
-            } else {
-                /* No builtin; try a suffix. */
-                place = ++key_start;
-            }
-            keynode = NULL;
-        } else if (!keynode->children) {
-            /* Total match; process everything up to here and call the macro. */
-	    int kbnumlocal = 0;
-            Macro *macro = (Macro *)keynode->u.datum;
-            handle_input_string(s + input_start, key_start - input_start);
-            key_start = input_start = place;
-            keynode = NULL;  /* before do_macro(), for reentrance */
-	    if (kbnum) {
-		kbnum_internal = kbnumlocal = atoi(kbnum->data);
-		reset_kbnum();
-	    }
-            do_macro(macro, NULL, 0, USED_KEY, kbnumlocal);
-	    kbnum_internal = 0;
-        } /* else, partial match; just hold on to it for now. */
-    }
-
-    /* Process everything up to a possible match. */
-    handle_input_string(s + input_start, key_start - input_start);
-
-    /* Shift the window if there's no pending partial match. */
-    if (key_start >= current_input->len) {
-        Stringtrunc(current_input, 0);
-        place = key_start = 0;
-    }
-    input_start = key_start;
-    if (pending_line && !read_depth)
-        handle_input_line();
-end:
-    return eof < 100;
 }
 
 /* Update the input window and keyboard buffer. */

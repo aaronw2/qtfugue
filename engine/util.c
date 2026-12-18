@@ -35,7 +35,7 @@
 const struct timeval tvzero = { 0, 0 };	/* zero (useful in tvcmp()) */
 char tf_ctype[0x100];
 const int feature_locale = 1;
-const int feature_subsecond = HAVE_GETTIMEOFDAY - 0;
+const int feature_subsecond = 1;
 const int feature_ftime = 1;
 const int feature_TZ = 1;
 char current_opt = '\0';
@@ -204,7 +204,7 @@ int enum2int(const char *str, long val, conString *vec, const char *msg)
 
 
 /* c may be escaped by preceeding it with e */
-char *estrchr(register const char *s, register int c, register int e)
+char *estrchr(const char *s, int c, int e)
 {
     while (*s) {
         if (*s == c) return (char *)s;
@@ -215,24 +215,6 @@ char *estrchr(register const char *s, register int c, register int e)
     return NULL;
 }
 
-
-#ifndef cstrcmp
-/* case-insensitive strcmp() */
-int cstrcmp(register const char *s, register const char *t)
-{
-    register int diff = 0;
-    while ((*s || *t) && !(diff = lcase(*s) - lcase(*t))) s++, t++;
-    return diff;
-}
-#endif
-
-/* case-insensitive strncmp() */
-int cstrncmp(register const char *s, register const char *t, size_t n)
-{
-    register int diff = 0;
-    while (n && *s && !(diff = lcase(*s) - lcase(*t))) s++, t++, n--;
-    return n ? diff : 0;
-}
 
 /* like strcmp(), but allows NULL arguments.  A NULL arg is equal to
  * another NULL arg, but not to any non-NULL arg. */
@@ -677,7 +659,7 @@ fail:
  */
 void gettime(struct timeval *tvp)
 {
-#if HAVE_GETTIMEOFDAY
+#ifndef _WIN32
     gettimeofday(tvp, NULL);
 #else
     /* C11's (Windows' timeval has a long for seconds, not a time_t) */
@@ -735,15 +717,13 @@ void tvadd(struct timeval *a, const struct timeval *b, const struct timeval *c)
 
 void append_usec(String *buf, long usec, int truncflag)
 {
-#if HAVE_GETTIMEOFDAY
-        Sappendf(buf, ".%06ld", usec);
-        if (truncflag) {
-            int i;
-            for (i = 1; i < 6; i++)
-                if (buf->data[buf->len - i] != '0') break;
-            Stringtrunc(buf, buf->len - i + 1);
-        }
-#endif /* HAVE_GETTIMEOFDAY */
+    Sappendf(buf, ".%06ld", usec);
+    if (truncflag) {
+        int i;
+        for (i = 1; i < 6; i++)
+            if (buf->data[buf->len - i] != '0') break;
+        Stringtrunc(buf, buf->len - i + 1);
+    }
 }
 
 /* appends a formatted time string to buf.
