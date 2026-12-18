@@ -172,6 +172,16 @@ void TestEngine::session()
         QVERIFY2(got.endsWith(QStringLiteral("[0] [1] [%] [x%E]")), qPrintable(got));
     }
 
+    // ---- /export and /unset change the process's environment ----
+    QVERIFY(!qEnvironmentVariableIsSet("QTFUGUE_TEST_ENV"));
+    engine.sendLine(QString(), QStringLiteral("/set QTFUGUE_TEST_ENV=exported value"));
+    engine.sendLine(QString(), QStringLiteral("/export QTFUGUE_TEST_ENV"));
+    QTRY_COMPARE(qgetenv("QTFUGUE_TEST_ENV"), QByteArray("exported value"));
+    engine.sendLine(QString(), QStringLiteral("/set QTFUGUE_TEST_ENV=changed"));
+    QTRY_COMPARE(qgetenv("QTFUGUE_TEST_ENV"), QByteArray("changed"));
+    engine.sendLine(QString(), QStringLiteral("/unset QTFUGUE_TEST_ENV"));
+    QTRY_VERIFY(!qEnvironmentVariableIsSet("QTFUGUE_TEST_ENV"));
+
     // ---- define and connect ----
     engine.sendLine(QString(), QStringLiteral("/addworld testmud 127.0.0.1 ") + port);
     QTRY_VERIFY(events.contains({QStringLiteral("testmud"), Engine::Defined}));

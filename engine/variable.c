@@ -34,11 +34,8 @@ static int    set_special_var(Var *var, Value *value,
                        int funcflag, int exportflag);
 static void   set_env_var(Var *var, int exportflag);
 static Var   *newvar(const char *name);
-static char  *new_env(Var *var);
-static void   replace_env(char *str);
-static void   append_env(char *str);
-static char **find_env(const char *str);
-static void   remove_env(const char *str);
+static void   export_env(Var *var);
+static void   remove_env(const char *name);
 static int    listvar(const char *name, const char *value,
                        int mflag, int exportflag, int shortflag);
 static int    obsolete_prompt(Var *var);
@@ -55,8 +52,6 @@ static void   init_special_variable(Var *var, const char *cval,
 
 static List localvar[1];          /* local variables */
 static HashTable var_table[1];    /* global variables */
-static int envsize;
-static int envmax;
 static int setting_nearest = 0;
 
 #define bicode(a, b)  b 
@@ -154,7 +149,8 @@ static void init_special_variable(Var *var,
 /* initialize structures for variables */
 void init_variables(void)
 {
-    char **oldenv, **p, *str, *cvalue;
+    char **snapshot, **p, *str, *cvalue;
+    int n;
     conString *svalue;
     const char *oldcommand;
     Var *var;
@@ -176,14 +172,16 @@ void init_variables(void)
     /* environment variables */
     oldcommand = current_command;
     current_command = "[environment]";
-    for (p = environ; *p; p++);
-    envsize = 0;
-    envmax = p - environ;
-    oldenv = environ;
-    environ = (char **)XMALLOC((envmax + 1) * sizeof(char *));
-    *environ = NULL;
-    for (p = oldenv; *p; p++) {
-        append_env(str = STRDUP(*p));
+    /* Read a copy of the environment, then leave environ to the C
+     * library: tf changes it only through setenv() and unsetenv(), so
+     * the library's own bookkeeping (and other threads) stay right. */
+    for (n = 0; environ[n]; n++);
+    snapshot = (char **)XMALLOC((n + 1) * sizeof(char *));
+    for (n = 0; environ[n]; n++)
+	snapshot[n] = STRDUP(environ[n]);
+    snapshot[n] = NULL;
+    for (p = snapshot; *p; p++) {
+        str = *p;
         /* There should always be an '=', but some shells (zsh?) violate this.*/
         cvalue = strchr(str, '=');
         if (cvalue) *cvalue++ = '\0';
@@ -210,10 +208,11 @@ void init_variables(void)
 	    set_str_var_direct(var, TYPE_STR, svalue);
 	    if (!var->node) var->node = hash_insert((void *)var, var_table);
         }
-        if (cvalue) *--cvalue = '=';  /* restore '=' */
         var->flags |= VAREXPORT;
         conStringfree(svalue);
+        FREE(str);
     }
+    FREE(snapshot);
     current_command = oldcommand;
 }
 
@@ -403,64 +402,25 @@ Var *setlocaldtimevar(const char *name, struct timeval *value)
  * Environment routines.
  */
 
-/* create new environment string */
-static char *new_env(Var *var)
+/* Set the environment variable for var to its value. */
+static void export_env(Var *var)
 {
-    char *str;
-    conString *value;
-
-    value = valstr(&var->val);
-    str = (char *)XMALLOC(strlen(var->val.name) + 1 + value->len + 1);
-    sprintf(str, "%s=%s", var->val.name, value->data);
-    return str;
+    conString *value = valstr(&var->val);
+#ifdef _WIN32
+    _putenv_s(var->val.name, value->data);
+#else
+    setenv(var->val.name, value->data, 1);
+#endif
 }
 
-/* Replace the environment string for <name> with "<name>=<value>". */
-static void replace_env(char *str)
+/* Remove the environment variable <name>. */
+static void remove_env(const char *name)
 {
-    char **envp;
-
-    envp = find_env(str);
-    FREE(*envp);
-    *envp = str;
-}
-
-/* Add str to environment.  Assumes name is not already defined. */
-/* str must be duped before call */
-static void append_env(char *str)
-{
-    if (envsize == envmax) {
-        envmax += 5;
-        environ = (char **)XREALLOC((char*)environ, (envmax+1) * sizeof(char*));
-    }
-    environ[envsize] = str;
-    environ[++envsize] = NULL;
-}
-
-/* Find the environment string for <name>.  str can be in "<name>" or
- * "<name>=<value>" format.
- */
-static char **find_env(const char *str)
-{
-    char **envp;
-    int len;
-
-    for (len = 0; str[len] && str[len] != '='; len++);
-    for (envp = environ; *envp; envp++)
-        if (strncmp(*envp, str, len) == 0 && (*envp)[len] == '=')
-            return envp;
-    return NULL;
-}
-
-/* Remove the environment string for <name>. */
-static void remove_env(const char *str)
-{
-    char **envp;
-
-    envp = find_env(str);
-    FREE(*envp);
-    do *envp = *(envp + 1); while (*++envp);
-    envsize--;
+#ifdef _WIN32
+    _putenv_s(name, "");	/* an empty value removes it, on Windows */
+#else
+    unsetenv(name);
+#endif
 }
 
 
@@ -514,9 +474,9 @@ void set_float_var_direct(Var *var, int type, double value)
 static void set_env_var(Var *var, int exportflag)
 {
     if (var->flags & VAREXPORT) {
-        replace_env(new_env(var));
+        export_env(var);
     } else if (exportflag || var->flags & VARAUTOX) {
-        append_env(new_env(var));
+        export_env(var);
         var->flags |= VAREXPORT;
     }
 }
@@ -724,7 +684,7 @@ struct Value *handle_export_command(String *args, int offset)
         eprintf("%s not defined.", args->data + offset);
         return shareval(val_zero);
     }
-    if (!(var->flags & VAREXPORT)) append_env(new_env(var));
+    if (!(var->flags & VAREXPORT)) export_env(var);
     var->flags |= VAREXPORT;
     return shareval(val_one);
 }
