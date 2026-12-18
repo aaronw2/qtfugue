@@ -35,7 +35,6 @@
 
 #include "search.h"	/* queues */
 #include "tfio.h"
-#include "tfselect.h"
 #include "output.h"
 #include "attr.h"
 #include "macro.h"	/* macro_body() */
@@ -60,8 +59,6 @@ TFILE *tfalert;         /* current alert queue file */
 Screen *fg_screen;	/* current screen, to which tf writes */
 Screen *default_screen;	/* default screen, used if unconnected or !virtscreen */
 
-static TFILE *filemap[FD_SETSIZE];
-static int selectable_tfiles = 0;
 static List userfilelist[1];
 static int max_fileid = 0;
 
@@ -73,10 +70,6 @@ extern void main_loop(void);
 
 void init_tfio(void)
 {
-    int i;
-
-    for (i = 0; i < sizeof(filemap)/sizeof(*filemap); i++)
-        filemap[i] = NULL;
     init_list(userfilelist);
 
     tfin = tfkeyboard = tfopen("<tfkeyboard>", "q");
@@ -123,7 +116,7 @@ char *expand_filename(const char *str)
         } else {
 
 #if !(HAVE_GETPWNAM && HAVE_PWD_H)
-            wprintf("\"~user\" filename expansion is not supported.");
+            warnprintf("\"~user\" filename expansion is not supported.");
 #else
             struct passwd *pw;
             Stringncpy(buffer, user, str - user);
@@ -231,8 +224,6 @@ TFILE *tfopen(const char *name, const char *mode)
         result->node = NULL;
         result->u.fp = fp;
         result->off = result->len = 0;
-        filemap[fileno(fp)] = result;
-        selectable_tfiles++;
         return result;
     }
 
@@ -313,8 +304,6 @@ int tfclose(TFILE *file)
         result = fclose(file->u.fp);
         break;
     case TF_PIPE:
-        filemap[fileno(file->u.fp)] = NULL;
-        selectable_tfiles--;
         result = shell_status(pclose(file->u.fp));
         break;
     default:
@@ -324,50 +313,6 @@ int tfclose(TFILE *file)
         unlist(file->node, userfilelist);
     FREE(file);
     return result;
-}
-
-/* tfselect() is like select(), but also checks buffered TFILEs */
-int tfselect(int nfds, fd_set *readers, fd_set *writers, fd_set *excepts,
-    struct timeval *timeout)
-{
-    int i, count, tfcount = 0;
-    fd_set tfreaders;
-
-    if (!selectable_tfiles)
-        return select(nfds, readers, writers, excepts, timeout);
-
-    FD_ZERO(&tfreaders);
-
-    for (i = 0; i < nfds; i++) {
-        if (filemap[i] && FD_ISSET(i, readers)) {
-            if (filemap[i]->off < filemap[i]->len) {
-                FD_SET(i, &tfreaders);
-                FD_CLR(i, readers);     /* don't check twice */
-                tfcount++;
-            }
-        }
-    }
-
-    if (!tfcount) {
-        return select(nfds, readers, writers, excepts, timeout);
-
-    } else {
-        /* we found at least one; poll the rest, but don't wait */
-        struct timeval zero;
-        zero = tvzero;
-        count = select(nfds, readers, writers, excepts, &zero);
-        if (count < 0) return count;
-        count += tfcount;
-
-        for (i = 0; tfcount && i < nfds; i++) {
-            if (FD_ISSET(i, &tfreaders)) {
-                FD_SET(i, readers);
-                tfcount--;
-            }
-        }
-
-        return count;
-    }
 }
 
 /**********
@@ -719,7 +664,7 @@ void eprintf(const char *fmt, ...)
 }
 
 /* print a formatted warning message */
-void wprintf(const char *fmt, ...)
+void warnprintf(const char *fmt, ...)
 {
     va_list ap;
     va_start(ap, fmt);
@@ -773,6 +718,11 @@ int tfreadable(TFILE *file)
 	return 1; /* tfread will immediately return line or EOF */
 
     } else {
+#if defined(_WIN32)
+	/* Windows' select() takes only sockets: say a pipe is readable
+	 * (tfread will wait for its line) */
+        return 1;
+#else
 	struct timeval timeout = tvzero;
 	fd_set readers;
 	int count;
@@ -789,6 +739,7 @@ int tfreadable(TFILE *file)
 	    return 0;
 	}
 	return 1;
+#endif
     }
 }
 
@@ -811,7 +762,7 @@ String *tfgetS(String *str, TFILE *file)
             eprintf("keyboard can only be read from a command line command.");
             return NULL;
         }
-        if (read_depth) wprintf("nested keyboard read");
+        if (read_depth) warnprintf("nested keyboard read");
         oldtfout = tfout;
         oldtfin = tfin;
         tfout = tfscreen;

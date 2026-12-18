@@ -73,11 +73,8 @@ extern const int feature_TZ;
        ((a)->tv_sec - (b)->tv_sec) : \
        ((a)->tv_usec - (b)->tv_usec))
 
-#if HAVE_GETTIMEOFDAY
-# define gettime(p)	(gettimeofday(p, NULL))
-#else
-# define gettime(p)	((p)->tv_usec = 0, time(&(p)->tv_sec))
-#endif
+/* the time of day, to the microsecond */
+extern void gettime(struct timeval *tvp);
 
 #define strtochr(s, ep)   ((char)(strtol((s), (char**)ep, 0) % 0x100))
 #define strtoint(s, ep)   ((int)strtol((s), (char**)ep, 10))

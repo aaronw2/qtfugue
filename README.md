@@ -53,7 +53,9 @@ then:
 ```
 
 The program is `build/qtfugue` (`build/qtfugue.app` on macOS). It runs
-from the build folder: tf's library is copied next to it.
+from the build folder: tf's library is copied next to it. On macOS,
+`./build.sh --deploy` puts Qt into the app (with Qt's `macdeployqt`) so it
+runs on a Mac without Qt, and `--dmg` makes a disk image of it too.
 
 The packages, by system:
 
@@ -62,7 +64,7 @@ The packages, by system:
 | openSUSE      | `sudo zypper install cmake ninja gcc-c++ qt6-base-devel zlib-devel hunspell-devel qtkeychain-qt6-devel myspell-en_US` |
 | Debian/Ubuntu | `sudo apt install cmake ninja-build g++ qt6-base-dev zlib1g-dev libhunspell-dev qt6keychain-dev hunspell-en-us` |
 | Fedora        | `sudo dnf install cmake ninja-build gcc-c++ qt6-qtbase-devel zlib-devel hunspell-devel qtkeychain-qt6-devel hunspell-en-US` |
-| macOS         | `xcode-select --install`, then `brew install cmake ninja qt hunspell qtkeychain` |
+| macOS         | `xcode-select --install`, then `brew install cmake ninja pkgconf qt hunspell qtkeychain` |
 
 The last package on each Linux line is an English dictionary. Install
 the ones for your languages (search your package manager for
@@ -70,9 +72,11 @@ the ones for your languages (search your package manager for
 
 ### Windows
 
-**The Windows build has not been tried yet.** The scripts and the engine's
-Windows settings are written for it, but expect to fix a few things the
-first time.
+**The Windows build has not been tried on Windows yet.** The engine and
+the Qt code compile for Windows in a cross check from Linux (MinGW, with
+Zig's compiler), but not with Visual Studio, and nothing has been linked
+or run there. Expect to fix a few things the first time. The same goes
+for macOS.
 
 You need:
 
@@ -144,30 +148,10 @@ manager, and CMake says so.
 
 ## Libraries and where to get them
 
-| Library | Needed for | Where to get it | Licence |
-|---------|------------|-----------------|---------|
-| **Qt 6.4 or later**: Core, Gui, Widgets, Network (and Test, for the tests) | Everything, including tf's regular expressions; required | Linux: your distribution (`qt6-base-devel`, `qt6-base-dev`, `qt6-qtbase-devel`). macOS: `brew install qt`. Any system: the Qt online installer, <https://www.qt.io/download-qt-installer-oss>. Source: <https://download.qt.io/official_releases/qt/> | LGPL-3.0 (or GPL, or commercial) |
-| **zlib** | MCCP (compressed connections); optional | Linux: `zlib-devel` / `zlib1g-dev`. macOS: part of the system. Windows: vcpkg `zlib`. Source: <https://zlib.net/> | zlib |
-| **Hunspell** 1.6 or later | Spell checking; optional | Linux: `hunspell-devel` / `libhunspell-dev`. macOS: `brew install hunspell`. Windows: vcpkg `hunspell`. Source: <https://github.com/hunspell/hunspell/releases> | MPL-1.1, GPL-2.0 or LGPL-2.1 (your choice) |
-| **QtKeychain** 0.13 or later, built for Qt 6 | Logins in the system's password manager; optional | Linux: `qtkeychain-qt6-devel` (openSUSE, Fedora) / `qt6keychain-dev` (Debian, Ubuntu). macOS: `brew install qtkeychain`. Windows: build it from source with `-DBUILD_WITH_QT6=ON` against the same Qt, then add its install folder to `CMAKE_PREFIX_PATH`. Source: <https://github.com/frankosterfeld/qtkeychain> | BSD-3-Clause |
-| **Hunspell dictionaries** (`.dic` + `.aff`) | Spell checking, when QtFugue runs | Linux: your distribution (`hunspell-en-us`, `hunspell-en-US`, `myspell-en_US`, ...). Any system: <https://github.com/LibreOffice/dictionaries> or <https://github.com/wooorm/dictionaries> | Each dictionary has its own |
-
-tf's regular expressions are Qt's (`QRegularExpression`, which is PCRE2
-inside Qt), so PCRE2 isn't needed separately: patterns have the same syntax
-as in terminal tf, matched as Unicode text when it is UTF-8.
-
-Secure (SSL/TLS) connections go through Qt Network. On Linux Qt uses
-**OpenSSL 3** at run time (`libssl`, normally already installed). On Windows
-it uses Schannel and on macOS Secure Transport, both part of the system.
-
-The tools:
-
-| Tool | Where to get it |
-|------|-----------------|
-| **CMake 3.16 or later** | Linux: your distribution. macOS: `brew install cmake`. Windows: part of Visual Studio, or `winget install Kitware.CMake`. All: <https://cmake.org/download/> |
-| **Ninja** (optional, faster builds) | Linux: `ninja` / `ninja-build`. macOS: `brew install ninja`. Windows: part of Visual Studio. All: <https://ninja-build.org/> |
-| **A C11 and C++17 compiler** | Linux: GCC 9+ or Clang 10+. macOS: Xcode's command line tools (`xcode-select --install`). Windows: Visual Studio 2022 (or Build Tools), workload *Desktop development with C++*, <https://visualstudio.microsoft.com/downloads/> |
-| **vcpkg** (Windows) | <https://github.com/microsoft/vcpkg> (see [Windows](#windows)) |
+[docs/dependencies.md](docs/dependencies.md) lists everything to download
+or install for each platform (Linux, Windows and macOS): the compiler and
+tools, Qt, the optional libraries (zlib, Hunspell, QtKeychain),
+dictionaries, and what a Windows PC or Mac needs to run the result.
 
 ## Tests
 
@@ -185,6 +169,12 @@ The tools:
 They run with an empty home folder and Qt's test folders, so they never
 read your `.tfrc`, settings or saved output, and never connect beyond
 127.0.0.1.
+
+`tools/crosscheck.sh` compiles the sources for Windows and macOS from
+Linux, to catch code that would only build on Linux. It needs Zig's
+compiler (`zig` on the `PATH`, or `pip install ziglang`) and a build in
+`./build`. It doesn't link or run anything, so it's no substitute for
+building on those systems.
 
 ## Source layout
 

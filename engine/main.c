@@ -130,7 +130,7 @@ int main(int argc, char *argv[])
     }
 
 
-    SRAND(getpid() + time(NULL));	/* seed random generator */
+    SRAND((unsigned)(tfq_pid() + time(NULL)));	/* seed random generator */
     init_malloc();			/* malloc.c   */
     init_tfio();			/* tfio.c     */
     init_util1();			/* util.c     */

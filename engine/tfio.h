@@ -151,7 +151,7 @@ extern void   tfprintf(TFILE *file, const char *fmt, ...)
                      format_printf(2, 3);
 extern void   eprefix(String *buffer);
 extern void   eprintf(const char *fmt, ...) format_printf(1, 2);
-extern void   wprintf(const char *fmt, ...) format_printf(1, 2);
+extern void   warnprintf(const char *fmt, ...) format_printf(1, 2);
 extern int    handle_tfopen_func(const char *name, const char *mode);
 extern TFILE *find_tfile(const char *handle);
 extern TFILE *find_usable_tfile(const char *handle, int mode);

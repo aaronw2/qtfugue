@@ -19,6 +19,7 @@
 #include <limits.h>
 #include "port.h"
 #include "tf.h"
+#include "tfqt.h"
 #include "util.h"
 #include "pattern.h"
 #include "search.h"
@@ -672,14 +673,14 @@ static int reduce_arithmetic(opcode_t op, const Value *val0, int n, Value *res)
         case '+':
         case '*':
         case '/':
-	    wprintf("invalid operation %s on absolute time values.",
+	    warnprintf("invalid operation %s on absolute time values.",
 		oplabel(op));
         default:   break;
         }
 	if (op == '-') /* atime - atime => dtime */
 	    promoted_type = TYPE_DTIME;
     } else if (n == 1 && val[0]->type == TYPE_ATIME && op == '-') {
-	wprintf("invalid operation %s on absolute time value.", oplabel(op));
+	warnprintf("invalid operation %s on absolute time value.", oplabel(op));
 	promoted_type = TYPE_ATIME;
     }
 
@@ -690,7 +691,7 @@ static int reduce_arithmetic(opcode_t op, const Value *val0, int n, Value *res)
 	    (val[1]->type & TYPE_REGMATCH && valint(val[0]) == 1) ||
 	    ((val[0]->type & TYPE_REGMATCH) && (val[1]->type & TYPE_REGMATCH)))
 	{
-	    wprintf("regmatch() may return >= 1 for success.");
+	    warnprintf("regmatch() may return >= 1 for success.");
 	}
     }
 
@@ -1218,7 +1219,7 @@ static Value *function_switch(const ExprFunc *func, int n, const char *parent)
             return newint(is_open(n>0 ? opdstd(1) : ""));
 
         case FN_getpid:
-            return newint((long)getpid());
+            return newint(tfq_pid());
 
         case FN_regmatch:
 	  {
@@ -1381,8 +1382,7 @@ static Value *function_switch(const ExprFunc *func, int n, const char *parent)
         case FN_gethostname:
 	{
 	    char buf[1024] = "";
-	    gethostname(buf, sizeof(buf) - 1);
-	    buf[sizeof(buf)-1] = '\0'; /* gethostname() might not terminate */
+	    tfq_hostname(buf, sizeof(buf));
 	    return newstr(buf, -1);
 	}
 
@@ -1444,7 +1444,7 @@ static Value *function_switch(const ExprFunc *func, int n, const char *parent)
           }
 
         case FN_read:
-            wprintf("read() is deprecated.  Use tfread() instead.");
+            warnprintf("read() is deprecated.  Use tfread() instead.");
             oldblock = block;  /* condition and evalflag are already correct */
             block = 0;
             Sstr = Stringnew(NULL, -1, 0);
@@ -1851,13 +1851,13 @@ static int primary_expr(Program *prog, int could_be_div_or_macro)
 	    (keyword(val->name) || find_builtin_cmd(val->name) ||
 	    find_macro(val->name)))
 	{
-	    wprintf("possibly missing '%%;' or ')' before /%s", val->name);
+	    warnprintf("possibly missing '%%;' or ')' before /%s", val->name);
 	}
     } else if (*ip == '$') {
         static int warned = 0;
         ++ip;
         if ((!warned || pedantic) && *ip == '[') {
-            wprintf("$[...] substitution in expression is legal, but redundant.  Try using (...) instead.");
+            warnprintf("$[...] substitution in expression is legal, but redundant.  Try using (...) instead.");
             warned = 1;
         }
         dollarsub(prog, NULL);

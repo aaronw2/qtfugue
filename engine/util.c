@@ -19,6 +19,7 @@
 # include <locale.h>
 #include <sys/types.h>
 #include <sys/stat.h>
+#include <math.h>	/* HUGE_VAL */
 #include <limits.h>
 #include "port.h"
 #include "tf.h"
@@ -298,7 +299,7 @@ int stringliteral(String *dest, const char **str)
             if ((*str)[1] == quote || (*str)[1] == '\\') {
                 ++*str;
             } else if ((*str)[1] && pedantic) {
-                wprintf("the only legal escapes within this quoted "
+                warnprintf("the only legal escapes within this quoted "
 		    "string are \\\\ and \\%c.  \\\\%c is the correct way to "
 		    "write a literal \\%c inside a quoted string.",
 		    quote, (*str)[1], (*str)[1]);
@@ -674,6 +675,19 @@ fail:
 /* Converts a time-of-day to an absolute time within the last 24h.
  * BUG: doesn't handle switches to/from daylight savings time. (?)
  */
+void gettime(struct timeval *tvp)
+{
+#if HAVE_GETTIMEOFDAY
+    gettimeofday(tvp, NULL);
+#else
+    /* C11's (Windows' timeval has a long for seconds, not a time_t) */
+    struct timespec ts;
+    timespec_get(&ts, TIME_UTC);
+    tvp->tv_sec = (long)ts.tv_sec;
+    tvp->tv_usec = (long)(ts.tv_nsec / 1000);
+#endif
+}
+
 void abstime(struct timeval *tvp)
 {
     struct tm *tm;

@@ -11,7 +11,6 @@
 #include "signals.h"
 #include "malloc.h"
 
-caddr_t mmalloc_base = NULL;
 int low_memory_warning = 0;
 static char *reserve = NULL;
 

@@ -12,8 +12,14 @@
 #include "attrbits.h"	/* attr_t, cattr_t and their bits */
 
 /* headers needed everywhere */
-#include <time.h>	/* may conflict with <sys/time.h> on some systems? */
-#include <sys/time.h>	/* for struct timeval */
+#include <time.h>
+#if defined(_MSC_VER)
+/* struct timeval is in winsock2.h, which the engine doesn't include (no C
+ * file of the engine is compiled together with Qt's or Windows' headers) */
+struct timeval { long tv_sec; long tv_usec; };
+#else
+# include <sys/time.h>	/* for struct timeval */
+#endif
 #include "malloc.h"
 #include "dstring.h"
 #include "globals.h"

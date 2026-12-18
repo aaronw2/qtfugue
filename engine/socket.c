@@ -28,7 +28,6 @@
 #include "pattern.h"
 #include "search.h"
 #include "tfio.h"
-#include "tfselect.h"
 #include "history.h"
 #include "world.h"
 #include "socket.h"
@@ -887,7 +886,7 @@ static int opensock(World *world, int flags)
 	xsock->myhost = NULL;
 
     if (xsock->myhost)
-	wprintf("%s: choosing the local address (myhost) is not supported",
+	warnprintf("%s: choosing the local address (myhost) is not supported",
 	    world->name);
     xsock->constate = SS_CONNECTING;
     xsock->fd = tfq_open(xsock->host, xsock->port,

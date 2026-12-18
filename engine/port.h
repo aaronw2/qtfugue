@@ -37,6 +37,22 @@
 # include <unistd.h>
 #endif
 
+#if defined(_WIN32)
+/* Windows' names for POSIX's */
+# define popen		_popen
+# define pclose		_pclose
+# include <direct.h>	/* chdir, getcwd */
+# include <sys/stat.h>
+# ifndef S_IRUSR
+#  define S_IRUSR	_S_IREAD
+#  define S_IWUSR	_S_IWRITE
+#  define S_IXUSR	0
+# endif
+# ifndef S_IFDIR
+#  define S_IFDIR	_S_IFDIR
+# endif
+#endif
+
 #ifndef STDIN_FILENO
 # define STDIN_FILENO        0
 # define STDOUT_FILENO       1

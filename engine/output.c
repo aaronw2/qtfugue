@@ -835,7 +835,7 @@ static ListEntry *find_statusfield_by_name(int row, const char *spec)
 int ch_status_int(Var *var)
 {
     if (warn_status)
-	wprintf("the default value of %s has "
+	warnprintf("the default value of %s has "
 	    "changed between tf version 4 and 5.", var->val.name);
     return 1;
 }
@@ -907,7 +907,7 @@ static int status_add(int reset, int nodup, int row, ListEntry *where,
     }
 
     if (totwidth > columns) {
-        wprintf("total status width (%d) is wider than screen (%d)",
+        warnprintf("total status width (%d) is wider than screen (%d)",
 	    totwidth, columns);
     }
 
@@ -992,7 +992,7 @@ struct Value *handle_status_add_command(String *args, int offset)
 int ch_status_fields(Var *var)
 {
     if (warn_status) {
-	wprintf("setting status_fields directly is deprecated, "
+	warnprintf("setting status_fields directly is deprecated, "
 	    "and may clobber useful new features introduced in version 5.  "
 	    "The recommended way to change "
 	    "status fields is with /status_add, /status_rm, or /status_edit. "

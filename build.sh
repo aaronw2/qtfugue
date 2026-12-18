@@ -11,6 +11,9 @@
 #   ./build.sh --qt DIR        use the Qt in DIR (e.g. ~/Qt/6.4.3/gcc_64)
 #   ./build.sh --prefix DIR --install
 #                              install into DIR (nothing is installed otherwise)
+#   ./build.sh --deploy        macOS: put Qt in qtfugue.app (macdeployqt), so
+#                              it runs on a Mac without Qt; --dmg makes a .dmg
+#                              too, --dictionaries DIR copies .dic/.aff files
 #
 # Anything after "--" goes to CMake, e.g. ./build.sh -- -DQTFUGUE_BUILD_TESTS=OFF
 
@@ -25,9 +28,12 @@ install=0
 prefix=
 qtdir=
 jobs=
+deploy=0
+dmg=0
+dictionaries=
 extra=()
 
-usage() { sed -n '4,16p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '4,19p' "$0" | sed 's/^# \{0,1\}//'; }
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -41,12 +47,20 @@ while [ $# -gt 0 ]; do
         -q|--qt)      qtdir="${2:?--qt needs a folder}"; shift ;;
         -B|--build-dir) builddir="${2:?--build-dir needs a folder}"; shift ;;
         -j|--jobs)    jobs="${2:?--jobs needs a number}"; shift ;;
+        --deploy)     deploy=1 ;;
+        --dmg)        deploy=1; dmg=1 ;;
+        --dictionaries) dictionaries="${2:?--dictionaries needs a folder}"; shift ;;
         -h|--help)    usage; exit 0 ;;
         --)           shift; extra=("$@"); break ;;
         *)            echo "build.sh: unknown option: $1" >&2; usage >&2; exit 2 ;;
     esac
     shift
 done
+
+if [ "$deploy" = 1 ] && [ "$(uname -s)" != Darwin ]; then
+    echo "build.sh: --deploy is for macOS (on Linux, install with --install)." >&2
+    exit 2
+fi
 
 if [ -z "$builddir" ]; then
     case "$type" in
@@ -60,7 +74,7 @@ if ! command -v cmake >/dev/null 2>&1; then
     echo "  openSUSE: sudo zypper install cmake ninja" >&2
     echo "  Debian/Ubuntu: sudo apt install cmake ninja-build" >&2
     echo "  Fedora: sudo dnf install cmake ninja-build" >&2
-    echo "  macOS: brew install cmake ninja" >&2
+    echo "  macOS: brew install cmake ninja pkgconf" >&2
     exit 1
 fi
 
@@ -90,7 +104,7 @@ zlib, Hunspell (spell checking) and QtKeychain (password manager):
   openSUSE:      sudo zypper install qt6-base-devel zlib-devel hunspell-devel qtkeychain-qt6-devel
   Debian/Ubuntu: sudo apt install qt6-base-dev zlib1g-dev libhunspell-dev qt6keychain-dev
   Fedora:        sudo dnf install qt6-qtbase-devel zlib-devel hunspell-devel qtkeychain-qt6-devel
-  macOS:         brew install qt hunspell qtkeychain
+  macOS:         brew install qt hunspell qtkeychain pkgconf
 A Qt from the Qt installer: ./build.sh --qt ~/Qt/<version>/<compiler>
 EOF
     exit 1
@@ -116,6 +130,30 @@ fi
 if [ "$install" = 1 ]; then
     echo "-- Installing"
     cmake --install "$builddir"
+fi
+
+if [ "$deploy" = 1 ]; then
+    bundle="$builddir/qtfugue.app"
+    # macdeployqt: with the Qt given, else on the PATH, else Homebrew's
+    deployqt=
+    [ -n "$qtdir" ] && [ -x "$qtdir/bin/macdeployqt" ] && deployqt="$qtdir/bin/macdeployqt"
+    [ -z "$deployqt" ] && deployqt="$(command -v macdeployqt 2>/dev/null || true)"
+    if [ -z "$deployqt" ] && command -v brew >/dev/null 2>&1; then
+        b="$(brew --prefix qt 2>/dev/null || true)/bin/macdeployqt"
+        [ -x "$b" ] && deployqt="$b"
+    fi
+    if [ -z "$deployqt" ]; then
+        echo "build.sh: macdeployqt wasn't found: give Qt's folder with --qt." >&2
+        exit 1
+    fi
+    if [ -n "$dictionaries" ]; then
+        mkdir -p "$bundle/Contents/Resources/dictionaries"
+        cp "$dictionaries"/*.dic "$dictionaries"/*.aff "$bundle/Contents/Resources/dictionaries/"
+    fi
+    echo "-- Deploying Qt into $bundle"
+    dargs=()
+    [ "$dmg" = 1 ] && dargs+=(-dmg)
+    "$deployqt" "$bundle" "${dargs[@]}"
 fi
 
 app="$builddir/qtfugue"

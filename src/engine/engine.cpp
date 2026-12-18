@@ -29,10 +29,12 @@
 #include <QSslError>
 #include <QSslCipher>
 #include <QSslSocket>
+#include <QSysInfo>
 #include <QThread>
 #include <QTimer>
 
 #include <atomic>
+#include <cstring>
 #include <vector>
 
 namespace {
@@ -582,6 +584,21 @@ void tfq_world_event(const char *world, int event)
 int tfq_columns(void)
 {
     return g_worker->columns;
+}
+
+long tfq_pid(void)
+{
+    return long(QCoreApplication::applicationPid());
+}
+
+void tfq_hostname(char *buf, int size)
+{
+    if (size <= 0)
+        return;
+    const QByteArray name = QSysInfo::machineHostName().toLocal8Bit();
+    const int n = qMin(int(name.size()), size - 1);
+    memcpy(buf, name.constData(), size_t(n));
+    buf[n] = '\0';
 }
 
 int tfq_lines(void)
