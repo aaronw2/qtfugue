@@ -374,7 +374,8 @@ void TestEngine::session()
     // ---- tf's status line reaches the GUI: the clock, a variable, the height ----
     {
         QList<QPair<int, QString>> rows;	// (rows, text of row 0)
-        connect(&engine, &Engine::statusChanged, this, [&rows](int row, int n, const StyledLine &l) {
+        QObject scope;	// the connection ends with the block
+        connect(&engine, &Engine::statusChanged, &scope, [&rows](int row, int n, const StyledLine &l) {
             if (row <= 0)
                 rows << qMakePair(n, QString::fromUtf8(l.text));
         });
@@ -412,6 +413,43 @@ void TestEngine::session()
             QVERIFY2(!m_lines.at(i).line.text.contains("have mail")
                          && !m_lines.at(i).line.text.contains("new mail"),
                      m_lines.at(i).line.text.constData());
+    }
+
+    // ---- the shown tab's world is the foreground one (the status line's @world) ----
+    {
+        QString status;	// row 0, as tf last formatted it
+        QObject scope;	// the connection ends with the block
+        connect(&engine, &Engine::statusChanged, &scope, [&status](int row, int, const StyledLine &l) {
+            if (row == 0)
+                status = QString::fromUtf8(l.text);
+        });
+        QTcpServer a, b;
+        QVERIFY(a.listen(QHostAddress::LocalHost));
+        QVERIFY(b.listen(QHostAddress::LocalHost));
+        engine.runCommand(QStringLiteral("/addworld fga 127.0.0.1 ") + QString::number(a.serverPort()));
+        engine.runCommand(QStringLiteral("/addworld fgb 127.0.0.1 ") + QString::number(b.serverPort()));
+        engine.runCommand(QStringLiteral("/connect fga"));
+        engine.runCommand(QStringLiteral("/connect fgb"));
+        QVERIFY(a.waitForNewConnection(5000));
+        QVERIFY(b.waitForNewConnection(5000));
+        QTcpSocket *bs = b.nextPendingConnection();
+        QTRY_VERIFY(status.contains(QLatin1String("fgb")));	// tf's /connect brings it forward
+
+        engine.setForeground(QStringLiteral("fga"));	// its tab is shown
+        QTRY_VERIFY2(status.contains(QLatin1String("fga")), qPrintable(status));
+        engine.runCommand(QStringLiteral("/echo -wfgb from QtFugue"));	// leaves it be
+        QVERIFY(waitForLine(QStringLiteral("fgb"), QStringLiteral("from QtFugue")));
+        QVERIFY2(status.contains(QLatin1String("fga")), qPrintable(status));
+        // a line for the other world (a macro there): sent to it, and back again
+        engine.sendLine(QStringLiteral("fgb"), QStringLiteral("north"));
+        QVERIFY(readFromClient(bs, "\n").contains("north"));
+        QTest::qWait(200);
+        QVERIFY2(status.contains(QLatin1String("fga")) && !status.contains(QLatin1String("fgb")),
+                 qPrintable(status));
+        engine.setForeground(QString());	// tf's own tab
+        QTRY_VERIFY2(status.contains(QLatin1String("(no world)")), qPrintable(status));
+        engine.runCommand(QStringLiteral("/dc fga"));
+        engine.runCommand(QStringLiteral("/dc fgb"));
     }
 
     // ---- tf's help: its index still finds topics, and mail's are gone ----

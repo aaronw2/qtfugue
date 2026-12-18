@@ -698,17 +698,34 @@ void tfq_set_fg(const char *name)
 	fg_sock(sock, TRUE);
 }
 
-/* Hand the GUI's next typed line to tf's input buffer, one at a time.
+/* The world of the tab the GUI shows: the foreground world, so the status
+ * line's @world is the tab's.  A line typed for another world (a macro
+ * running there) makes that world foreground for the line, then this one
+ * is again. */
+static char *shown_world = NULL;
+static int restore_shown = 0;
+
+/* Hand the GUI's next line to tf's input buffer, one at a time.
  * Inside a tf read() (e.g. a confirmation), the line answers it, so the
  * foreground world isn't changed. */
 static void take_gui_input(void)
 {
     const char *world, *line;
+    int kind;
 
-    if (!tfq_next_input(&world, &line))
+    if (!tfq_next_input(&world, &line, &kind))
 	return;
-    if (!read_depth)
+    if (kind == TFQ_INPUT_FOREGROUND) {
+	if (shown_world) FREE(shown_world);
+	shown_world = STRDUP(world);
+	if (!read_depth)
+	    tfq_set_fg(shown_world);
+	return;
+    }
+    if (kind == TFQ_INPUT_TYPED && !read_depth) {
 	tfq_set_fg(world);
+	restore_shown = strcmp(world, shown_world ? shown_world : "") != 0;
+    }
     tfq_submit_line(line, strlen(line));
 }
 
@@ -793,6 +810,10 @@ void main_loop(void)
 	if (pending_line && !read_depth) {
 	    gettime(&keyboard_time);
 	    handle_input_line();
+	    if (restore_shown) {
+		restore_shown = 0;
+		tfq_set_fg(shown_world);
+	    }
 	}
 
 	/* connections */

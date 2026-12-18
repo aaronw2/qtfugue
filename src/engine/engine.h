@@ -35,7 +35,14 @@ public:
 
     // A line typed in <world>'s tab ("" = tf's own tab), run as if typed in
     // tf with that world in the foreground.
+    // a line as if typed in <world>'s tab ("" = tf's): it runs with that
+    // world foreground, so plain text goes to it
     void sendLine(const QString &world, const QString &line);
+    // QtFugue's own tf command: the foreground world stays as it is
+    void runCommand(const QString &line);
+    // <world>'s tab is shown: it becomes tf's foreground world (the status
+    // line's @world); "" for tf's tab
+    void setForeground(const QString &world);
 
     // Window size in character cells, for wrapping and NAWS.
     void setScreenSize(int columns, int lines);

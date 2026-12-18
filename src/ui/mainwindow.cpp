@@ -99,6 +99,7 @@ MainWindow::MainWindow(Engine *engine, QWidget *parent)
     connect(m_tabs, &QTabWidget::currentChanged, this, [this](int) {
         updateMacroActions();	// checked: the macro running in this tab's world
         if (WorldTab *tab = currentTab()) {
+            m_engine->setForeground(tab->world());	// the status line's world
             m_unseen.remove(tab);
             updateTabTitle(tab);
             tab->focusInput();
@@ -368,7 +369,7 @@ void MainWindow::chooseDictionary(const QString &language)
 
 void MainWindow::runCommand(const QString &command)
 {
-    m_engine->sendLine(QString(), command);
+    m_engine->runCommand(command);
 }
 
 WorldTab *MainWindow::currentTab() const

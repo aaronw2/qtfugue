@@ -171,13 +171,16 @@ The tools:
 
 ## Tests
 
-`./build.sh --test` (or `.\build.ps1 -Test`) runs three test programs:
+`./build.sh --test` (or `.\build.ps1 -Test`) runs four test programs:
 
-- `engine`: tf's engine against fake servers on 127.0.0.1.
+- `engine`: tf's engine against fake servers on 127.0.0.1, SSL and the
+  status line included.
 - `core`: highlight rules, input formats, saved output, input history,
-  links and spelling.
-- `gui`: the main window: tabs, typing, highlights, links, history and
-  spelling.
+  links, spelling, worlds and macros.
+- `gui`: the main window: tabs, typing, highlights, links, history,
+  spelling, the Worlds and Macros dialogs and the status line.
+- `startup`: the window as tf starts and connects from a `.tfrc`. It is a
+  program of its own because tf's engine can run only once per process.
 
 They run with an empty home folder and Qt's test folders, so they never
 read your `.tfrc`, settings or saved output, and never connect beyond

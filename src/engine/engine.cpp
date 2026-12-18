@@ -46,6 +46,7 @@ struct Connection {
 struct PendingInput {
     QByteArray world;
     QByteArray line;
+    int kind = TFQ_INPUT_TYPED;
 };
 
 } // namespace
@@ -56,11 +57,11 @@ public:
     explicit EngineWorker(Engine *engine) : m_engine(engine) {}
 
     // ---- GUI thread side (thread-safe) ----
-    void postInput(const QString &world, const QString &line)
+    void postInput(const QString &world, const QString &line, int kind = TFQ_INPUT_TYPED)
     {
         {
             QMutexLocker lock(&m_inputMutex);
-            m_input.enqueue({world.toUtf8(), line.toUtf8()});
+            m_input.enqueue({world.toUtf8(), line.toUtf8(), kind});
             m_inputCount = m_input.size();
         }
         QMetaObject::invokeMethod(this, &EngineWorker::wake, Qt::QueuedConnection);
@@ -166,7 +167,7 @@ public:
         return !m_input.isEmpty();
     }
 
-    bool nextInput(const char **world, const char **line)
+    bool nextInput(const char **world, const char **line, int *kind)
     {
         QMutexLocker lock(&m_inputMutex);
         if (m_input.isEmpty())
@@ -175,6 +176,7 @@ public:
         m_inputCount = m_input.size();
         *world = m_current.world.constData();
         *line = m_current.line.constData();
+        *kind = m_current.kind;
         return true;
     }
 
@@ -360,6 +362,16 @@ void Engine::sendLine(const QString &world, const QString &line)
     m_worker->postInput(world, line);
 }
 
+void Engine::runCommand(const QString &line)
+{
+    m_worker->postInput(QString(), line, TFQ_INPUT_COMMAND);
+}
+
+void Engine::setForeground(const QString &world)
+{
+    m_worker->postInput(world, QString(), TFQ_INPUT_FOREGROUND);
+}
+
 void Engine::setScreenSize(int columns, int lines)
 {
     if (columns > 0)
@@ -500,9 +512,9 @@ int tfq_wait(long timeout_us)
     return g_worker->wait(timeout_us);
 }
 
-int tfq_next_input(const char **world, const char **line)
+int tfq_next_input(const char **world, const char **line, int *kind)
 {
-    return g_worker->nextInput(world, line) ? 1 : 0;
+    return g_worker->nextInput(world, line, kind) ? 1 : 0;
 }
 
 int tfq_input_pending(void)

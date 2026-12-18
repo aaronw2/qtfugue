@@ -63,11 +63,16 @@ int  tfq_credentials(const char *world, const char **character, const char **pas
 int  tfq_wait(long timeout_us);
 
 /* ---- user input ----
- * Lines typed in the GUI.  tfq_next_input() hands over the oldest one:
- * *world is the tab's world name ("" for tf's own tab).  Returns 0 if none.
- * The strings stay valid until the next call.
+ * Lines from the GUI.  tfq_next_input() hands over the oldest one:
+ * *world is the tab's world name ("" for tf's own tab), *kind what it is.
+ * Returns 0 if none.  The strings stay valid until the next call.
  */
-int  tfq_next_input(const char **world, const char **line);
+enum tfq_input_kind {
+    TFQ_INPUT_TYPED      = 0,	/* typed in <world>'s tab: runs with it foreground */
+    TFQ_INPUT_COMMAND    = 1,	/* the GUI's own command: the foreground stays */
+    TFQ_INPUT_FOREGROUND = 2	/* <world>'s tab is now shown (no line) */
+};
+int  tfq_next_input(const char **world, const char **line, int *kind);
 int  tfq_input_pending(void);
 /* keyboard.c: put a GUI line into tf's input buffer, as if typed + Enter */
 void tfq_submit_line(const char *line, int len);
