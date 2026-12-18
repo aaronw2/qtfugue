@@ -70,6 +70,7 @@ static void fileputs(const char *str, FILE *fp);
 static void filenputs(const char *str, int n, FILE *fp);
 static void queueputline(conString *line, TFILE *file);
 
+extern void main_loop(void);
 
 void init_tfio(void)
 {
@@ -87,7 +88,7 @@ void init_tfio(void)
     tfalert = tfopen("<tfalert>", "q");
     tfalert->mode = S_IWUSR;
 
-    fg_screen = default_screen = new_screen(1000/*XXX make configurable*/); 
+    fg_screen = default_screen = new_screen(1000/*XXX make configurable*/);
 }
 
 /* tfname
