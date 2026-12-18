@@ -26,29 +26,14 @@ static const char RCSid[] = "$Id: dstring.c,v 35004.49 2007/01/13 23:12:39 kkeys
 static String *Stringpool = NULL;	/* freelist */
 conString blankline[1] = { STRING_LITERAL("") };
 
-#if USE_MMALLOC
-# define MD(str)	(str->md)
-#else
 # define MD(str)	(NULL)
-#endif
 
 #define lcheck(str, file, line) \
     do { if ((str)->len >= (str)->size)  resize(str, file, line); } while(0)
 
-#if USE_DMALLOC
-# define Smalloc(str, size) \
-    (str->static_struct ? \
-        mmalloc(MD(str), size) : xmalloc(MD(str), size, file, line))
-# define Srealloc(str, ptr, size) \
-    (str->static_struct ? \
-        mrealloc(MD(str), ptr, size) : xrealloc(MD(str), ptr, size, file, line))
-# define Sfree(str, ptr) \
-    (str->static_struct ? mfree(MD(str), ptr) : xfree(MD(str), ptr, file, line))
-#else
 # define Smalloc(str, size)		xmalloc(MD(str), size, file, line)
 # define Srealloc(str, ptr, size)	xrealloc(MD(str), ptr, size, file, line)
 # define Sfree(str, ptr)		xfree(MD(str), ptr, file, line)
-#endif
 
 static void  resize(String *str, const char *file, int line);
 
@@ -119,10 +104,6 @@ String *dSinit(
     if (!str) {
         if (data) {
             /* allocate String and data in one chunk for better locality */
-#if USE_MMALLOC
-            if (md) str = dmalloc(md, sizeof(*str) + len + 1, file, line);
-            if (!md || !str)
-#endif
             {
                 md = NULL;
                 str = xmalloc(NULL, sizeof(*str) + len + 1, file, line);
@@ -144,18 +125,12 @@ String *dSinit(
         }
     }
     if (data) {
-#if USE_MMALLOC
-        str->md = md;
-#endif
         str->resizable = 0;
         str->len = len;
         str->size = len + 1;
         memcpy(str->data, data, str->len);
         str->data[str->len] = '\0';
     } else if (len >= 0) {
-#if USE_MMALLOC
-        str->md = NULL;
-#endif
         str->resizable = 1;
         str->dynamic_data = 1;
         str->size = ((len + ALLOCSIZE) / ALLOCSIZE) * ALLOCSIZE;
@@ -163,9 +138,6 @@ String *dSinit(
         str->len = 0;
         str->data[str->len] = '\0';
     } else {
-#if USE_MMALLOC
-        str->md = NULL;
-#endif
         str->resizable = 1;
         str->dynamic_data = 1;
         str->data = NULL;
@@ -200,10 +172,6 @@ void dSfree(String *str, const char *file, int line)
     if (str->dynamic_struct) {
         if (!str->dynamic_data)	/* str and data were alloced together */
             Sfree(str, str);
-#if USE_MMALLOC
-        else if (str->md)
-            Sfree(str, str);
-#endif
         else
             pfree_fl(str, Stringpool, data, file, line);
     }
@@ -402,10 +370,4 @@ int Stringcmp(const conString *s, const conString *t)
     return 0;
 }
 
-#if USE_DMALLOC
-void free_dstring(void)
-{
-    pfreepool(String, Stringpool, data);
-}
-#endif
 

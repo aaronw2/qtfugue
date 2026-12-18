@@ -28,8 +28,7 @@ static const char RCSid[] = "$Id: process.c,v 35004.71 2007/01/13 23:12:39 kkeys
 #include "output.h"	/* oflush() */
 #include "signals.h"	/* interrupted() */
 
-const int feature_process = !(NO_PROCESS - 0);
-#if !NO_PROCESS
+const int feature_process = 1;
 
 #define P_REPEAT     'R'
 #define P_QFILE      '\''
@@ -590,16 +589,12 @@ struct Value *handle_quote_command(String *args, int offset)
 #ifdef PLATFORM_UNIX
         Sprintf(newcmd, "{ %s; } </dev/null 2>&1", cmd);
 #endif
-#ifdef PLATFORM_OS2
-        Sprintf(newcmd, "( %s ) <nul 2>&1", cmd);
-#endif
 	/* RESTRICT_SHELL is checked by tfopen() */
         if ((input = tfopen(newcmd->data, "p")) == NULL) {
             operror(cmd);
             return shareval(val_zero);
         }
         break;
-#if !NO_HISTORY
     case P_QRECALL:
         oldout = tfout;
         olderr = tferr;
@@ -613,7 +608,6 @@ struct Value *handle_quote_command(String *args, int offset)
             return shareval(val_zero);
         }
         break;
-#endif
     case P_QLOCAL:
         oldout = tfout;
         olderr = tferr;
@@ -673,4 +667,3 @@ struct Value *handle_repeat_command(String *args, int offset)
         Stringnew(ptr, -1, 0), &ptime, DISP_ECHO, delay);
 }
 
-#endif /* NO_PROCESS */

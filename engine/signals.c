@@ -13,10 +13,8 @@ static const char RCSid[] = "$Id: signals.c,v 35004.70 2007/01/14 19:28:36 kkeys
 #include <signal.h>
 #include <setjmp.h>
 #include "port.h"
-#if DISABLE_CORE
 # include <sys/time.h>
 # include <sys/resource.h>
-#endif
 #include <sys/stat.h>   /* for debugger_dump() */
 #include "tf.h"
 #include "util.h"
@@ -31,10 +29,6 @@ static const char RCSid[] = "$Id: signals.c,v 35004.70 2007/01/14 19:28:36 kkeys
 #include "variable.h"
 #include "expand.h" /* current_command */
 
-#ifdef TF_AIX_DECLS
-struct rusage *dummy_struct_rusage;
-union wait *dummy_union_wait;
-#endif
 
 /* POSIX.1 systems should define WIFEXITED and WEXITSTATUS, taking an |int|
  * parameter, in <sys/wait.h>.  For posix systems, we use them.  For non-posix
@@ -69,13 +63,8 @@ union wait *dummy_union_wait;
 # define WEXITSTATUS(w)  (((*(int *)&(w)) >> 8) & 0xFF) /* works most places */
 #endif
 
-typedef RETSIGTYPE (SigHandler)(int sig);
+typedef void (SigHandler)(int sig);
 
-#if !HAVE_RAISE
-# if HAVE_KILL
-#  define raise(sig) kill(getpid(), sig)
-# endif
-#endif
 
 #ifdef SIGABRT
 # define ABORT SIGABRT
@@ -125,23 +114,23 @@ typedef RETSIGTYPE (SigHandler)(int sig);
 #endif
 
 VEC_TYPEDEF(sig_set, (NSIG-1));
-const int feature_core = 1 - DISABLE_CORE;
+const int feature_core = 0;
 
 static const char *argv0 = NULL;
 static int have_pending_signals = 0;
 static sig_set pending_signals;
-static RETSIGTYPE (*parent_tstp_handler)(int sig);
+static void (*parent_tstp_handler)(int sig);
 
 static void   handle_interrupt(void);
 static void   terminate(int sig);
 static void   coremsg(FILE *dumpfile);
 static int    debugger_dump(void);
 static FILE  *get_dumpfile(void);
-static RETSIGTYPE core_handler(int sig);
-static RETSIGTYPE signal_scheduler(int sig);
-static RETSIGTYPE signal_jumper(int sig);
+static void core_handler(int sig);
+static void signal_scheduler(int sig);
+static void signal_jumper(int sig);
 #ifndef SIG_IGN
-static RETSIGTYPE SIG_IGN(int sig);
+static void SIG_IGN(int sig);
 #endif
 
 
@@ -230,7 +219,6 @@ void init_signals(void)
     VEC_ZERO(&pending_signals);
     have_pending_signals = 0;
 
-#if TF_QT
     /* The engine is a thread in a Qt application: signals are the
      * application's, not tf's.  Only a write to a closed pipe (/quote !)
      * must not kill the program. */
@@ -238,7 +226,6 @@ void init_signals(void)
     setsighandler(SIGPIPE , SIG_IGN);
 # endif
     return;
-#endif
     old_sighup_handler = setsighandler(SIGHUP  , signal_scheduler);
     setsighandler(SIGINT  , signal_scheduler);
     setsighandler(SIGQUIT , core_handler);
@@ -255,17 +242,15 @@ void init_signals(void)
     parent_tstp_handler = setsighandler(SIGTSTP , signal_scheduler);
     setsighandler(SIGWINCH, signal_scheduler);
 
-#if DISABLE_CORE
     {
 	struct rlimit rlim;
 	rlim.rlim_cur = rlim.rlim_max = 0;
 	setrlimit(RLIMIT_CORE, &rlim);
     }
-#endif
 }
 
 #ifndef SIG_IGN
-static RETSIGTYPE SIG_IGN(int sig)
+static void SIG_IGN(int sig)
 {
     setsighandler(sig, SIG_IGN);  /* restore handler (POSIX) */
 }
@@ -299,22 +284,18 @@ static void handle_interrupt(void)
 
 int suspend(void)
 {
-#if TF_QT
     oputs("% Suspending isn't available in QtFugue.");
     return 0;
-#endif
 #if SIGTSTP
     if (argv0[0] != '-' &&              /* not a login shell */
 	parent_tstp_handler == SIG_DFL) /* parent process does job-control */
     {
-        check_mail();
         fix_screen();
         reset_tty();
         raise(SIGSTOP);
         cbreak_noecho_mode();
         get_window_size();
         redraw();
-        check_mail();
         return 1;
     }
 #endif
@@ -323,7 +304,7 @@ int suspend(void)
 }
 
 
-static RETSIGTYPE core_handler(int sig)
+static void core_handler(int sig)
 {
     FILE *dumpfile;
     setsighandler(sig, core_handler);  /* restore handler (POSIX) */
@@ -331,11 +312,7 @@ static RETSIGTYPE core_handler(int sig)
     if (sig == SIGQUIT) {
 	if (interactive) {
 	    fix_screen();
-#if DISABLE_CORE
 	    puts("SIGQUIT received.  Exit?  (y/n)\r");
-#else
-	    puts("SIGQUIT received.  Dump core and exit?  (y/n)\r");
-#endif
 	    fflush(stdout);
 	    if (igetchar() != 'y') {
 		redraw();
@@ -356,32 +333,10 @@ static RETSIGTYPE core_handler(int sig)
 	    fclose(dumpfile);
 
 	if (!debugger_dump()) {
-#if DISABLE_CORE
 	    fputs("Also, if you can, reinstall tf with --enable-core, "
 		"attempt to reproduce the\r\n", stderr);
 	    fputs("error, get a stack trace and send it to the author.\r\n",
 		stderr);
-#else /* cores are enabled */
-	    fputs("Also, if you can, include a stack trace in your email.\r\n",
-		stderr);
-# ifdef PLATFORM_UNIX
-	    fputs("To get a stack trace, do this:\r\n", stderr);
-	    fputs("cd src\r\n", stderr);
-	    fputs("script\r\n", stderr);
-	    fputs("gdb -q tf   ;# if gdb is unavailable, use 'dbx tf' "
-		"instead.\r\n", stderr);
-	    fputs("run\r\n", stderr);
-	    fputs("(do whatever is needed to reproduce the core dump)\r\n",
-		stderr);
-	    fputs("where\r\n", stderr);
-	    fputs("quit\r\n", stderr);
-	    fputs("exit\r\n", stderr);
-	    fputs("\r\n", stderr);
-	    fputs("Then include the \"typescript\" file in your email.\r\n",
-		stderr);
-	    fputs("\n", stderr);
-# endif /* PLATFORM_UNIX */
-#endif /* DISABLE_CORE */
 	}
     }
 
@@ -430,9 +385,6 @@ static void coremsg(FILE *dumpfile)
     fprintf(dumpfile,"> virtscreen=%ld, visual=%ld, expnonvis=%ld, "
 	"emulation=%ld, lp=%ld, sub=%ld\r\n",
         virtscreen, visual, expnonvis, emulation, lpflag, sub);
-#if SOCKS
-    fprintf(dumpfile,"> SOCKS %d\r\n", SOCKS);
-#endif
     fprintf(dumpfile,"> TERM=\"%.32s\"\r\n", TERM ? TERM : "(NULL)");
     fprintf(dumpfile,"> cmd=\"%.32s\"\r\n",
 	current_command ? current_command : "(NULL)");
@@ -446,11 +398,7 @@ static void coremsg(FILE *dumpfile)
 void init_exename(char *name)
 {
     argv0 = name;
-#if HAVE_GETCWD
     getcwd(initial_dir, PATH_MAX);
-#elif HAVE_GETWD
-    getwd(initial_dir);
-#endif
     initial_path = getenv("PATH");
 }
 
@@ -580,14 +528,14 @@ static void terminate(int sig)
     raise(sig);
 }
 
-static RETSIGTYPE signal_scheduler(int sig)
+static void signal_scheduler(int sig)
 {
     setsighandler(sig, signal_scheduler);  /* restore handler (POSIX) */
     VEC_SET(sig, &pending_signals);        /* set flag to deal with it later */
     have_pending_signals++;
 }
 
-static RETSIGTYPE signal_jumper(int sig)
+static void signal_jumper(int sig)
 {
     fatal_signal = sig;
     longjmp(jumpenv, 1);
@@ -635,7 +583,6 @@ int shell(const char *cmd)
 {
     int result;
 
-    check_mail();
     fix_screen();
     reset_tty();
     setsighandler(SIGTSTP, parent_tstp_handler);
@@ -651,10 +598,5 @@ int shell(const char *cmd)
     get_window_size();
     redraw();
     if (result == -1) return result;
-    check_mail();
-#ifdef PLATFORM_OS2
-    return result;
-#else /* UNIX */
     return shell_status(result);
-#endif
 }

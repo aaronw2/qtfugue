@@ -34,8 +34,7 @@ static const char RCSid[] = "$Id: history.c,v 35004.114 2007/01/13 23:12:39 kkey
 #include "variable.h"		/* set_var_by_*() */
 #include "signals.h"		/* interrupted() */
 
-const int feature_history = !(NO_HISTORY - 0);
-#if !NO_HISTORY
+const int feature_history = 1;
 
 #define GLOBALSIZE    1000	/* global history size */
 #define LOCALSIZE      100	/* local history size */
@@ -97,14 +96,6 @@ void init_histories(void)
     sync_input_hist();
 }
 
-#if USE_DMALLOC
-void free_histories(void)
-{
-    free_history(input);
-    free_history(globalhist);
-    free_history(localhist);
-}
-#endif
 
 void free_history(History *hist)
 {
@@ -251,10 +242,6 @@ int do_recall(String *args, int offset)
     STATIC_STRING(startmsg, "================ Recall start ================",0);
     STATIC_STRING(endmsg,   "================= Recall end =================",0);
     STATIC_STRING(divider, "--", 0);
-#if DEVELOPMENT
-    int locality;
-    String *nextline = NULL;
-#endif
 
     init_pattern_str(&pat, NULL);
     startopt(CS(args), "ligw:a:f:t:m:vqA#B#C#");
@@ -292,9 +279,6 @@ int do_recall(String *args, int offset)
     }
     if (!hist) hist = world ? world->history : globalhist;
     ptr = args->data + offset;
-#if DEVELOPMENT
-    if ((locality = (ptr && *ptr == '?'))) ptr++;
-#endif
     if ((numbers = (ptr && *ptr == '#'))) ptr++;
     while (is_space(*ptr)) ptr++;
 
@@ -471,21 +455,6 @@ int do_recall(String *args, int offset)
 		    Stringadd(buffer, ' ');
 		}
 
-#if DEVELOPMENT
-		if (locality) {
-		    char sign = '+';
-		    long diff = (char*)nextline - (char*)line;
-		    if (nextline > line) diff -= sizeof(String) + line->size;
-		    else diff += nextline ? (sizeof(String)+nextline->size) : 0;
-		    if (diff < 0) { sign = '-'; diff = -diff; }
-		    if (!buffer)
-			buffer = Stringnew(NULL, 40, 0);
-		    Sprintf(buffer, "%d (%010p): %c%lx", j, line, sign, diff);
-		    nextline = line;
-		    line = buffer;
-		    buffer = NULL;
-		} else
-#endif
 		/* share line if possible: copy only if different */
 		if (buffer) {
 		    line = SStringcat(buffer, CS(line));
@@ -841,4 +810,3 @@ long hist_getsize(const struct History *hist)
     return (hist && hist->cq.maxsize) ? hist->cq.maxsize : histsize;
 }
 
-#endif /* NO_HISTORY */

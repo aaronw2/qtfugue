@@ -12,9 +12,7 @@ static const char RCSid[] = "$Id: pattern.c,v 35004.4 2007/01/13 23:12:39 kkeys 
  * Regexp wrappers and glob pattern matching.
  */
 #include "tfconfig.h"
-#if HAVE_LOCALE_H
 # include <locale.h>
-#endif
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <limits.h>
@@ -237,12 +235,6 @@ int init_pattern_mflag(Pattern *pat, int mflag, int opt)
         if (smatch_check(pat->str)) goto ok;
 	break;
     case MATCH_REGEXP:
-#if 0
-        char *s = pat->str;
-        while (*s == '(' || *s == '^') s++;
-        if (strncmp(s, ".*", 2) == 0)
-            wprintf("leading \".*\" in a regexp is inefficient.");
-#endif
 	if ((pat->ri = tf_reg_compile(pat->str, 1))) goto ok;
 	break;
     default:
@@ -461,13 +453,4 @@ int smatch_check(const char *pat)
     return !inword;
 }
 
-#if USE_DMALLOC
-void free_patterns(void)
-{
-    if (reginfo) {
-	tf_reg_free(reginfo);
-	reginfo = NULL;
-    }
-}
-#endif
 

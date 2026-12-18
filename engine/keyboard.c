@@ -21,9 +21,7 @@ static const char RCSid[] = "$Id: keyboard.c,v 35004.88 2007/01/13 23:12:39 kkey
 #include "tfio.h"
 #include "macro.h"	/* Macro, find_macro(), do_macro()... */
 #include "keyboard.h"
-#if TF_QT
 # include "tfqt.h"
-#endif
 #include "output.h"	/* iput(), idel(), redraw()... */
 #include "history.h"	/* history_sub() */
 #include "expand.h"	/* macro_run() */
@@ -423,7 +421,6 @@ int do_kbmatch(int start)
     return -1;
 }
 
-#if TF_QT
 /* A line typed in the GUI: put it in tf's input buffer as if it had been
  * typed and Enter pressed.  main_loop() runs it (or a tf read() takes it). */
 void tfq_submit_line(const char *line, int len)
@@ -433,7 +430,6 @@ void tfq_submit_line(const char *line, int len)
     keyboard_pos = keybuf->len;
     pending_line = TRUE;
 }
-#endif
 
 int handle_input_line(void)
 {
@@ -466,12 +462,3 @@ int handle_input_line(void)
     return result;
 }
 
-#if USE_DMALLOC
-void free_keyboard(void)
-{
-    tfclose(tfkeyboard);
-    Stringfree(keybuf);
-    Stringfree(scratch);
-    Stringfree(current_input);
-}
-#endif

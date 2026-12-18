@@ -35,11 +35,9 @@ static const char RCSid[] = "$Id: main.c,v 35004.115 2007/01/13 23:12:39 kkeys E
 #include "keyboard.h"
 #include "variable.h"
 #include "tty.h"	/* no_tty */
-#if TF_QT
 # include "tfqt.h"
 /* The Qt side calls tf_main() on the engine thread (tfqt.h). */
 # define main tf_main
-#endif
 #include "expand.h"
 #include "expr.h"
 #include "process.h"
@@ -51,9 +49,6 @@ const char sysname[] = UNAME;
  * in the mods[] string.
  */
 const char version[] =
-#if DEVELOPMENT
-    "DEVELOPMENT VERSION: "
-#endif
     "TinyFugue version 5.0 beta 8";
 
 const char mods[] = "";
@@ -62,11 +57,7 @@ const char copyright[] =
     "Copyright (C) 1993, 1994, 1995, 1996, 1997, 1998, 1999, 2002, 2003, 2004, 2005, 2006-2007 Ken Keys (kenkeys@users.sourceforge.net)";
 
 const char contrib[] =
-#ifdef PLATFORM_OS2
-    "OS/2 support written by Andreas Sahlbach (asa@stardiv.de)";
-#else
     "";
-#endif
 
 int restriction = 0;
 int debug = 0;
@@ -142,9 +133,6 @@ int main(int argc, char *argv[])
         exit(1);
     }
 
-#if SOCKS
-    SOCKSinit(argv0);  /* writes message to stdout */
-#endif
     init_exename(argv0);
 
     SRAND(getpid() + time(NULL));	/* seed random generator */
@@ -202,11 +190,7 @@ int main(int argc, char *argv[])
 
     /* If %interactive was not explicitly set, set it now. */
     if (getintvar(VAR_interactive) < 0)
-#if TF_QT
         set_var_by_id(VAR_interactive, 1);	/* a person is at the GUI */
-#else
-        set_var_by_id(VAR_interactive, !no_tty);
-#endif
 
     if (argc > 0 || worldflag) {
 	int flags = 0;
@@ -227,41 +211,17 @@ int main(int argc, char *argv[])
     main_loop();
 
     kill_procs();
-#if USE_DMALLOC
-    free_screen_lines(default_screen);
-#endif
     minimal_fix_screen();
     reset_tty();
 
-#if USE_DMALLOC
-    free_macros();
-    free_worlds();
-    free_histories();
-    free_output();
-    free_vars();
-    free_keyboard();
-    free_search();
-    free_expand();
-    free_expr();
-    free_help();
-    free_util();
-    free_patterns();
-    free_dstring();
-    free_reserve();
-    fflush(stdout);
-    fflush(stderr);
-    debug_mstats("tf");
-#endif
 
     return 0;
 }
 
 static void read_configuration(const char *fname)
 {
-#if 1 /* XXX */
     if (do_file_load(getvar("TFLIBRARY"), FALSE) < 0)
         die("Can't read required library.", 0);
-#endif
 
     if (fname) {
         if (*fname) do_file_load(fname, FALSE);

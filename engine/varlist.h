@@ -29,23 +29,16 @@
 /* These MUST be sorted by name! */
 /*      ID,		NAME,		VALUE,		FUNC,	ENUMS	*/
 
-#if HAVE_SETLOCALE
 varstrx(VAR_LANG,	"LANG",		NULL,		ch_locale)
 varstrx(VAR_LC_ALL,	"LC_ALL",	NULL,		ch_locale)
 varstrx(VAR_LC_CTYPE,	"LC_CTYPE",	NULL,		ch_locale)
 varstrx(VAR_LC_TIME,	"LC_TIME",	NULL,		ch_locale)
-#endif /* HAVE_SETLOCALE */
-varstr (VAR_MAIL,	"MAIL",		NULL,		ch_mailfile)
 varstr (VAR_TERM,	"TERM",		NULL,		change_term)
 varstr (VAR_TFLIBDIR,	"TFLIBDIR",	DEFAULT_TFLIBD,	NULL)
-varstr (VAR_TFMAILPATH,	"TFMAILPATH",	NULL,		ch_mailfile)
 varstr (VAR_TFPATH,	"TFPATH",	NULL,		NULL)
 varstrx(VAR_TZ,		"TZ",		NULL,		ch_timezone)
 varstr (VAR_alert_attr,	"alert_attr",	"Br",		ch_attr)
 vartime(VAR_alert_time,	"alert_time",	5,0,		NULL)
-#if 0
-varflag(VAR_auto_fg,	"auto_fg",	FALSE,		NULL)
-#endif
 varflag(VAR_background,	"background",	TRUE,		tog_bg)
 varflag(VAR_backslash,	"backslash",	TRUE,		NULL)
 varenum(VAR_bamf,	"bamf",		FALSE,		NULL,	enum_bamf)
@@ -87,7 +80,6 @@ varstr (VAR_kprefix,	"kprefix",	NULL,		NULL)
 varflag(VAR_login,	"login",	TRUE,		NULL)
 varflag(VAR_lp,		"lp",		FALSE,		tog_lp)
 varflag(VAR_lpquote,	"lpquote",	FALSE,		ch_lpquote)
-vartime(VAR_maildelay,	"maildelay",	60,0,		ch_maildelay)
 varenum(VAR_matching,	"matching",	1,		NULL,	enum_match)
 varint (VAR_max_hook,	"max_hook",	1000,		NULL)
 varint (VAR_max_instr,	"max_instr",	1000000,	NULL)

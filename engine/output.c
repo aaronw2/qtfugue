@@ -36,15 +36,9 @@ static const char RCSid[] = "$Id: output.c,v 35004.242 2007/01/14 00:44:19 kkeys
 #include "parse.h"	/* expr_value_safe() */
 #include "keyboard.h"	/* keyboard_pos */
 #include "cmdlist.h"
-#if TF_QT
 # include "world.h"	/* find_world() */
 # include "tfqt.h"
-#endif
 
-#ifdef EMXANSI
-# define INCL_VIO
-# include <os2.h>
-#endif
 
 /* Terminal codes and capabilities.
  * Visual mode requires at least clear_screen and cursor_address.  The other
@@ -62,29 +56,13 @@ static const char RCSid[] = "$Id: output.c,v 35004.242 2007/01/14 00:44:19 kkeys
 #define DEFAULT_LINES   24
 #define DEFAULT_COLUMNS 80
 
-#if HARDCODE
 # define origin 1      /* top left corner is (1,1) */
-# if HARDCODE == TERM_vt100
 #  define TERMCODE(id, vt100, vt220, ansi)   static const char *(id) = (vt100);
-# elif HARDCODE == TERM_vt220
-#  define TERMCODE(id, vt100, vt220, ansi)   static const char *(id) = (vt220);
-# elif HARDCODE == TERM_ansi
-#  define TERMCODE(id, vt100, vt220, ansi)   static const char *(id) = (ansi);
-# endif
-#else /* !HARDCODE */
-# define origin 0      /* top left corner is (0,0) */
-# define TERMCODE(id, vt100, vt220, ansi)   static const char *(id) = NULL;
-#endif /* HARDCODE */
 
 /*				vt100		vt220		ansi */
 /*				-----		-----		---- */
-#ifdef __CYGWIN32__  /* "\033[J" is broken in CYGWIN32 b18. */
-TERMCODE (clear_screen,		NULL,		NULL,		NULL)
-TERMCODE (clear_to_eos,		NULL,		NULL,		NULL)
-#else
 TERMCODE (clear_screen,		"\033[H\033[J", "\033[H\033[J", "\033[H\033[J")
 TERMCODE (clear_to_eos,		"\033[J",	"\033[J",	"\033[J")
-#endif
 TERMCODE (clear_to_eol,		"\033[K",	"\033[K",	"\033[K")
 TERMCODE (cursor_address,	"\033[%d;%dH",	"\033[%d;%dH",	"\033[%d;%dH")
 TERMCODE (enter_ca_mode,	NULL,		NULL,		NULL)
@@ -93,11 +71,7 @@ TERMCODE (set_scroll_region,	"\033[%d;%dr",	"\033[%d;%dr",	NULL)
 TERMCODE (insert_line,		NULL,		"\033[L",	"\033[L")
 TERMCODE (delete_line,		NULL,		"\033[M",	"\033[M")
 TERMCODE (delete_char,		NULL,		"\033[P",	"\033[P")
-#ifdef __CYGWIN32__  /* "\033[@" is broken in CYGWIN32 b18. */
-TERMCODE (insert_char,		NULL,		NULL,		NULL)
-#else
 TERMCODE (insert_char,		NULL,		"\033[@",	"\033[@")
-#endif
 TERMCODE (insert_start,		NULL,		NULL,		"\033[4h")
 TERMCODE (insert_end,		NULL,		NULL,		"\033[4l")
 TERMCODE (keypad_on,		"\033[?1h\033=",NULL,		NULL)
@@ -162,18 +136,12 @@ static void  hwrite(conString *line, int start, int len, int indent);
 static int   check_more(Screen *screen);
 static int   next_physline(Screen *screen);
 static void  output_novisual(PhysLine *pl);
-#ifdef SCREEN
 static void  output_noscroll(PhysLine *pl);
 static void  output_scroll(PhysLine *pl);
-#endif
 
 static void  (*tp)(const char *str);
 
-#if TERMCAP
-#define tpgoto(seq,x,y)  tp(tgoto(seq, (x)-1+origin, (y)-1+origin))
-#else
 #define tpgoto(seq,x,y)  Sappendf(outbuf,seq,(y)-1+origin,(x)-1+origin)
-#endif
 
 #define ipos()		xy(ix, iy)
 
@@ -185,15 +153,7 @@ static void  (*tp)(const char *str);
 #define bufputc(c)		Stringadd(outbuf, c)
 #define bufputnc(c, n)		Stringnadd(outbuf, c, n)
 
-#ifdef EMXANSI /* OS2 */
-   static void crnl(int n);  
-#else
-# if USE_SGTTY  /* CRMOD is off (tty.c) */
-#  define crnl(count)  do { bufputc('\r'); bufputnc('\n', count); } while (0)
-# else             /* ONLCR is on (tty.c) */
 #  define crnl(count)  bufputnc('\n', count)
-# endif
-#endif
 
 
 /* Others */
@@ -234,28 +194,10 @@ static int alert_len = 0;	    /* length of current alert message */
 
 STATIC_STRING(moreprompt, "--More--", F_BOLD | F_REVERSE);  /* pager prompt */
 
-#ifndef EMXANSI
 # define has_scroll_region (set_scroll_region != NULL)
-#else
-# define has_scroll_region (1)
-#endif
 
 
-#if HARDCODE
-# if HARDCODE == TERM_vt100
 #  define KEYCODE(vt100, vt220, ansi)   (vt100)
-# else
-#  if HARDCODE == TERM_vt220
-#   define KEYCODE(vt100, vt220, ansi)   (vt220)
-#  else
-#   if HARDCODE == TERM_ansi
-#    define KEYCODE(vt100, vt220, ansi)   (ansi)
-#   endif
-#  endif
-# endif
-#else
-# define KEYCODE(vt100, vt220, ansi)   NULL
-#endif
 
 typedef struct Keycode {
     const char *name, *capname, *code;
@@ -325,15 +267,6 @@ unsigned long alert_id = 0;
 struct timeval clock_update ={0,0}; /* when clock needs to be updated */
 PhysLine *plpool = NULL;	    /* freelist of PhysLines */
 
-#if TERMCAP
-extern int   tgetent(char *buf, const char *name);
-extern int   tgetnum(const char *id);
-extern char *tgetstr(const char *id, char **area);
-extern char *tgoto(const char *code, int destcol, int destline);
-extern char *tparm(const char *code, ...);
-extern int   tputs(const char *cp, int affcnt, int (*outc)(int));
-static int   func_putchar(int c);
-#endif
 
 /****************************
  * BUFFERED OUTPUT ROUTINES *
@@ -341,22 +274,9 @@ static int   func_putchar(int c);
 
 static void bufflush(void)
 {
-#if TF_QT
     /* There is no terminal: lines reach the GUI through enscreen(). */
     Stringtrunc(outbuf, 0);
     return;
-#else
-    int written = 0, result, n;
-    while (written < outbuf->len) {
-	n = outbuf->len - written;
-	if (n > 2048)
-	    n = 2048;
-        result = write(STDOUT_FILENO, outbuf->data + written, n);
-	if (result < 0) break;
-	written += result;
-    }
-    Stringtrunc(outbuf, 0);
-#endif
 }
 
 static int fbufputc(int c)
@@ -365,26 +285,11 @@ static int fbufputc(int c)
     return c;
 }
 
-#ifdef EMXANSI
-void crnl(int n)
-{
-    int off = (cy + n) - bottom_margin;
-    if (off < 0 || !visual) off = 0;
-    bufputnc('\n', n - off);
-    if (off) {
-        bufflush();
-        VioScrollUp(top_margin-1, 0, bottom_margin-1, columns, off, " \x07", 0);
-        bufputc('\r');
-    }
-}
-#endif
 
 void dobell(int n)
 {
-#if TF_QT
     if (beep && n > 0) tfq_bell();
     return;
-#endif
     if (beep) {
         while (n--) bufputs(bell);
         bufflush();
@@ -424,15 +329,9 @@ void init_output(void)
     /* Window size: clear defaults, then try:
      * environment, ioctl TIOCGWINSZ, termcap, defaults.
      */
-#if TF_QT
     lines = tfq_lines();
     columns = tfq_columns();
     (void)str;
-#else
-    lines = ((str = getvar("LINES"))) ? atoi(str) : 0;
-    columns = ((str = getvar("COLUMNS"))) ? atoi(str) : 0;
-    if (lines <= 0 || columns <= 0) get_window_size();
-#endif
     init_line_numbers();
     top_margin = 1;
     bottom_margin = lines;
@@ -457,143 +356,10 @@ void init_output(void)
 
 static void init_term(void)
 {
-#if TERMCAP
-    int i;
-    /* Termcap entries are supposed to fit in 1024 bytes.  But, if a 'tc'
-     * field is present, some termcap libraries will just append the second
-     * entry to the original.  Also, some overzealous versions of tset will
-     * also expand 'tc', so there might be *2* entries appended to the
-     * original.  And, newer termcap databases have additional fields (e.g.,
-     * linux adds 'li' and 'co'), so it could get even longer.  To top it all
-     * off, some termcap libraries don't do any length checking in tgetent().
-     * We should be safe with 4096.
-     */
-    char termcap_entry[4096];
-    /* termcap_buffer will hold at most 1 copy of any field; 1024 is enough. */
-    static char termcap_buffer[1024];
-    char *area = termcap_buffer;
 
-    have_attr = 0;
-    can_have_visual = FALSE;
-    can_have_expnonvis = FALSE;
-    clear_screen = clear_to_eos = clear_to_eol = NULL;
-    set_scroll_region = insert_line = delete_line = NULL;
-    delete_char = insert_char = insert_start = insert_end = NULL;
-    enter_ca_mode = exit_ca_mode = cursor_address = NULL;
-    keypad_on = keypad_off = NULL;
-    standout = underline = reverse = flash = dim = bold = bell = NULL;
-    standout_off = underline_off = attr_off = attr_on = NULL;
-
-    {
-	/* Sanity check:  a valid termcap entry should end in ':'.  In
-	 * particular, csh and tcsh put a limit of 1023 bytes on the TERMCAP
-	 * variable, which may cause libpcap to give us garbage.  (I really
-	 * hate it when people blame tf for a bug in another program,
-	 * especially when it's the evil csh or tcsh.)
-	 */
-	const char *str, *shell;
-	int len, is_csh;
-	if ((str = getvar("TERMCAP")) && (len = strlen(str)) > 0) {
-	    is_csh = ((shell = getenv("SHELL")) && smatch("*csh", shell) == 0);
-	    if (str[len-1] != ':') {
-		wprintf("unsetting invalid TERMCAP variable%s.",
-		    is_csh ?  ", which appears to have been corrupted by your "
-		    "broken *csh shell" : "");
-		unsetvar(ffindglobalvar("TERMCAP"));
-	    } else if (len == 1023 && (!getenv("TF_FORCE_TERMCAP")) && is_csh) {
-		wprintf("unsetting the TERMCAP environment variable because "
-		    "it looks like it has been truncated by your broken *csh "
-		    "shell.  To force TF to use TERMCAP, restart TF with the "
-		    "TF_FORCE_TERMCAP environment variable set.");
-		unsetvar(ffindglobalvar("TERMCAP"));
-	    }
-	}
-    }
-
-    if (!TERM || !*TERM) {
-        wprintf("TERM undefined.");
-    } else if (tgetent(termcap_entry, TERM) <= 0) {
-        wprintf("\"%s\" terminal unsupported.", TERM);
-    } else {
-        if (columns <= 0) columns = tgetnum("co");
-        if (lines   <= 0) lines   = tgetnum("li");
-
-        clear_screen         = tgetstr("cl", &area);
-        clear_to_eol         = tgetstr("ce", &area);
-        clear_to_eos         = tgetstr("cd", &area);
-        enter_ca_mode        = tgetstr("ti", &area);
-        exit_ca_mode         = tgetstr("te", &area);
-        cursor_address       = tgetstr("cm", &area);
-        set_scroll_region    = tgetstr("cs", &area);
-        delete_char          = tgetstr("dc", &area);
-        insert_char          = tgetstr("ic", &area);
-        insert_start         = tgetstr("im", &area);
-        insert_end           = tgetstr("ei", &area);
-        insert_line          = tgetstr("al", &area);
-        delete_line          = tgetstr("dl", &area);
-        keypad_on            = tgetstr("ks", &area);
-        keypad_off           = tgetstr("ke", &area);
-
-        bell		= tgetstr("bl", &area);
-        underline	= tgetstr("us", &area);
-        reverse		= tgetstr("mr", &area);
-        flash		= tgetstr("mb", &area);
-        dim		= tgetstr("mh", &area);
-        bold		= tgetstr("md", &area);
-        standout	= tgetstr("so", &area);
-        underline_off	= tgetstr("ue", &area);
-        standout_off	= tgetstr("se", &area);
-        attr_off	= tgetstr("me", &area);
-        attr_on		= tgetstr("sa", &area);
-
-        if (!attr_off) {
-            /* can't exit all attrs, but maybe can exit underline/standout */
-            reverse = flash = dim = bold = NULL;
-            if (!underline_off) underline = NULL;
-            if (!standout_off) standout = NULL;
-        }
-
-        for (i = 0; i < N_KEYCODES; i++) {
-            keycodes[i].code = tgetstr(keycodes[i].capname, &area);
-#if 0
-            fprintf(stderr, "(%2s) %-12s = %s\n",
-                keycodes[i].capname, keycodes[i].name,
-                keycodes[i].code ? ascii_to_print(keycodes[i].code)->data : "NULL");
-#endif
-        }
-
-	if (!keypad_off) keypad_on = NULL;
-
-        if (strcmp(TERM, "xterm") == 0) {
-#if 0	    /* Now that tf has virtual screens, the secondary buffer is ok. */
-            enter_ca_mode = exit_ca_mode = NULL; /* Avoid secondary buffer. */
-#endif
-            /* Many old "xterm" termcaps mistakenly omit "cs". */
-            if (!set_scroll_region)
-                set_scroll_region = "\033[%i%d;%dr";
-        }
-        if (strcmp(TERM, "linux") == 0) {
-            /* Many "linux" termcaps mistakenly omit "ks" and "ke". */
-            if (!keypad_on && !keypad_off) {
-		keypad_on = "\033[?1h\033=";
-		keypad_off = "\033[?1l\033>";
-	    }
-        }
-    }
-
-    if (!bell) bell = "\007";
-
-#ifdef EMXANSI
-    VioSetAnsi(1,0);                   /* ensure ansi-mode */
-#endif /* EMXANSI */
-
-#endif /* TERMCAP */
-
-#if 1
     /* The insert_start code in iput() is apparently buggy.  Until it is
      * fixed, we ignore the insert_start capability. */
     insert_start = NULL;
-#endif
     if (!insert_end) insert_start = NULL;
 
     if (columns <= 0) columns = DEFAULT_COLUMNS;
@@ -616,13 +382,9 @@ static void init_term(void)
 static void setscroll(int top, int bottom)
 {
     if (top_margin == top && bottom_margin == bottom) return; /* optimization */
-#ifdef EMXANSI
-    bufflush();
-#else
     if (!set_scroll_region) return;
     tpgoto(set_scroll_region, (bottom), (top));
     cx = cy = -1;   /* cursor position is undefined */
-#endif
     bottom_margin = bottom;
     top_margin = top;
     if (top != 1 || bottom != lines) set_refresh_pending(REF_PHYSICAL);
@@ -674,37 +436,19 @@ static void clear_line(void)
     }
 }
 
-#if TERMCAP
-/* in case broken lib defines a putchar macro but not a putchar function */
-/* Note: WATCOM compiler (QNX) has a function named fputchar. */
-static int func_putchar(int c)
-{
-    return putchar(c);
-}
-#endif
 
 static void tdirectputs(const char *str)
 {
-#if TF_QT
     (void)str;	/* no terminal */
     return;
-#endif
     if (str)
-#if TERMCAP
-        tputs(str, 1, func_putchar);
-#else
         puts(str);
-#endif
 }
 
 static void tbufputs(const char *str)
 {
     if (str)
-#if TERMCAP
-        tputs(str, 1, fbufputc);
-#else
         bufputs(str);
-#endif
 }
 
 const char *get_keycode(const char *name)
@@ -738,7 +482,6 @@ void setup_screen(void)
         prompt = display_screen->paused ? moreprompt : fgprompt();
 	old_ix = -1;
 
-#ifdef SCREEN
     } else {
         prompt = fgprompt();
 	if (isize + status_height + 2 > lines) {
@@ -750,9 +493,6 @@ void setup_screen(void)
 	    }
 	}
 	init_line_numbers();
-#if 0
-        outcount = out_bot - out_top + 1;
-#endif
         if (enter_ca_mode) tp(enter_ca_mode);
     
         if (scroll && !(has_scroll_region || (insert_line && delete_line))) {
@@ -762,7 +502,6 @@ void setup_screen(void)
         ix = iendx = oy = 1;
         iy = iendy = istarty = in_top;
         ipos();
-#endif
     }
 
     if (keypad && keypad_on)
@@ -1864,10 +1603,6 @@ static int format_statusfield(StatusField *field)
         clock_update.tv_sec = sec + 60 - local->tm_sec;
     }
 
-#if 0
-    if (field->var && !field->var->status)   /* var was unset */
-        field->var = NULL;
-#endif
     output_disabled--;
     return width;
 }
@@ -1895,11 +1630,9 @@ static void display_status_segment(int row, int start, int width)
     }
 }
 
-#if TF_QT
 /* There is no screen to draw on: a change marks the status line, and
  * tfq_flush_status() formats it once and hands it to the GUI. */
 static int status_dirty = 1;
-#endif
 
 void update_status_field(Var *var, stat_id_t internal)
 {
@@ -1908,12 +1641,10 @@ void update_status_field(Var *var, stat_id_t internal)
     int row, column, width;
     int count = 0;
 
-#if TF_QT
     if (var && var->statusattrs && !ch_attr(var))
 	return; /* error */
     status_dirty = 1;
     return;
-#endif
     if (screen_mode < 1) return;
 
     if (var && var->statusattrs) {
@@ -1978,10 +1709,8 @@ int display_status_line(void)
 {
     int row;
 
-#if TF_QT
     status_dirty = 1;
     return 1;
-#endif
     if (screen_mode < 1) return 0;
 
     for (row = 0; row < status_height; row++) {
@@ -2096,13 +1825,11 @@ int ch_visual(Var *var)
 	alert_len = 0;
     } else if (var == &special_var[VAR_isize]) {      /* %isize changed */
         need_redraw = resized = visual;
-#ifdef SCREEN
     } else {                              /* SIGWINCH */
         need_redraw = 1;
 	resized = 1;
         cx = cy = -1;  /* unknown */
         top_margin = bottom_margin = -1;  /* unknown */
-#endif
     }
 
     if (need_redraw)
@@ -2118,9 +1845,7 @@ int ch_status_height(Var *var)
 	eprintf("%s must be <= %d", var->val.name, max_status_height);
 	return 0;
     }
-#if TF_QT
     status_dirty = 1;
-#endif
     if (visual) redraw();
     transmit_window_size();
     return 1;
@@ -2157,14 +1882,12 @@ void fix_screen(void)
 	tp(keypad_off);
     if (screen_mode <= 0) {
         clear_line();
-#ifdef SCREEN
     } else {
 	top_margin = bottom_margin = -1;  /* force scroll region reset */
         setscroll(1, lines);
         clear_lines(stat_top, lines);
         xy(1, stat_top);
         if (exit_ca_mode) tp(exit_ca_mode);
-#endif
     }
     cx = cy = -1;
     bufflush();
@@ -2801,19 +2524,6 @@ static void attributes_on(attr_t attrs)
     if (attrs & F_HILITE)
         attrs |= hiliteattr;
 
-#if 0
-    if (attr_on) {
-        /* standout, underline, reverse, blink, dim, bold, blank, prot., ACS */
-        tp(tparm(attr_on, 
-            (have_attr & attrs & F_BOLD && !bold),
-            (have_attr & attrs & F_UNDERLINE),
-            (have_attr & attrs & F_REVERSE),
-            (have_attr & attrs & F_FLASH),
-            (have_attr & attrs & F_DIM),
-            (have_attr & attrs & F_BOLD && bold),
-            0, 0, 0));
-        } else
-#endif
     {
         /* Some emulators only show the last, so we do most important last. */
         if (have_attr & attrs & F_DIM)       tp(dim);
@@ -3153,7 +2863,6 @@ void screenout(conString *line)
     oflush();
 }
 
-#if TF_QT
 /* Send one logical line (or a prompt; NULL clears it) to the GUI, with each
  * byte's effective attributes, the way hwrite() would draw them. */
 void tfq_emit(const char *world, conString *line, int prompt)
@@ -3255,7 +2964,6 @@ static const char *screen_world(Screen *screen)
 	if (w->screen == screen) return w->name;
     return "";
 }
-#endif
 
 void enscreen(Screen *screen, conString *line)
 {
@@ -3265,9 +2973,7 @@ void enscreen(Screen *screen, conString *line)
         line->attrs &= ~F_HWRITE;
     if (line->attrs & F_GAG && gag)
         return;
-#if TF_QT
     tfq_emit(screen_world(screen), line, 0);
-#endif
 
     if (!screen->pline.head) { /* initialize wrap state */
 	screen->scr_wrapflag = wrapflag;
@@ -3313,10 +3019,8 @@ void oflush(void)
                 }
             }
             if (screen_mode < 1) output_novisual(pl);
-#ifdef SCREEN
             else if (scroll) output_scroll(pl);
             else output_noscroll(pl);
-#endif
             set_refresh_pending(REF_PHYSICAL);
             bufflush();
         }
@@ -3346,7 +3050,6 @@ static void output_novisual(PhysLine *pl)
     crnl(1);  cx = 1; cy++;
 }
 
-#ifdef SCREEN
 static void output_noscroll(PhysLine *pl)
 {
     setscroll(1, lines);   /* needed after scroll_input(), etc. */
@@ -3371,7 +3074,6 @@ static void output_scroll(PhysLine *pl)
     }
     hwrite(pl->str, pl->start, pl->len, pl->indent);
 }
-#endif
 
 void hide_screen(Screen *screen)
 {
@@ -3492,24 +3194,4 @@ void switch_screen(int quiet)
     }
 }
 
-#if USE_DMALLOC
-void free_output(void)
-{
-    int row;
-
-    tfclose(tfscreen);
-    tfclose(tfalert);
-    free_screen(default_screen);
-    fg_screen = default_screen = NULL;
-    Stringfree(outbuf);
-    for (row = 0; row < max_status_height; row++) {
-	Stringfree(status_line[row]);
-	while (statusfield_list[row]->head)
-	    free_statusfield(unlist(statusfield_list[row]->head,
-		statusfield_list[row]));
-    }
-
-    pfreepool(PhysLine, plpool, str);
-}
-#endif
 

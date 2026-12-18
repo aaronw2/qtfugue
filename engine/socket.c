@@ -19,53 +19,10 @@ static const char RCSid[] = "$Id: socket.c,v 35004.288 2007/01/13 23:12:39 kkeys
  ***************************************************************/
 
 #include "tfconfig.h"
-#if TF_QT
 # include "tfqt.h"
 # if HAVE_MCCP
 #  include <zlib.h>
 # endif
-#else /* !TF_QT */
-#include <sys/types.h>
-#if HAVE_SYS_SELECT_H
-# include <sys/select.h>
-#endif
-/* #include <sys/time.h> */
-#include <fcntl.h>
-#include <sys/file.h>	/* for FNONBLOCK on SVR4, hpux, ... */
-#include <sys/socket.h>
-#include <signal.h>	/* for killing resolver child process */
-
-#if HAVE_SSL
-# include <openssl/ssl.h>
-# include <openssl/err.h>
-    SSL_CTX *ssl_ctx;
-#endif
-
-#ifdef NETINET_IN_H
-# include NETINET_IN_H
-#else
-/* Last resort - we'll assume the "normal" stuff. */
-struct in_addr {
-	unsigned long	s_addr;
-};
-struct sockaddr_in {
-	short		sin_family;
-	unsigned short	sin_port;
-	struct in_addr	sin_addr;
-	char		sin_zero[8];
-};
-#define	htons(x)	(x)	/* assume big-endian machine */
-#endif
-
-#ifdef ARPA_INET_H
-# include ARPA_INET_H
-#endif
-
-#if HAVE_MCCP
-# include <zlib.h>
-#endif
-
-#endif /* !TF_QT */
 #include "port.h"
 #include "tf.h"
 #include "util.h"
@@ -87,199 +44,7 @@ struct sockaddr_in {
 #include "signals.h"
 #include "variable.h"	/* set_var_by_*() */
 
-#if TF_QT
-/* The Qt side owns sockets, name lookup and SSL (tfqt.h): none of the system
- * socket API, nonblocking-connect or resolver-process machinery is needed. */
-# undef ENABLE_INET6
-# define ENABLE_INET6 1		/* Qt resolves and connects over IPv6 too */
-# undef HAVE_SSL
-# define HAVE_SSL 0		/* SSL is done by QSslSocket, not OpenSSL */
-# define TF_NONBLOCK 0
-# undef SOCKS
-# define SOCKS 0
-#else /* !TF_QT */
-#ifdef _POSIX_VERSION
-# include <sys/wait.h>
-#endif
-
-#if !defined(AF_INET6) || !defined(IN6_ADDR) || !HAVE_GETADDRINFO
-# undef ENABLE_INET6
-# define ENABLE_INET6 0
-#endif
-
-#ifndef INET_ADDRSTRLEN
-#define INET_ADDRSTRLEN 16
-#endif
-#ifndef INET6_ADDRSTRLEN
-#define INET6_ADDRSTRLEN 46
-#endif
-
-#ifdef PLATFORM_OS2
-# define NONBLOCKING_GETHOST
-#endif
-
-#ifdef PLATFORM_UNIX
-# ifndef __CYGWIN32__
-#  if HAVE_WAITPID
-#   define NONBLOCKING_GETHOST
-#  endif
-# endif
-#endif
-
-#include NETDB_H
-
-#if !HAVE_GAI_STRERROR || !defined(AI_NUMERICHOST) || !defined(EAI_SERVICE)
-  /* System's implementation is incomplete.  Avoid it. */
-# undef HAVE_GETADDRINFO
-#endif
-
-#define TF_EAI_ADDRFAMILY  -1 /* address family for hostname not supported */
-#define TF_EAI_AGAIN       -2 /* temporary failure in name resolution */
-#define TF_EAI_BADFLAGS    -3 /* invalid value for ai_flags */
-#define TF_EAI_FAIL        -4 /* non-recoverable failure in name resolution */
-#define TF_EAI_FAMILY      -5 /* ai_family not supported */
-#define TF_EAI_MEMORY      -6 /* memory allocation failure */
-#define TF_EAI_NODATA      -7 /* no address associated with hostname */
-#define TF_EAI_NONAME      -8 /* hostname nor servname provided, or not known */
-#define TF_EAI_SERVICE     -9 /* servname not supported for ai_socktype */
-#define TF_EAI_SOCKTYPE   -10 /* ai_socktype not supported */
-#define TF_EAI_SYSTEM     -11 /* system error returned in errno */
-#define TF_EAI_BADHINTS   -12
-#define TF_EAI_PROTOCOL   -13
-#define TF_EAI_MAX        -14
-
-static const char *tf_gai_errlist[] = {
-    "Error 0",
-    "address family for hostname not supported",
-    "temporary failure in name resolution",
-    "invalid value for ai_flags",
-    "non-recoverable failure in name resolution",
-    "ai_family not supported",
-    "memory allocation failure",
-    "no address associated with hostname",
-    "hostname nor servname provided, or not known",
-    "unknown service (port) name",
-    "ai_socktype not supported",
-    "system error returned in errno",
-};
-
-#if HAVE_GETADDRINFO
-/* The standard message for EAI_SERVICE is horrible.  We override it. */
-# define gai_strerror(err) \
-    ((err) == EAI_SERVICE ? tf_gai_errlist[-TF_EAI_SERVICE] : (gai_strerror)(err))
-
-#else /* !HAVE_GETADDRINFO */
-/* Partial implementation of getaddrinfo() and friends */
-# define addrinfo tfaddrinfo
-# define getaddrinfo tfgetaddrinfo
-# define freeaddrinfo tffreeaddrinfo
-
-struct tfaddrinfo {
-    int     ai_flags;     /* AI_PASSIVE, AI_CANONNAME, AI_NUMERICHOST */
-    int     ai_family;    /* PF_xxx */
-    int     ai_socktype;  /* SOCK_xxx */
-    int     ai_protocol;  /* 0 or IPPROTO_xxx for IPv4 and IPv6 */
-    size_t  ai_addrlen;   /* length of ai_addr */
-    char   *ai_canonname; /* canonical name for nodename */
-    struct sockaddr  *ai_addr; /* binary address */
-    struct addrinfo  *ai_next; /* next structure in linked list */
-};
-
-#define AI_NUMERICHOST  0x00000004 /* prevent name resolution */
-#define AI_ADDRCONFIG   0x00000400 /* only if any address is assigned */
-
-# if !HAVE_HSTRERROR
-static const char *h_errlist[] = {
-    "Error 0",
-    "Unknown host",
-    "Host name lookup failure",
-    "Unknown server error",
-    "No address associated with name"
-};
-#  define hstrerror(err)  ((err) <= 4 ? h_errlist[(err)] : "unknown error")
-# endif /* !HAVE_HSTRERROR */
-
-#if HAVE_H_ERRNO
-  /* extern int h_errno; */ /* this could conflict */
-#elif !defined(h_errno)
-# define h_errno 1
-#endif
-
-# define gai_strerror(err) ((err) < 0 ? tf_gai_errlist[-(err)] : hstrerror(err))
-
-#endif /* !HAVE_GETADDRINFO */
-
-#ifdef NONBLOCKING_GETHOST
-# ifndef PLATFORM_OS2
-#  include <sys/uio.h> /* child uses writev() */
-# endif
-  static void waitforhostname(int fd, const char *name, const char *port);
-  static int nonblocking_gethost(const char *name, const char *port,
-      struct addrinfo **addrs, pid_t *pidp, const char **what);
-#endif
-
-#ifndef INADDR_NONE
-# define INADDR_NONE 0xffffffff     /* should be in <netinet/in.h> */
-#endif
-
-
-/* Nonblocking connect.
- * Legend for comment columns:
- *      W = works, N = not defined, F = defined but fails, ? = unknown
- * Nonblocking connect will work on a system if the column contains a 'W'
- * and there is no 'F' above it; 'N' does not matter.  The order of the
- * tests is arranged to keep the 'F's below the 'W's.
- *
- *                                                        S
- *                                                        o
- *                                      P           L  S  l     H
- *                                      O     S     i  u  a  I  P
- *                                      S  B  Y  A  n  n  r  R  /
- *                                      I  S  S  I  u  O  i  I  U
- *                                      X  D  V  X  x  S  s  X  X
- */
-#ifdef FNONBLOCK                     /* N  ?  W  W  N  ?  W  W  W */
-# define TF_NONBLOCK FNONBLOCK
-#else
-# ifdef O_NONBLOCK                   /* W  ?  ?  W  W  ?  W  W  ? */
-#  define TF_NONBLOCK O_NONBLOCK
-# else
-#  ifdef FNDELAY                     /* ?  W  ?  F  W  ?  W  W  ? */
-#   define TF_NONBLOCK FNDELAY
-#  else
-#   ifdef O_NDELAY                   /* ?  W  ?  F  W  ?  W  W  ? */
-#    define TF_NONBLOCK O_NDELAY
-#   else
-#    ifdef FNBIO                     /* ?  ?  W  N  N  F  N  N  ? */
-#     define TF_NONBLOCK FNBIO
-#    else
-#     ifdef FNONBIO                  /* ?  ?  ?  N  N  F  N  N  ? */
-#      define TF_NONBLOCK FNONBIO
-#     else
-#      ifdef FNONBLK                 /* ?  ?  ?  N  N  ?  N  W  ? */
-#       define TF_NONBLOCK FNONBLK
-#      else
-#       define TF_NONBLOCK 0
-#      endif
-#     endif
-#    endif
-#   endif
-#  endif
-# endif
-#endif
-
-
-#ifdef TF_AIX_DECLS
-extern int connect(int, struct sockaddr *, int);
-#endif
-
-#if SOCKS
-# ifndef SOCKS_NONBLOCK
-#  define TF_NONBLOCK 0
-# endif
-#endif
-
-#endif /* !TF_QT */
+/* The Qt side owns sockets, name lookup and SSL (tfqt.h). */
 
 /* connection states */
 typedef enum {
@@ -333,14 +98,8 @@ typedef struct Sock {		/* an open connection to a server */
     struct timeval time[2];	/* time of last receive/send */
     char fsastate;		/* parser finite state automaton state */
     char substate;		/* parser fsa state for telnet subnegotiation */
-#if !TF_QT
-    pid_t pid;			/* OS pid of name resolution process */
-#endif
 #if HAVE_MCCP
     z_stream *zstream;		/* state of compressed stream */
-#endif
-#if HAVE_SSL
-    SSL *ssl;			/* SSL state */
 #endif
 } Sock;
 
@@ -352,21 +111,8 @@ typedef struct {
 static Sock *find_sock(const char *name);
 static void  wload(World *w);
 static int   fg_sock(Sock *sock, int quiet);
-#if !TF_QT
-static int   get_host_address(Sock *sock, const char **what, int *errp);
-#endif
-#if !HAVE_GETADDRINFO
-static int   tfgetaddrinfo(const char *nodename, const char *port,
-	     const struct addrinfo *hints, struct addrinfo **res);
-#endif
 static int   opensock(World *world, int flags);
-#if !TF_QT
-static int   openconn(Sock *new);
-#endif
 static int   establish(Sock *new);
-#if 0
-static void  fg_live_sock(void);
-#endif
 static void  nuke_dead_socks(void);
 static void  nukesock(Sock *sock);
 static void  handle_prompt(String *str, int offset, int confirmed);
@@ -404,13 +150,6 @@ static void  killsock(Sock *sock);
 
 #define SPAM (4*1024)		/* break loop if this many chars are received */
 
-#if !TF_QT
-static fd_set readers;		/* input file descriptors */
-static fd_set active;		/* active file descriptors */
-static fd_set writers;		/* pending connections */
-static fd_set connected;	/* completed connections */
-static unsigned int nfds;	/* max # of readers/writers */
-#endif /* !TF_QT */
 static Sock *hsock = NULL;	/* head of socket list */
 static Sock *tsock = NULL;	/* tail of socket list */
 static Sock *fsock = NULL;	/* foreground socket */
@@ -493,16 +232,12 @@ Sock *xsock = NULL;		/* current (transmission) socket */
 int quit_flag = FALSE;		/* Are we all done? */
 int active_count = 0;		/* # of (non-current) active sockets */
 String *incoming_text = NULL;
-const int feature_IPv6 = ENABLE_INET6 - 0;
+const int feature_IPv6 = 1;
 const int feature_MCCPv1 = HAVE_MCCP - 0;
 const int feature_MCCPv2 = HAVE_MCCP - 0;
-#if TF_QT
 const int feature_ssl = 1;	/* QSslSocket; a connection fails cleanly if
 				 * Qt has no TLS backend */
-#else
-const int feature_ssl = HAVE_SSL - 0;
-#endif
-const int feature_SOCKS = SOCKS - 0;
+const int feature_SOCKS = 0;
 
 static const char *CONFAIL_fmt = "%% Connection to %s failed: %s: %s";
 static const char *ICONFAIL_fmt = "%% Intermediate connection to %s failed: %s: %s";
@@ -528,105 +263,15 @@ do { \
     do_hook(H_DISCONNECT, "%% Connection to %s closed: %s: %s", "%s %s: %s", \
 	where, what, why)
 
-#if HAVE_SSL
-static void ssl_err(const char *str)
-{
-    unsigned long e;
-    while ((e = ERR_get_error()))
-	eprintf("%s: %s", str, ERR_error_string(e, NULL));
-}
-
-static void ssl_io_err(Sock *sock, int ret, int hook)
-{
-    /* NB: sock->addr may have already been changed by setupnextconn() */
-    int err;
-    const char *fmt;
-
-    flushxsock();
-
-    switch (hook) {
-    case H_CONFAIL: fmt = CONFAIL_fmt; break;
-    case H_ICONFAIL: fmt = ICONFAIL_fmt; break;
-    case H_DISCONNECT: fmt = "%% Connection to %s closed: %s: %s"; break;
-    }
-
-#define ssl_io_err_hook(what, why) \
-    do_hook(hook, fmt, "%s %s %s", xsock->world->name, what, why);
-
-    err = SSL_get_error(sock->ssl, ret);
-    switch (err) {
-    case SSL_ERROR_NONE:
-	break;
-    case SSL_ERROR_ZERO_RETURN:
-	ssl_io_err_hook("SSL", "SSL_ERROR_ZERO_RETURN");
-	break;
-    case SSL_ERROR_WANT_READ:
-	ssl_io_err_hook("SSL", "SSL_ERROR_WANT_READ");
-	break;
-    case SSL_ERROR_WANT_WRITE:
-	ssl_io_err_hook("SSL", "SSL_ERROR_WANT_WRITE");
-	break;
-    case SSL_ERROR_WANT_CONNECT:
-	ssl_io_err_hook("SSL", "SSL_ERROR_WANT_CONNECT");
-	break;
-    case SSL_ERROR_SYSCALL:
-	if (ret == 0) {
-	    ssl_io_err_hook("SSL/system", "invalid EOF");
-	} else if (ret == -1) {
-	    ssl_io_err_hook("SSL/system", strerror(errno));
-	} else {
-	    while ((err = ERR_get_error())) {
-		ssl_io_err_hook("SSL/system", ERR_error_string(err, NULL));
-	    }
-	}
-	break;
-    case SSL_ERROR_SSL:
-	while ((err = ERR_get_error())) {
-	    ssl_io_err_hook("SSL/lib", ERR_error_string(err, NULL));
-	}
-	break;
-    }
-}
-
-static void init_ssl(void)
-{
-    SSL_load_error_strings();
-    SSL_library_init();
-    /* XXX seed PRNG */
-    ssl_ctx = SSL_CTX_new(SSLv23_client_method());
-    if (!ssl_ctx) {
-	ssl_err("SSL_CTX_new");
-	return;
-    }
-    if (!SSL_CTX_set_cipher_list(ssl_ctx, "ALL")) {
-	ssl_err("SSL_CTX_set_cipher_list");
-	return;
-    }
-}
-#endif
 
 /* initialize socket.c data */
 void init_sock(void)
 {
     int i;
 
-#if TF_QT
     /* Qt resolves names and connects in the background */
     set_var_by_id(VAR_async_conn, 1);
     set_var_by_id(VAR_async_name, 1);
-#else
-    FD_ZERO(&readers);
-    FD_ZERO(&active);
-    FD_ZERO(&writers);
-    FD_ZERO(&connected);
-    FD_SET(STDIN_FILENO, &readers);
-    nfds = 1;
-
-    set_var_by_id(VAR_async_conn, !!TF_NONBLOCK);
-#ifdef NONBLOCKING_GETHOST
-    set_var_by_id(VAR_async_name, 1);
-#endif
-#endif
 
     for (i = 0; i < 0x100; i++) telnet_label[i] = NULL;
 
@@ -666,9 +311,6 @@ void init_sock(void)
     telnet_label[(UCHAR)TN_DONT]	= "DONT";
     telnet_label[(UCHAR)TN_IAC]		= "IAC";
 
-#if HAVE_SSL
-    init_ssl();
-#endif
 }
 
 #define set_min_earliest(tv) \
@@ -680,11 +322,10 @@ void init_sock(void)
 
 /* main_loop
  * Here we mostly sit in select(), waiting for something to happen.
- * The select timeout is set for the earliest process, mail check,
+ * The select timeout is set for the earliest process,
  * or refresh event.  Signal processing and garbage collection is
  * done at the beginning of each loop, where we're in a "clean" state.
  */
-#if TF_QT
 /* Make <name> the foreground world before running a line typed in its tab,
  * so the line goes where the user typed it.  A tab whose world has no
  * socket (never connected, or gone) gets no world, never another world's. */
@@ -883,275 +524,6 @@ void main_loop(void)
     }
 }
 
-#else /* !TF_QT */
-void main_loop(void)
-{
-    static struct timeval now, earliest;    /* static, for recursion */
-    Sock *sock = NULL;		/* loop index */
-    static int count;		/* select count; remembered across recursion */
-    int received;
-    Sock *stopsock;
-    static int depth = 0;
-    struct timeval tv, *tvp;
-    struct timeval refresh_tv;
-    STATIC_STRING(low_memory_msg,
-	"% WARNING: memory is low.  Try reducing history sizes.", 0);
-
-    depth++;
-    while (!quit_flag) {
-        if (depth > 1 && interrupted()) break;
-
-        /* deal with pending signals */
-        /* at loop beginning in case of signals before main_loop() */
-        process_signals();
-
-        /* run processes */
-        /* at loop beginning in case of processes before main_loop() */
-        gettime(&now);
-        if (proctime.tv_sec && tvcmp(&proctime, &now) <= 0)
-	    runall(0, NULL); /* run timed processes */
-
-        if (low_memory_warning) {
-            low_memory_warning = 0;
-	    tfputline(low_memory_msg, tferr);
-        }
-
-        if (quit_flag) break;
-
-        /* figure out when next event is so select() can timeout then */
-        gettime(&now);
-        earliest = proctime;
-#if 1 /* XXX debugging */
-	{
-	    Sock *s;
-	    int n = 0;
-	    for (s = hsock; s; s = s->next)
-		if (s->queue.list.head) n++;
-	    if (n != socks_with_lines) {
-		internal_error(__FILE__, __LINE__,
-		    "socks_with_lines (%d) is not correct (%d)!",
-		    socks_with_lines, n);
-		socks_with_lines = n;
-	    }
-	}
-#endif
-	if (socks_with_lines)
-	    earliest = now;
-        if (maillist && tvcmp(&maildelay, &tvzero) > 0) {
-            if (tvcmp(&now, &mail_update) >= 0) {
-                check_mail();
-                tvadd(&mail_update, &now, &maildelay);
-            }
-	    set_min_earliest(mail_update);
-        }
-        if (visual && alert_timeout.tv_sec > 0) {
-            if (tvcmp(&alert_timeout, &now) < 0) {
-		clear_alert();
-	    } else {
-		set_min_earliest(alert_timeout);
-            }
-	}
-        if (visual && clock_update.tv_sec > 0) {
-            if (now.tv_sec >= clock_update.tv_sec)
-                update_status_field(NULL, STAT_CLOCK);
-	    set_min_earliest(clock_update);
-        }
-        if (prompt_timeout.tv_sec > 0) {
-	    set_min_earliest(prompt_timeout);
-	}
-
-        /* flush pending display_screen output */
-        /* must be after all possible output and before select() */
-        oflush();
-
-        if (pending_input || pending_line) {
-            tvp = &tv;
-            tv = tvzero;
-        } else if (earliest.tv_sec) {
-            tvp = &tv;
-            if (tvcmp(&earliest, &now) <= 0) {
-                tv = tvzero;
-            } else {
-                tvsub(&tv, &earliest, &now);
-#if !HAVE_GETTIMEOFDAY
-                /* We can't read microseconds, so we get within the right
-                 * second and then start polling. */
-                if (proctime.tv_sec) {
-                    if ((--tv.tv_sec) == 0)
-                        tv.tv_usec = PROC_WAIT;
-                }
-#endif
-            }
-        } else tvp = NULL;
-
-        if (need_refresh) {
-            if (!visual) {
-                refresh_tv.tv_sec = refreshtime / 1000000;
-                refresh_tv.tv_usec = refreshtime % 1000000;
-            } else {
-                refresh_tv = tvzero;
-            }
-
-            if (!tvp || refresh_tv.tv_sec < tvp->tv_sec ||
-                (refresh_tv.tv_sec == tvp->tv_sec &&
-                refresh_tv.tv_usec < tvp->tv_usec))
-            {
-                tvp = &refresh_tv;
-            }
-        }
-
-        if (visual && need_more_refresh) {
-            if (!tvp || 1 < tvp->tv_sec ||
-                (1 == tvp->tv_sec && 0 < tvp->tv_usec))
-            {
-                refresh_tv.tv_sec = 1;
-                refresh_tv.tv_usec = 0;
-                tvp = &refresh_tv;
-            }
-        }
-
-        /* Wait for next event.
-         *   descriptor read:	user input, socket input, or /quote !
-         *   descriptor write:	nonblocking connect()
-         *   timeout:		time for runall() or do_refresh()
-         * Note: if the same descriptor appears in more than one fd_set, some
-         * systems count it only once, some count it once for each occurance.
-         */
-        active = readers;
-        connected = writers;
-        count = tfselect(nfds, &active, &connected, NULL, tvp);
-
-        if (count < 0) {
-            /* select() must have exited due to error or interrupt. */
-            if (errno != EINTR) core(strerror(errno), __FILE__, __LINE__, 0);
-            /* In case we're in a kb tfgetS(), clear things for parent loop. */
-            FD_ZERO(&active);
-            FD_ZERO(&connected);
-	    /* In case the dreaded solaris select bug caused tf to remove stdin
-	     * from readers, user will probably panic and hit ^C, so we add
-	     * stdin back to readers, and recover. */
-	    FD_SET(STDIN_FILENO, &readers);
-
-        } else {
-            if (count == 0) {
-                /* select() must have exited due to timeout. */
-                do_refresh();
-            }
-
-            /* check for user input */
-            if (pending_input || FD_ISSET(STDIN_FILENO, &active)) {
-                if (FD_ISSET(STDIN_FILENO, &active)) count--;
-                do_refresh();
-                if (!handle_keyboard_input(FD_ISSET(STDIN_FILENO, &active))) {
-                    /* input is at EOF, stop reading it */
-                    FD_CLR(STDIN_FILENO, &readers);
-                }
-            }
-
-            /* Check for socket completion/activity.  We pick up where we
-             * left off last time, so sockets near the end of the list aren't
-             * starved.  We stop when we've gone through the list once, or
-             * when we've received a lot of data (so spammy sockets don't
-             * degrade interactive response too much).
-             */
-            if (hsock) {
-                received = 0;
-                if (!sock) sock = hsock;
-                stopsock = sock;
-		/* note: count may have been zeroed by nested main_loop */
-                while (count > 0 || socks_with_lines > 0 ||
-		    prompt_timeout.tv_sec > 0)
-		{
-                    xsock = sock;
-                    if (sock->constate >= SS_OPEN) {
-                        /* do nothing */
-                    } else if (FD_ISSET(xsock->fd, &connected)) {
-                        count--;
-                        establish(xsock);
-                    } else if (FD_ISSET(xsock->fd, &active)) {
-                        count--;
-                        if (xsock->constate == SS_RESOLVING) {
-                            openconn(xsock);
-                        } else if (xsock->constate == SS_CONNECTING) {
-                            establish(xsock);
-                        } else if (xsock == fsock || background) {
-                            received += handle_socket_input(NULL, 0);
-                        } else {
-                            FD_CLR(xsock->fd, &readers);
-                        }
-                    }
-		    if (xsock->queue.list.head)
-			handle_socket_lines();
-
-		    /* If there's a partial line that's past prompt_timeout,
-		     * make it a prompt. */
-		    if (xsock->prompt_timeout.tv_sec) {
-			gettime(&now);
-			if (tvcmp(&xsock->prompt_timeout, &now) < 0) {
-			    handle_implicit_prompt();
-			}
-		    }
-
-                    sock = sock->next ? sock->next : hsock;
-		    if (sock == stopsock || received >= SPAM) break;
-                }
-
-                /* fsock and/or xsock may have changed during loop above. */
-                xsock = fsock;
-
-		if (prompt_timeout.tv_sec > 0) {
-		    /* reset global prompt timeout */
-		    Sock *psock;
-		    prompt_timeout = tvzero;
-		    for (psock = hsock; psock; psock = psock->next) {
-			schedule_prompt(psock);
-		    }
-		}
-            }
-
-#if !NO_PROCESS
-            /* other active fds must be from command /quotes. */
-            if (count) gettime(&proctime);
-#endif
-        }
-
-        if (pending_line && read_depth) {    /* end of tf read() */
-            pending_line = FALSE;
-            break;
-        }
-
-#if 0
-        if (fsock && fsock->constate >= SS_ZOMBIE && auto_fg &&
-	    !(fsock->world->screen->nnew || fsock->queue.list.head))
-	{
-            fg_live_sock();
-        }
-#endif
-
-        /* garbage collection */
-        if (depth == 1) {
-            if (sock && sock->constate == SS_DEAD) sock = NULL;
-            if (dead_socks) nuke_dead_socks(); /* at end in case of quitdone */
-            nuke_dead_macros();
-            nuke_dead_procs();
-        }
-    }
-
-    /* end of loop */
-    if (!--depth) {
-	fsock = NULL;
-	xsock = NULL;
-        while (hsock) nukesock(hsock);
-#if HAVE_SSL
-	SSL_CTX_free(ssl_ctx);
-#endif
-    }
-
-    /* If exiting recursive main_loop, count, active, and connected in the
-     * parent main_loop are invalid.  Set count to 0 to indicate that. */
-    count = 0;
-}
-#endif /* !TF_QT */
 
 int sockecho(void)
 {
@@ -1160,47 +532,25 @@ int sockecho(void)
 
 void close_all(void)
 {
-#if !TF_QT	/* the Qt build has no descriptors to close in a child */
-    while (nfds > 3)
-	close(--nfds);
-#endif
 }
 
 int is_active(int fd)
 {
-#if TF_QT
     return 0;
-#else
-    return FD_ISSET(fd, &active);
-#endif
 }
 
 void readers_clear(int fd)
 {
-#if !TF_QT
-    FD_CLR(fd, &readers);
-#endif
 }
 
 void readers_set(int fd)
 {
-#if !TF_QT
-    FD_SET(fd, &readers);
-    if (fd >= nfds) nfds = fd + 1;
-#endif
 }
 
 int tog_bg(Var *var)
 {
     Sock *sock;
-#if !TF_QT	/* main_loop() reads every socket when background is on */
-    if (background)
-        for (sock = hsock; sock; sock = sock->next)
-            if (sock->constate == SS_CONNECTED)
-                FD_SET(sock->fd, &readers);
-#else
     (void)sock;
-#endif
     return 1;
 }
 
@@ -1212,15 +562,7 @@ int tog_keepalive(Var *var)
     flags = keepalive;
     for (sock = hsock; sock; sock = sock->next) {
 	if (sock->constate != SS_CONNECTED) continue;
-#if TF_QT
 	tfq_set_keepalive(sock->fd, flags);
-#else
-	if (setsockopt(sock->fd, SOL_SOCKET, SO_KEEPALIVE, (void*)&flags,
-	    sizeof(flags)) < 0)
-	{
-	    wprintf("setsockopt KEEPALIVE: %s", strerror(errno));
-	}
-#endif
     }
     return 1;
 }
@@ -1336,10 +678,6 @@ static int fg_sock(Sock *sock, int quiet)
 	    clear_alert();
 	    sock->alert_id = 0;
 	}
-#if !TF_QT
-	if (sock->constate == SS_CONNECTED)
-	    FD_SET(sock->fd, &readers);
-#endif
         if (sock->world->screen->active) {
 	    sock->world->screen->active = 0;
             --active_count;
@@ -1347,9 +685,7 @@ static int fg_sock(Sock *sock, int quiet)
         }
         fg_screen = sock->world->screen;
 	unhide_screen(fg_screen); /* must do before hook which might oflush */
-#if TF_QT
 	tfq_world_event(sock->world->name, TFQ_WORLD_FOREGROUND);
-#endif
         world_hook((sock->constate >= SS_ZOMBIE) ?
             "---- World %s (dead) ----" : "---- World %s ----",
            sock->world->name);
@@ -1455,7 +791,6 @@ static int opensock(World *world, int flags)
     int gai_err;
     const char *what;
 
-#if TF_QT
     {
 	/* QtFugue may keep the character and password (its settings, or the
 	 * system's password manager): they replace the world's own */
@@ -1467,7 +802,6 @@ static int opensock(World *world, int flags)
 	    world->pass = *pass ? STRDUP(pass) : NULL;
 	}
     }
-#endif
 
     if (world->sock) {
         if (world->sock->constate < SS_ZOMBIE) {
@@ -1478,12 +812,6 @@ static int opensock(World *world, int flags)
 	if (world->sock->constate == SS_DEAD)
 	    dead_socks--;
         xsock = world->sock;
-#if HAVE_SSL
-	if (xsock->ssl) {
-	    SSL_free(xsock->ssl); /* killsock() closed it, but didn't free it */
-	    xsock->ssl = NULL;
-	}
-#endif
 
     } else {
         /* create and initialize new Sock */
@@ -1503,9 +831,6 @@ static int opensock(World *world, int flags)
 	xsock->myaddr = NULL;
 	xsock->addrs = NULL;
 	xsock->addr = NULL;
-#if HAVE_SSL
-	xsock->ssl = NULL;
-#endif
     }
     Stringninit(xsock->buffer, 80);  /* data must be allocated */
     Stringninit(xsock->subbuffer, 1);
@@ -1514,9 +839,6 @@ static int opensock(World *world, int flags)
     xsock->port = NULL;
     xsock->ttype = -1;
     xsock->fd = -1;
-#if !TF_QT
-    xsock->pid = -1;
-#endif
     xsock->fsastate = '\0';
     xsock->substate = '\0';
     xsock->attrs = 0;
@@ -1548,11 +870,6 @@ static int opensock(World *world, int flags)
     if (flags & CONN_AUTOLOGIN) xsock->flags |= SOCKLOGIN;
     if (world->flags & WORLD_ECHO) xsock->flags |= SOCKECHO;
     if ((flags & CONN_SSL) || (world->flags & WORLD_SSL)) {
-#if HAVE_SSL
-	xsock->ssl = SSL_new(ssl_ctx);
-#elif !TF_QT
-        CONFAIL(xsock, "ssl", "not supported");
-#endif
     }
 
     if (!world->host) {
@@ -1580,7 +897,6 @@ static int opensock(World *world, int flags)
     else
 	xsock->myhost = NULL;
 
-#if TF_QT
     if (xsock->myhost)
 	wprintf("%s: choosing the local address (myhost) is not supported",
 	    world->name);
@@ -1596,688 +912,18 @@ static int opensock(World *world, int flags)
     do_hook(H_PENDING, "%% Trying to connect to %s: %s %s.", "%s %s %s",
 	world->name, xsock->host, xsock->port);
     return 2;
-#else /* !TF_QT */
-    if (xsock->myhost) {
-	/* We don't bother with nonblocking:  this feature is rarely used,
-	 * and the address should be numeric or resolvable locally (quickly)
-	 * anyway, so it's not worth the complications of nonblocking. */
-	struct addrinfo hints;
-	int err;
-	memset(&hints, 0, sizeof(hints));
-	hints.ai_family = PF_UNSPEC;
-	hints.ai_socktype = SOCK_STREAM;
-	err = getaddrinfo(xsock->myhost, NULL, &hints, &xsock->myaddr);
-
-	if (err) {
-	    CONFAIL(xsock, xsock->myhost, gai_strerror(err));
-	    killsock(xsock);  /* can't nukesock(), this Sock may be recycled. */
-	    return 0;
-	}
-    }
-
-    xsock->constate = SS_RESOLVING;
-    xsock->fd = get_host_address(xsock, &what, &gai_err);
-    if (xsock->fd == 0) {
-        /* The name lookup succeeded */
-        xsock->constate = SS_RESOLVED;
-	xsock->addr = xsock->addrs;
-        return openconn(xsock);
-#ifdef NONBLOCKING_GETHOST
-    } else if (xsock->fd > 0) {
-        /* The name lookup is pending.  We wait for it for a fraction of a
-         * second here so "relatively fast" looks "immediate" to the user.
-         */
-        fd_set readable;
-        struct timeval tv;
-        FD_ZERO(&readable);
-        FD_SET(xsock->fd, &readable);
-        tv.tv_sec = 0;
-        tv.tv_usec = CONN_WAIT;
-        if (select(xsock->fd + 1, &readable, NULL, NULL, &tv) > 0) {
-            /* The lookup completed. */
-            return openconn(xsock);
-        }
-        /* select() returned 0, or -1 and errno==EINTR.  Either way, the
-         * lookup needs more time.  So we add the fd to the set being
-         * watched by main_loop(), and don't block here any longer.
-         */
-        readers_set(xsock->fd);
-        do_hook(H_PENDING, "%% Hostname lookup for %s in progress.", "%s",
-            xsock->world->name);
-        return 2;
-#endif /* NONBLOCKING_GETHOST */
-    } else {
-        /* The name lookup failed */
-        /* Note, some compilers can't handle (herr ? hsterror() : literal) */
-        if (what)
-            CONFAIL(xsock, what, strerror(errno));
-        else if (gai_err)
-            CONFAILHP(xsock, gai_strerror(gai_err));
-        else
-            CONFAILHP(xsock, "name lookup failed");
-        killsock(xsock);  /* can't nukesock(), this may be a recycled Sock. */
-        return 0;
-    }
-#endif /* !TF_QT */
 }
 
-
-#if !TF_QT
-static const char *printai(struct addrinfo *ai, const char *fmt_hp)
-{
-    static char buf[1024];
-    static char hostbuf[INET6_ADDRSTRLEN+1];
-    const void *hostaddr = NULL;
-    unsigned short port = 0;
-    const char *host = NULL;
-
-    if (!fmt_hp) fmt_hp = "%s %d";
-
-    switch (ai->ai_family) {
-	case AF_INET:
-	    hostaddr = &((struct sockaddr_in*)ai->ai_addr)->sin_addr;
-	    port = ((struct sockaddr_in*)ai->ai_addr)->sin_port;
-	    host = inet_ntoa(*(struct in_addr*)hostaddr);
-	    break;
-#if ENABLE_INET6
-	case AF_INET6:
-	    hostaddr = &((struct sockaddr_in6*)ai->ai_addr)->sin6_addr;
-	    port = ((struct sockaddr_in6*)ai->ai_addr)->sin6_port;
-	    host = inet_ntop(ai->ai_family, hostaddr, hostbuf, sizeof(hostbuf));
-	    break;
-#endif
-    }
-    sprintf(buf, port ? fmt_hp : "%s", host ? host : "?", ntohs(port));
-    return buf;
-}
-
-static inline int ai_connect(int s, struct addrinfo *ai)
-{
-    do_hook(H_PENDING, "%% Trying to connect to %s: %s.", "%s %s",
-	xsock->world->name, printai(ai, NULL));
-    return connect(s, ai->ai_addr, ai->ai_addrlen);
-}
-
-static void setupnextconn(Sock *sock)
-{
-    struct addrinfo *ai, *next = sock->addr;
-
-    if (sock->fd >= 0)
-	close(sock->fd);
-retry:
-    next = next->ai_next;
-    /* if next address is a duplicate of one we've already done, skip it */
-    for (ai = sock->addrs; next && ai != next; ai = ai->ai_next) {
-	if (memcmp(ai->ai_addr, next->ai_addr, ai->ai_addrlen) == 0) {
-	    goto retry;
-	}
-    }
-    sock->addr = next;
-}
-
-/* If there are more addresses to try, hook ICONFAIL and try the next;
- * otherwise, hook CONFAIL and give up. */
-static int ICONFAIL(Sock *sock, const char *what, const char *why)
-{
-    setupnextconn(sock);
-
-    if (sock->addr) {
-	do_hook(H_ICONFAIL, ICONFAIL_fmt, "%s %s: %s",
-	    (sock)->world->name, (what), (why));
-	oflush();
-	return openconn(sock);
-    }
-    do_hook(H_CONFAIL, "%% Connection to %s failed: %s: %s", "%s %s: %s",
-	(sock)->world->name, (what), (why));
-    oflush();
-    killsock(sock);
-    return 0;
-}
-
-static int openconn(Sock *sock)
-{
-    int flags;
-
-    xsock = sock;
-#ifdef NONBLOCKING_GETHOST
-    if (xsock->constate == SS_RESOLVING) {
-	nbgai_hdr_t info = { 0, 0 };
-	struct addrinfo *ai;
-        FD_CLR(xsock->fd, &readers);
-        if (read(xsock->fd, &info, sizeof(info)) < 0 || info.err != 0) {
-            if (!info.err)
-                CONFAIL(xsock, "read", strerror(errno));
-            else
-		CONFAILHP(xsock, gai_strerror(info.err));
-            close(xsock->fd);
-            xsock->fd = -1;
-# ifdef PLATFORM_UNIX
-	    if (xsock->pid >= 0)
-		if (waitpid(xsock->pid, NULL, 0) < 0)
-		    tfprintf(tferr, "waitpid %ld: %s", xsock->pid, strerror(errno));
-	    xsock->pid = -1;
-# endif /* PLATFORM_UNIX */
-            killsock(xsock);
-            return 0;
-        }
-	if (info.size <= 0) { /* shouldn't happen */
-	    xsock->addrs = NULL;
-	} else {
-	    xsock->addrs = XMALLOC(info.size);
-	    read(xsock->fd, (char*)xsock->addrs, info.size);
-	}
-        close(xsock->fd);
-# ifdef PLATFORM_UNIX
-        if (xsock->pid >= 0)
-            if (waitpid(xsock->pid, NULL, 0) < 0)
-               tfprintf(tferr, "waitpid: %ld: %s", xsock->pid, strerror(errno));
-        xsock->pid = -1;
-# endif /* PLATFORM_UNIX */
-        xsock->constate = SS_RESOLVED;
-	for (ai = xsock->addrs; ai; ai = ai->ai_next) {
-	    ai->ai_addr = (struct sockaddr*)((char*)ai + sizeof(*ai));
-	    if (ai->ai_next != 0) {
-		ai->ai_next =
-		    (struct addrinfo*)((char*)ai->ai_addr + ai->ai_addrlen);
-	    }
-	}
-	xsock->addr = xsock->addrs;
-    }
-#endif /* NONBLOCKING_GETHOST */
-
-#if 0
-    /* Jump back here if we start a nonblocking connect and then discover
-     * that the platform has a broken read() or select().
-     */
-    retry:
-#endif
-
-    if (!xsock->addr) {
-	CONFAILHP(xsock, "no usable addresses");
-	killsock(xsock);
-	return 0;
-    }
-
-    xsock->fd = socket(xsock->addr->ai_family, xsock->addr->ai_socktype,
-	xsock->addr->ai_protocol);
-    if (xsock->fd < 0) {
-	if (errno == EPROTONOSUPPORT || errno == EAFNOSUPPORT)
-	    return ICONFAIL(xsock, "socket", strerror(errno));
-        CONFAIL(xsock, "socket", strerror(errno));
-        killsock(xsock);
-        return 0;
-    }
-
-    if (xsock->myaddr && bind(xsock->fd, xsock->myaddr->ai_addr,
-	xsock->myaddr->ai_addrlen) < 0)
-    {
-        CONFAIL(xsock, printai(xsock->myaddr, NULL), strerror(errno));
-        killsock(xsock);
-        return 0;
-    }
-
-#if HAVE_SSL
-    if (xsock->ssl && SSL_set_fd(xsock->ssl, xsock->fd) <= 0) {
-        CONFAIL(xsock, "SSL", ERR_error_string(ERR_get_error(), NULL));
-        killsock(xsock);
-        return 0;
-    }
-#endif
-
-    if (xsock->fd >= nfds) nfds = xsock->fd + 1;
-
-    if (!TF_NONBLOCK) {
-        set_var_by_id(VAR_async_conn, 0);
-    } else if (async_conn) {
-        /* note: 3rd arg to fcntl() is optional on Unix, but required by OS/2 */
-        if ((flags = fcntl(xsock->fd, F_GETFL, 0)) < 0) {
-            operror("Can't make socket nonblocking: F_GETFL fcntl");
-            set_var_by_id(VAR_async_conn, 0);
-        } else if ((fcntl(xsock->fd, F_SETFL, flags | TF_NONBLOCK)) < 0) {
-            operror("Can't make socket nonblocking: F_SETFL fcntl");
-            set_var_by_id(VAR_async_conn, 0);
-        }
-    }
-
-    if (keepalive) {
-	flags = 1;
-	if (setsockopt(xsock->fd, SOL_SOCKET, SO_KEEPALIVE, (void*)&flags,
-	    sizeof(flags)) < 0)
-	{
-	    wprintf("setsockopt KEEPALIVE: %s", strerror(errno));
-	}
-    }
-
-    xsock->constate = SS_CONNECTING;
-    if (ai_connect(xsock->fd, xsock->addr) == 0) {
-        /* The connection completed successfully. */
-        xsock->constate = SS_CONNECTED;
-        return establish(xsock);
-
-#ifdef EINPROGRESS
-    } else if (errno == EINPROGRESS) {
-        /* The connection needs more time.  It will select() as writable when
-         * it has connected, or readable when it has failed.  We select() it
-         * briefly here so "fast" looks synchronous to the user.
-         */
-        fd_set writeable;
-        struct timeval tv;
-        FD_ZERO(&writeable);
-        FD_SET(xsock->fd, &writeable);
-        tv.tv_sec = 0;
-        tv.tv_usec = CONN_WAIT;
-        if (select(xsock->fd + 1, NULL, &writeable, NULL, &tv) > 0) {
-            /* The connection completed. */
-            return establish(xsock);
-        }
-        /* select() returned 0, or -1 and errno==EINTR.  Either way, the
-         * connection needs more time.  So we add the fd to the set being
-         * watched by main_loop(), and don't block here any longer.
-         */
-        FD_SET(xsock->fd, &writers);
-        FD_SET(xsock->fd, &readers);
-        return 2;
-#endif /* EINPROGRESS */
-
-#if 0  /* this can cause problems on nonbuggy systems, so screw the sysv bug */
-    } else if (can_nonblock && (errno == EAGAIN
-# ifdef EWOULDBLOCK
-                                                || errno == EWOULDBLOCK
-# endif
-                                                                       )) {
-        /* A bug in SVR4.2 causes nonblocking connect() to (sometimes?)
-         * incorrectly fail with EAGAIN.  The only thing we can do about
-         * it is to try a blocking connect().
-         */
-        close(xsock->fd);
-        can_nonblock = FALSE;
-        goto retry; /* try again */
-#endif /* 0 */
-    }
-
-    /* The connection failed; try the next address. */
-    return ICONFAIL_AI(xsock, strerror(errno));
-}
-
-#if !HAVE_GETADDRINFO
-/* Partial implementation of getaddrinfo():  returns a single address for an
- * IPv6 address OR IPv4 address OR a name that resolves to an IPv4 address.
- * Ignores hints except for AI_NUMERICHOST.  Port is optional.
- */
-static int tfgetaddrinfo(const char *nodename, const char *port,
-    const struct addrinfo *hints, struct addrinfo **res)
-{
-    struct servent *service;
-    struct hostent *host;
-    unsigned short portnum = 0, sa_len = 0;
-    int err = 0;
-    struct {
-	struct addrinfo ai;
-	union {
-	    struct sockaddr sa;
-	    struct sockaddr_in sin4;
-# if ENABLE_INET6
-	    struct sockaddr_in6 sin6;
-# endif
-	} sa;
-    } *blob;
-
-    blob = MALLOC(sizeof(*blob));
-    if (!blob) return TF_EAI_MEMORY;
-
-    /* translate/look up port */
-    if (port) {
-	if (is_digit(*port)) {
-	    portnum = htons(atoi(port));
-# ifdef NETDB_H
-	} else if ((service = getservbyname(port, "tcp"))) {
-	    portnum = service->s_port;
-# endif
-	} else {
-	    err = TF_EAI_SERVICE;
-	    goto error;
-	}
-    }
-
-# if ENABLE_INET6
-    /* translate numeric IPv6 address */
-    if (inet_pton(AF_INET6, nodename, &blob->sa.sin6.sin6_addr)) {
-	sa_len = sizeof(blob->sa.sin6);
-	blob->sa.sa.sa_family = PF_INET6;
-	blob->sa.sin6.sin6_port = portnum;
-	goto found;
-    }
-# endif
-
-    /* translate numeric IPv4 address */
-# if HAVE_INET_ATON
-    if (inet_aton(nodename, &blob->sa.sin4.sin_addr))
-# elif !defined(dgux)
-    /* Most versions of inet_addr() return a long. */
-    blob->sa.sin4.sin_addr.s_addr = inet_addr(nodename);
-    if (blob->sa.sin4.sin_addr.s_addr != INADDR_NONE)
-# else
-    /* DGUX's inet_addr() returns a struct in_addr. */
-    blob->sa.sin4.sin_addr.s_addr = inet_addr(nodename).s_addr;
-    if (blob->sa.sin4.sin_addr.s_addr != INADDR_NONE)
-# endif /* HAVE_INET_ATON */
-    {
-	sa_len = sizeof(blob->sa.sin4);
-	blob->sa.sa.sa_family = PF_INET;
-	blob->sa.sin4.sin_port = portnum;
-        goto found;
-    }
-
-    if (hints->ai_flags & AI_NUMERICHOST) {
-	FREE(blob);
-	*res = NULL;
-	return TF_EAI_NODATA;
-    }
-
-    /* look up text address (IPv4 only) */
-    host = gethostbyname(nodename);
-    if (!host) {
-	err = h_errno;
-	goto error;
-    }
-    sa_len = sizeof(blob->sa.sin4);
-    blob->sa.sa.sa_family = PF_INET;
-    blob->sa.sin4.sin_port = portnum;
-    memcpy((void *)&blob->sa.sin4.sin_addr, (void *)host->h_addr,
-	sizeof(blob->sa.sin4.sin_addr));
-
-found:
-# if HAVE_SOCKADDR_SA_LEN
-    blob->sa.sa.sa_len = sa_len;
-# endif
-    blob->ai.ai_family = blob->sa.sa.sa_family;
-    blob->ai.ai_socktype = SOCK_STREAM;
-    blob->ai.ai_protocol = IPPROTO_TCP;
-    blob->ai.ai_addrlen = sa_len;
-    blob->ai.ai_canonname = NULL;
-    blob->ai.ai_addr = (struct sockaddr*)&blob->sa;
-    blob->ai.ai_next = NULL;
-    *res = &blob->ai;
-    return 0;
-
-error:
-    FREE(blob);
-    return err;
-}
-#endif /* !HAVE_GETADDRINFO */
-
-static void tffreeaddrinfo(struct addrinfo *ai)
-{
-    /* ai and all contents were allocated in single chunk by tfgetaddrinfo()
-     * or completed nonblocking resolution in openconn() */
-    FREE(ai);
-}
-
-/* Convert name or ip number string to a list of struct addrinfo.
- * Returns -1 for failure, 0 for success, or a positive file descriptor
- * connected to a pending name lookup process or thread.
- */
-static int get_host_address(Sock *sock, const char **what, int *errp)
-{
-    struct addrinfo hints;
-    memset(&hints, 0, sizeof(hints));
-    hints.ai_family = PF_UNSPEC;
-    hints.ai_socktype = SOCK_STREAM;
-    hints.ai_flags = AI_NUMERICHOST;
-#if 0 /* AI_ADDRCONFIG is defined on FreeBSD 4.2, but causes an error in
-	 getaddrinfo() (this was fixed by 4.8).  It's not important to
-	 use the flag, so it's easier to not use it and avoid the problem. */
-# ifdef AI_ADDRCONFIG
-    hints.ai_flags |= AI_ADDRCONFIG;
-# endif
-#endif
-    *errp = getaddrinfo(sock->host, sock->port, &hints, &sock->addrs);
-    *what = NULL;
-    if (*errp == 0) return 0;
-
-#ifdef NONBLOCKING_GETHOST
-    if (async_name) {
-	/* do nonblocking for non-numeric */
-	*errp = 0;
-	*what = NULL;
-	sock->flags |= SOCKALLOCADDRS;
-	return nonblocking_gethost(sock->host, sock->port, &sock->addrs,
-	    &sock->pid, what);
-    } else
-#endif
-    {
-	hints.ai_flags &= ~AI_NUMERICHOST;
-	*errp = getaddrinfo(sock->host, sock->port, &hints, &sock->addrs);
-	*what = NULL;
-	if (*errp == 0) return 0;
-    }
-    return -1;
-}
-
-#ifdef NETDB_H
-#ifdef NONBLOCKING_GETHOST
-
-static void waitforhostname(int fd, const char *name, const char *port)
-{
-    /* Uses writev() so the write is atomic, to avoid race condition between
-     * writer and reader processes.  (Really, the reader should loop reading
-     * until EOF.)
-     */
-    struct addrinfo *res, *ai;
-    struct addrinfo hints;
-    nbgai_hdr_t hdr;
-#define NIOV 1+2*16
-    struct iovec iov[NIOV];
-    int niov;
-
-    memset(&hints, 0, sizeof(hints));
-    hints.ai_family = PF_UNSPEC;
-    hints.ai_socktype = SOCK_STREAM;
-
-    hdr.err = getaddrinfo(name, port, &hints, &res);
-
-    if (!hdr.err) {
-	hdr.size = 0;
-	iov[0].iov_base = (char*)&hdr;
-	iov[0].iov_len = sizeof(hdr);
-	niov = 1;
-	for (ai = res; ai && niov < NIOV; ai = ai->ai_next) {
-	    hdr.size += sizeof(*ai) + ai->ai_addrlen;
-	    iov[niov].iov_base = (char*)ai;
-	    iov[niov].iov_len = sizeof(*ai);
-	    niov++;
-	    iov[niov].iov_base = (char*)ai->ai_addr;
-	    iov[niov].iov_len = ai->ai_addrlen;
-	    niov++;
-	}
-	writev(fd, iov, niov);
-	if (res) freeaddrinfo(res);
-    } else {
-	hdr.size = 0;
-	write(fd, &hdr, sizeof(hdr));
-    }
-    close(fd);
-}
-
-# ifdef PLATFORM_OS2
-typedef struct _threadpara {
-    const char *hostname;
-    const char *port;
-    int   fd;
-} threadpara;
-
-void os2waitforhostname(threadpara *targs)
-{
-    waitforhostname(targs->fd, targs->hostname, targs->port);
-    FREE(targs->hostname);
-    FREE(targs->port);
-    FREE(targs);
-}
-# endif /* PLATFORM_OS2 */
-
-static int nonblocking_gethost(const char *name, const char *port,
-    struct addrinfo **res, pid_t *pidp, const char **what)
-{
-    int fds[2];
-    int err;
-
-    *what = "pipe";
-    if (pipe(fds) < 0) return -1;
-
-#ifdef PLATFORM_UNIX
-    {
-        *what = "fork";
-        *pidp = fork();
-        if (*pidp > 0) {          /* parent */
-            close(fds[1]);
-            return fds[0];
-        } else if (*pidp == 0) {  /* child */
-            close(fds[0]);
-            waitforhostname(fds[1], name, port);
-            exit(0);
-        }
-    }
-#endif
-#ifdef PLATFORM_OS2
-    {
-        threadpara *tpara;
-
-        if ((tpara = XMALLOC(sizeof(threadpara)))) {
-            setmode(fds[0],O_BINARY);
-            setmode(fds[1],O_BINARY);
-            tpara->fd = fds[1];
-            tpara->hostname = STRDUP(name);
-            tpara->port = STRDUP(port);
-
-            /* BUG: gethostbyname() isn't threadsafe! */
-            *what = "_beginthread";
-            if (_beginthread(os2waitforhostname,NULL,0x8000,(void*)tpara) != -1)
-                return(fds[0]);
-        }
-    }
-#endif
-
-    /* failed */
-    err = errno;
-    close(fds[0]);
-    close(fds[1]);
-    errno = err;
-    return -1;
-}
-#endif /* NONBLOCKING_GETHOST */
-#endif /* NETDB_H */
-
-
-/* Establish a sock for which connect() has completed. */
-#endif /* !TF_QT */
 
 static int establish(Sock *sock)
 {
     xsock = sock;
-#if TF_NONBLOCK
-    if (xsock->constate == SS_CONNECTING) {
-        int err = 0, flags;
-        socklen_t len = sizeof(err);
 
-        /* Old Method 1: If read(fd, buf, 0) fails, the connect() failed, and
-         * errno will explain why.  Problem: on some systems, a read() of
-         * 0 bytes is always successful, even if socket is not connected.
-         */
-        /* Old Method 2: If a second connect() fails with EISCONN, the first
-         * connect() worked.  On the slim chance that the first failed, but
-         * the second worked, use that.  Otherwise, use getsockopt(SO_ERROR)
-         * to find out why the first failed.  If SO_ERROR isn't available,
-         * use read() to get errno.  This method works for all systems, as
-         * well as SOCKS 4.2beta.  Problems: Some socket implementations
-         * give the wrong errno; extra net traffic on failure.
-         */
-        /* CURRENT METHOD:  If possible, use getsockopt(SO_ERROR) to test for
-         * an error.  This avoids the overhead of a second connect(), and the
-         * possibility of getting the error value from the second connect()
-         * (linux).  (Potential problem: it's possible that some systems
-         * don't clear the SO_ERROR value for successful connect().)
-         * If SO_ERROR is not available or we are using SOCKS, we try to read
-         * 0 bytes.  If it fails, the connect() must have failed.  If it
-         * succeeds, we can't know if it's because the connection really
-         * succeeded, or the read() did a no-op for the 0 size, so we try a
-         * second connect().  If the second connect() fails with EISCONN, the
-         * first connect() worked.  If it works (unlikely), use it.  Otherwise,
-         * use read() to get the errno.
-         * Tested on:  Linux, HP-UX, Solaris, Solaris with SOCKS5...
-         */
-        /* Alternative: replace second connect() with getpeername(), and
-         * check for ENOTCONN.  Disadvantage: doesn't work with SOCKS, etc.
-         */
-
-#ifdef SO_ERROR
-# if !SOCKS
-#  define USE_SO_ERROR
-# endif
-#endif
-
-#ifdef USE_SO_ERROR
-        if (getsockopt(xsock->fd, SOL_SOCKET, SO_ERROR, (void*)&err, &len) < 0)
-        {
-            return ICONFAIL(xsock, "getsockopt", strerror(errno));
-        }
-
-#else
-        {
-            char ch;
-            if (read(xsock->fd, &ch, 0) < 0) {
-		return ICONFAIL(xsock, "nonblocking connect/read", strerror(errno));
-            } else if ((ai_connect(xsock->fd, xsock->addr) < 0) &&
-                errno != EISCONN)
-            {
-                read(xsock->fd, &ch, 1);   /* must fail */
-		return ICONFAIL(xsock, "nonblocking connect 2/read", strerror(errno));
-            }
-        }
-#endif
-        if (err != 0) {
-	    return ICONFAIL_AI(xsock, strerror(err));
-        }
-
-        /* connect() worked.  Clear the pending stuff, and get on with it. */
-        xsock->constate = SS_CONNECTED;
-        FD_CLR(xsock->fd, &writers);
-
-        /* Turn off nonblocking (this should help on buggy systems). */
-        /* note: 3rd arg to fcntl() is optional on Unix, but required by OS/2 */
-        if ((flags = fcntl(xsock->fd, F_GETFL, 0)) >= 0)
-            fcntl(xsock->fd, F_SETFL, flags & ~TF_NONBLOCK);
-    }
-#endif /* TF_NONBLOCK */
-
-#if TF_QT
     if (xsock->constate == SS_CONNECTED && tfq_conn_port(xsock->fd) == 23)
 	xsock->flags |= SOCKTELNET;
     if (xsock->constate == SS_CONNECTED && keepalive)
 	tfq_set_keepalive(xsock->fd, 1);
-#else
-    if (xsock->constate == SS_CONNECTED)
-	FD_SET(xsock->fd, &readers);
 
-    /* hack: sockaddr_in.sin_port and sockaddr_in6.sin6_port coincide */
-    if (xsock->addr &&
-	ntohs(((struct sockaddr_in*)xsock->addr->ai_addr)->sin_port) == 23)
-	    xsock->flags |= SOCKTELNET;
-#endif
-
-#if HAVE_SSL
-    if (xsock->ssl) {
-	int sslret;
-	sslret = SSL_connect(xsock->ssl);
-	if (sslret <= 0) {
-	    setupnextconn(xsock);
-	    ssl_io_err(xsock, sslret, xsock->addr ? H_ICONFAIL : H_CONFAIL);
-	    if (xsock->addr)
-		return openconn(xsock);
-	    killsock(xsock);
-	    return 0;
-	}
-    }
-#endif
 
     /* atomicness ends here */
 
@@ -2295,23 +941,14 @@ static int establish(Sock *sock)
         do_hook(H_PROXY, "", "%s", sock->world->name);
     }
 
-#if TF_QT
     tfq_world_event(sock->world->name, TFQ_WORLD_CONNECTED);
-#endif
     wload(sock->world);
 
     if (!(sock->flags & SOCKPROXY)) {
-#if HAVE_SSL
-	if (sock->ssl)
-	    do_hook(H_CONNECT, "%% Connected to %s using cipher %s.", "%s %s",
-		sock->world->name, SSL_get_cipher_name(sock->ssl));
-	else
-#elif TF_QT
 	if (sock->fd >= 0 && tfq_conn_cipher(sock->fd))
 	    do_hook(H_CONNECT, "%% Connected to %s using cipher %s.", "%s %s",
 		sock->world->name, tfq_conn_cipher(sock->fd));
 	else
-#endif
 	    do_hook(H_CONNECT, "%% Connected to %s.", "%s", sock->world->name);
 
         if (login && sock->flags & SOCKLOGIN) {
@@ -2329,16 +966,7 @@ static int establish(Sock *sock)
 static void killsock(Sock *sock)
 {
     if (sock->constate >= SS_ZOMBIE) return;
-#if 0 /* There may be a disconnect hook AFTER this function... */
-    if (sock == fsock || sock->queue.list.head || sock->world->screen->nnew) {
-	sock->constate = SS_ZOMBIE;
-    } else {
-	sock->constate = SS_DEAD;
-	dead_socks++;
-    }
-#else /* ... so we must unconditionally enter ZOMBIE state. */
     sock->constate = SS_ZOMBIE;
-#endif
     sock->fsastate = '\0';
     sock->attrs = 0;
     VEC_ZERO(&sock->tn_them);
@@ -2355,33 +983,8 @@ static void killsock(Sock *sock)
     if (sock->myhost) FREE(sock->myhost);
     sock->host = sock->port = sock->myhost = NULL;
 
-#if !TF_QT
-    if (sock->addrs) {
-	if (sock->flags & SOCKALLOCADDRS)
-	    tffreeaddrinfo(sock->addrs);
-	else
-	    freeaddrinfo(sock->addrs);
-	sock->addrs = NULL;
-    }
-    if (sock->myaddr) {
-	freeaddrinfo(sock->myaddr);
-	sock->myaddr = NULL;
-    }
-#endif
-#if HAVE_SSL
-    if (sock->ssl) {
-	SSL_shutdown(sock->ssl);
-	/* Don't SSL_free() yet: we still need to be able to use SSL_error() */
-    }
-#endif
     if (sock->fd >= 0) {
-#if TF_QT
         tfq_close(sock->fd);
-#else
-        FD_CLR(sock->fd, &readers);
-        FD_CLR(sock->fd, &writers);
-        close(sock->fd);
-#endif
         sock->fd = -1;
     }
 #if HAVE_MCCP
@@ -2402,10 +1005,8 @@ static void killsock(Sock *sock)
 #endif /* NONBLOCKING_GETHOST */
     if (sock == fsock)
 	update_status_field(NULL, STAT_WORLD);
-#if TF_QT
     if (sock->world)
 	tfq_world_event(sock->world->name, TFQ_WORLD_DISCONNECTED);
-#endif
 }
 
 /* nukesock
@@ -2435,32 +1036,9 @@ static void nukesock(Sock *sock)
         nuke_world(sock->world);
         sock->world = NULL;
     }
-#if HAVE_SSL
-    if (sock->ssl) {
-	SSL_free(sock->ssl);
-	sock->ssl = NULL;
-    }
-#endif
     FREE(sock);
 }
 
-#if 0
-static void fg_live_sock(void)
-{
-    /* If the fg sock is dead, find another sock to put in fg.  Since this
-     * is called from main_loop(), xsock must be the same as fsock.  We must
-     * keep it that way.  Note that a user hook in fg_sock() could kill the
-     * new fg sock, so we must loop until the new fg sock stays alive.
-     */
-    while (fsock && (fsock->constate >= SS_ZOMBIE)) {
-        for (xsock = hsock; xsock; xsock = xsock->next) {
-            if (xsock->constate < SS_ZOMBIE)
-		break;
-        }
-        fg_sock(xsock, FALSE);
-    }
-}
-#endif
 
 /* delete all dead sockets */
 static void nuke_dead_socks(void)
@@ -2470,10 +1048,6 @@ static void nuke_dead_socks(void)
     for (sock = hsock; sock; sock = next) {
         next = sock->next;
         if (sock->constate == SS_ZOMBIE) {
-#if !TF_QT
-	    if (sock->fd >= 0)
-		FD_CLR(sock->fd, &readers);
-#endif
         } else if (sock->constate == SS_DEAD) {
             nukesock(sock);
             dead_socks--;
@@ -2707,9 +1281,6 @@ struct Value *handle_listsockets_command(String *args, int offset)
             sock->constate >= SS_ZOMBIE ? '!' :
 	    sock->constate == SS_OPEN ? 'O' :
 	    sock->constate == SS_CONNECTED && sock->fsastate == TN_SB ? 'S' :
-#if HAVE_SSL
-	    sock->constate == SS_CONNECTED && sock->ssl ? 'X' :
-#endif
 	    sock->constate == SS_CONNECTED ? 'C' :
 	    '#' /* shouldn't happen */;
 	if (sock->flags & SOCKCOMPRESS)
@@ -2725,13 +1296,8 @@ struct Value *handle_listsockets_command(String *args, int offset)
             linebuf, idlebuf,
             typewidth, typewidth, sock->world->type,
 	    namewidth, namewidth, sock->world->name,
-#if TF_QT
 	    "");	/* Qt doesn't expose the address list */
 	(void)addrbuf;
-#else
-	    !sock->addr ? "" : numeric ? printai(sock->addr, "%-20.20s %d") :
-		addrbuf);
-#endif
     }
 
 listsocket_error:
@@ -2810,7 +1376,6 @@ static int transmit(const char *str, unsigned int numtowrite)
 
     if (!xsock || xsock->constate != SS_CONNECTED)
         return 0;
-#if TF_QT
     if (tfq_write(xsock->fd, str, numtowrite) < 0) {
 	const char *why = tfq_conn_error(xsock->fd);
 	flushxsock();
@@ -2821,43 +1386,6 @@ static int transmit(const char *str, unsigned int numtowrite)
     gettime(&xsock->time[SOCK_SEND]);
     (void)numwritten; (void)err;
     return 1;
-#else
-    while (numtowrite) {
-#if HAVE_SSL
-	if (xsock->ssl) {
-	    numwritten = SSL_write(xsock->ssl, str, numtowrite);
-	    if (numwritten <= 0) {
-		zombiesock(xsock); /* before hook, so sock state is correct */
-		ssl_io_err(xsock, numwritten, H_DISCONNECT);
-		return 0;
-	    }
-	} else
-#endif /* HAVE_SSL */
-	{
-	    numwritten = send(xsock->fd, str, numtowrite, 0);
-	    if (numwritten < 0) {
-		err = errno;
-		/* Socket is blocking; EAGAIN and EWOULDBLOCK are impossible. */
-		if (err == EINTR) {
-		    return 0;
-		} else if (err == EHOSTUNREACH || err == ENETUNREACH) {
-		    /* XXX there should be an UNREACHABLE hook here */
-		    eprintf("%s: send: %s", xsock->world->name, strerror(err));
-		    return 0;
-		} else {
-		    flushxsock();
-		    zombiesock(xsock); /* before hook, so state is correct */
-		    DISCON(xsock->world->name, "send", strerror(err));
-		    return 0;
-		}
-	    }
-	}
-        numtowrite -= numwritten;
-        str += numwritten;
-        gettime(&xsock->time[SOCK_SEND]);
-    }
-    return 1;
-#endif
 }
 
 /* send_line
@@ -3020,15 +1548,10 @@ void world_output(World *world, conString *line)
 		    world->screen->active = 1;
 		    ++active_count;
 		    update_status_field(NULL, STAT_ACTIVE);
-#if TF_QT
 		    /* every world has its own tab, which shows new text
 		     * itself: run the user's ACTIVITY hooks, without tf's
 		     * message */
 		    do_hook(H_ACTIVITY, NULL, "%s", world->name);
-#else
-		    do_hook(H_ACTIVITY, "%% Activity in world %s", "%s",
-			world->name);
-#endif
 		}
 		do_hook(H_BGTEXT, NULL, "%s", world->name);
             }
@@ -3084,9 +1607,7 @@ static void handle_prompt(String *str, int offset, int confirmed)
      * it in would not be right for /prompt.
      */
     if (xsock == fsock) update_prompt(xsock->prompt, 1);
-#if TF_QT
     tfq_emit(xsock->world->name, xsock->prompt, 1);
-#endif
     if (confirmed) xsock->flags |= SOCKPROMPT;
     else xsock->flags &= ~SOCKPROMPT;
     xsock->numquiet = 0;
@@ -3115,9 +1636,7 @@ static void unprompt(Sock *sock, int update)
     sock->prompt = NULL;
     sock->prepromptattrs = 0;
     if (update) update_prompt(sock->prompt, 1);
-#if TF_QT
     tfq_emit(sock->world->name, NULL, 1);
-#endif
 }
 
 static void schedule_prompt(Sock *sock)
@@ -3229,10 +1748,6 @@ static int handle_socket_input(const char *simbuffer, int simlen)
 #if HAVE_MCCP
     char outbuffer[4096];
 #endif
-#if !TF_QT
-    fd_set readfds;
-    struct timeval timeout;
-#endif
     int count, n, received = 0;
 
     if (xsock->constate <= SS_CONNECTING || xsock->constate >= SS_ZOMBIE)
@@ -3262,28 +1777,10 @@ static int handle_socket_input(const char *simbuffer, int simlen)
 		count = 0;  /* no reading */
 	    } else
 #endif
-#if HAVE_SSL
-	    if (xsock->ssl) {
-		count = SSL_read(xsock->ssl, inbuffer, sizeof(inbuffer));
-		if (count == 0 &&
-		    SSL_get_error(xsock->ssl, 0) == SSL_ERROR_SYSCALL &&
-		    ERR_peek_error() == 0)
-		{
-		    /* Treat a count of 0 with no errors as a normal EOF */
-		    goto eof;
-		} else if (count <= 0) {
-		    /* Treat an error or a bad EOF as an error */
-		    zombiesock(xsock); /* before hook, so state is correct */
-		    ssl_io_err(xsock, count, H_DISCONNECT);
-		    return received;
-		}
-	    } else
-#endif
 	    {
 		/* We could loop while (count < 0 && errno == EINTR), but if we
 		 * got here because of a mistake in the active fdset and there
 		 * is really nothing to read, the loop would be unbreakable. */
-#if TF_QT
 		count = tfq_read(xsock->fd, inbuffer, sizeof(inbuffer));
 		if (count == 0 && tfq_conn_state(xsock->fd) != TFQ_CLOSED)
 		    break;  /* everything buffered has been processed */
@@ -3304,9 +1801,6 @@ static int handle_socket_input(const char *simbuffer, int simlen)
 			    "%s", xsock->world->name);
 		    return received;
 		}
-#else
-		count = recv(xsock->fd, inbuffer, sizeof(inbuffer), 0);
-#endif
 		eof:
 		if (count <= 0) {
 		    int err = errno;
@@ -3505,9 +1999,6 @@ static int handle_socket_input(const char *simbuffer, int simlen)
 		    no_reply("option was already agreed on");
                     CLR_TELOPT(xsock, them_tog, rawchar);
                 } else if (
-#if 0  /* many servers think DO SGA means character-at-a-time mode */
-                    rawchar == TN_SGA ||
-#endif
 #if HAVE_MCCP
 		    (rawchar == TN_COMPRESS && mccp) ||
 		    (rawchar == TN_COMPRESS2 && mccp) ||
@@ -3652,16 +2143,7 @@ non_telnet:
 
 	if (simbuffer || received > SPAM) break; /* after uninflated check */
 
-#if TF_QT
 	n = (xsock->fd >= 0) ? tfq_bytes_available(xsock->fd) : 0;
-#else
-        FD_ZERO(&readfds);
-        FD_SET(xsock->fd, &readfds);
-	timeout = tvzero; /* don't use tvzero directly, select may modify it */
-        if ((n = select(xsock->fd + 1, &readfds, NULL, NULL, &timeout)) < 0) {
-            if (errno != EINTR) die("handle_socket_input: select", errno);
-        }
-#endif
 
 	if (interrupted()) break;
 
@@ -3831,12 +2313,6 @@ static void preferred_telnet_options(void)
 {
     SET_TELOPT(xsock, us_tog, TN_NAWS);
     WILL(TN_NAWS);
-#if 0
-    SET_TELOPT(xsock, us_tog, TN_BINARY);
-    WILL(TN_BINARY);		/* allow us to send 8-bit data */
-    SET_TELOPT(xsock, them_tog, TN_BINARY);
-    DO(TN_BINARY);		/* allow server to send 8-bit data */
-#endif
 }
 
 /* Find the named world (current world if name is blank) or print an error */
@@ -3879,10 +2355,6 @@ const char *world_info(const char *worldname, const char *fieldname)
         result = worldname ? world->myhost : world->sock->myhost;
     } else if (strcmp("cipher", fieldname) == 0) {
 	result =
-#if HAVE_SSL
-	    (world->sock && world->sock->ssl) ?
-	    SSL_get_cipher_name(world->sock->ssl) :
-#endif
 	    "";
     } else return NULL;
     return result ? result : "";

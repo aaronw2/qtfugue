@@ -31,12 +31,7 @@ struct World {		/* World structure */
     List hooklist[1];		/* hook macros for this world */
     Screen *screen;		/* displayed and undisplayed text */
     void *md;			/* mmalloc descriptor */
-#if !NO_HISTORY
     struct History *history;	/* history and logging info */
-#endif
-#ifdef WORLD_VARS
-    Var *special_vars[NUM_VARS];
-#endif
 };
 
 extern World *defaultworld;
@@ -61,8 +56,5 @@ extern int    nuke_world(World *w);
 extern World *find_world(const char *name);
 extern void   mapworld(void (*func)(struct World *world));
 
-#if USE_DMALLOC
-extern void   free_worlds(void);
-#endif
 
 #endif /* WORLD_H */

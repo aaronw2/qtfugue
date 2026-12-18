@@ -216,22 +216,9 @@ struct Value *handle_quit_command(String *args, int offset)
         else return shareval(val_zero);
     }
 
-#if TF_QT
     /* No terminal to ask on: the window asks before closing, and every
      * world's text is already in its tab. */
     (void)yes;
-#else
-    if (interactive && have_active_socks() && !yes) {
-	fix_screen();
-	puts("There are sockets with unseen text.  Really quit tf? (y/N)\r");
-	fflush(stdout);
-	c = igetchar();
-	redraw();
-	if (lcase(c) != 'y') {
-	    return shareval(val_zero);
-	}
-    }
-#endif
     quit_flag = 1;
     return shareval(val_one);
 }
@@ -326,13 +313,7 @@ struct Value *handle_lcd_command(String *args, int offset)
         return shareval(val_zero);
     }
 
-#if HAVE_GETCWD
     oprintf("%% Current directory is %s", getcwd(buffer, PATH_MAX));
-#else
-# if HAVE_GETWD
-    oprintf("%% Current directory is %s", getwd(buffer));
-# endif
-#endif
     return shareval(val_one);
 }
 

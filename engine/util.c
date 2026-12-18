@@ -14,13 +14,10 @@ static const char RCSid[] = "$Id: util.c,v 35004.150 2007/01/13 23:12:39 kkeys E
  * String utilities
  * Command line option parser
  * Time parser/formatter
- * Mail checker
  */
 
 #include "tfconfig.h"
-#if HAVE_LOCALE_H
 # include <locale.h>
-#endif
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <limits.h>
@@ -36,25 +33,12 @@ static const char RCSid[] = "$Id: util.c,v 35004.150 2007/01/13 23:12:39 kkeys E
 #include "variable.h"
 #include "parse.h"	/* for expression in nextopt() numeric option */
 
-typedef struct mail_info_s {	/* mail file information */
-    char *name;			/* file name */
-    int flag;			/* new mail? */
-    int error;			/* error */
-    time_t mtime;		/* file modification time */
-    long size;			/* file size */
-    struct mail_info_s *next;
-} mail_info_t;
-
-mail_info_t *maillist = NULL;
-
 const struct timeval tvzero = { 0, 0 };	/* zero (useful in tvcmp()) */
-struct timeval mail_update = { 0, 0 };	/* next mail update (0==immediately) */
-int mail_count = 0;
 char tf_ctype[0x100];
-const int feature_locale = HAVE_SETLOCALE - 0;
+const int feature_locale = 1;
 const int feature_subsecond = HAVE_GETTIMEOFDAY - 0;
-const int feature_ftime = HAVE_STRFTIME - 0;
-const int feature_TZ = HAVE_TZSET - 0;
+const int feature_ftime = 1;
+const int feature_TZ = 1;
 char current_opt = '\0';
 AUTO_BUFFER(featurestr);
 
@@ -76,12 +60,7 @@ struct feature features[] = {
     { NULL,		NULL }
 };
 
-static void  free_maillist(void);
 
-#if !STDC_HEADERS
-int lcase(x) char x; { return is_upper(x) ? tolower(x) : x; }
-int ucase(x) char x; { return is_lower(x) ? toupper(x) : x; }
-#endif
 
 void init_util1(void)
 {
@@ -224,14 +203,6 @@ int enum2int(const char *str, long val, conString *vec, const char *msg)
     return -1;
 }
 
-#if 0 /* not used */
-/* case-insensitive strchr() */
-char *cstrchr(register const char *s, register int c)
-{
-    for (c = lcase(c); *s; s++) if (lcase(*s) == c) return (char *)s;
-    return (c) ? NULL : (char *)s;
-}
-#endif
 
 /* c may be escaped by preceeding it with e */
 char *estrchr(register const char *s, register int c, register int e)
@@ -245,24 +216,6 @@ char *estrchr(register const char *s, register int c, register int e)
     return NULL;
 }
 
-#ifdef sun
-# if !HAVE_INDEX
-/* Workaround for some buggy Solaris 2.x systems, where libtermcap calls index()
- * and rindex(), but they're not defined in libc.
- */
-#undef index
-char *index(const char *s, char c)
-{
-    return strchr(s, c);
-}
-
-#undef rindex
-char *rindex(const char *s, char c)
-{
-    return strrchr(s, c);
-}
-# endif /* HAVE_INDEX */
-#endif /* sun */
 
 #ifndef cstrcmp
 /* case-insensitive strcmp() */
@@ -346,10 +299,6 @@ int stringliteral(String *dest, const char **str)
         if (**str == '\\') {
             if ((*str)[1] == quote || (*str)[1] == '\\') {
                 ++*str;
-#if 0
-	    } else if ((*str)[1] == '\n') {
-		/* XXX handle backslash-newline */
-#endif
             } else if ((*str)[1] && pedantic) {
                 wprintf("the only legal escapes within this quoted "
 		    "string are \\\\ and \\%c.  \\\\%c is the correct way to "
@@ -357,11 +306,7 @@ int stringliteral(String *dest, const char **str)
 		    quote, (*str)[1], (*str)[1]);
 	    }
         }
-#if 0	/* 4.0 alpha (or earlier) - why? */
-        Stringadd(dest, is_space(**str) ? ' ' : **str);
-#else	/* 5.0 - wanted to allow ^M, ^J, etc in fake_recv() */
         Stringadd(dest, **str);
-#endif
     }
     if (!**str) {
         Sprintf(dest, "unmatched %c", quote);
@@ -546,17 +491,14 @@ nextopt_error:
     return '?';
 }
 
-#if HAVE_TZSET
 int ch_timezone(Var *var)
 {
     tzset();
     return 1;
 }
-#endif
 
 int ch_locale(Var *var)
 {
-#if HAVE_SETLOCALE
     const char *lang;
 
 #define tf_setlocale(cat, name, value) \
@@ -579,225 +521,14 @@ int ch_locale(Var *var)
     reset_pattern_locale();
 
     return 1;
-#else
-    eprintf("Locale support is unavailable.");
-    return 1;
-#endif /* HAVE_SETLOCALE */
-}
-
-int ch_maildelay(Var *var)
-{
-    mail_update = tvzero;
-    return 1;
-}
-
-static mail_info_t *add_mail_file(mail_info_t *newlist, char *name)
-{
-    mail_info_t *info, **oldp;
-    for (oldp = &maillist; *oldp; oldp = &(*oldp)->next) {
-	if (strcmp(name, (*oldp)->name) == 0) { /* already in maillist */
-	    FREE(name);
-	    break;
-	}
-    }
-    if (*oldp) {
-	info = *oldp;
-	*oldp = (*oldp)->next;
-    } else {
-	info = XMALLOC(sizeof(mail_info_t));
-	info->name = name;
-	info->mtime = -2;
-	info->size = -2;
-	info->flag = 0;
-	info->error = 0;
-    }
-    info->next = newlist;
-    return info;
-}
-
-int ch_mailfile(Var *var)
-{
-    const char *path, *end;
-    char *name, *p;
-    mail_info_t *newlist = NULL;
-
-#if TF_QT
-    (void)path; (void)end; (void)name; (void)p;
-    return 1;	/* no mail checking: MAIL and TFMAILPATH are plain variables */
-#endif
-    if (TFMAILPATH && *TFMAILPATH) {
-	path = TFMAILPATH;
-	while (*path) {
-	    while (is_space(*path)) path++;
-	    if (!*path) break;
-	    end = estrchr(path, ' ', '\\');
-	    if (!end) end = path + strlen(path);
-	    p = name = XMALLOC(end-path+1);
-	    while (path < end) {
-		if (*path == '\\') path++;
-		*p++ = *path++;
-	    }
-	    *p = '\0';
-	    newlist = add_mail_file(newlist, name);
-	}
-    } else {
-	newlist = add_mail_file(newlist, STRDUP(MAIL));
-    }
-    free_maillist();
-    maillist = newlist;
-    ch_maildelay(NULL);
-    return 1;
-}
-
-static void free_maillist(void)
-{
-    mail_info_t *info;
-    while (maillist) {
-        info = maillist;
-        maillist = maillist->next;
-        FREE(info->name);
-        FREE(info);
-    }
 }
 
 void init_util2(void)
 {
-    String *path;
-    const char *name;
-
     ch_locale(NULL);
-
-#if TF_QT
-    /* QtFugue leaves out mail checking: local mail spools are a thing of
-     * the past, and the missing file only drew a warning. */
-    (void)path; (void)name;
-    return;
-#endif
-    if (MAIL || TFMAILPATH) {  /* was imported from environment */
-        ch_mailfile(NULL);
-#ifdef MAILDIR
-    } else if ((name = getvar("LOGNAME")) || (name = getvar("USER"))) {
-        (path = Stringnew(NULL, -1, 0))->links++;
-        Sprintf(path, "%s/%s", MAILDIR, name);
-        set_str_var_by_name("MAIL", path);
-        Stringfree(path);
-#endif
-    } else {
-        wprintf("Can't figure out name of mail file.");
-    }
 }
 
-#if USE_DMALLOC
-void free_util(void)
-{
-    Stringfree(featurestr);
-    free_maillist();
-}
-#endif
 
-
-/* check_mail()
- * Enables the "(Mail)" indicator iff there is unread mail.
- * Calls the MAIL hook iff there is new mail.
- *
- * Logic:
- * If the file exists and is not empty, we follow this chart:
- *
- *                 || first   | new     | mtime same   | mtime changed
- * Timestamps      || test    | file    | as last test | since last test
- * ================++=========+=========+==============+=================
- * mtime <  atime  || 0,mail  | 0       | 0            | 0      
- * mtime == atime  || 0,mail  | 1,hook% | same         | 0
- * mtime >  atime  || 0,mail  | 1,hook  | 1            | 1,hook
- *
- * "0" or "1" means turn the "(Mail)" indicator off or on; "same" means
- * leave it in the same state it was in before the check.
- * "mail" means print a message.  "hook" means call the MAIL hook.
- *
- * [%]Problem:
- * If the file is created between checks, and mtime==atime, there is
- * no way to tell if the mail has been read.  If shell() or suspend()
- * is used to read mail, we can avoid this situation by checking mail
- * before and after shell() and suspend().  There is no way to avoid
- * it if mail is read in an unrelated process (e.g, another window).
- *
- * Note that mail readers can write to the mail file, causing a change 
- * in size, a change in mtime, and mtime==atime.
- */
-void check_mail(void)
-{
-    struct stat buf;
-    static int depth = 0;
-    int old_mail_count = mail_count;
-    mail_info_t *info;
-
-#if TF_QT
-    return;	/* no mail checking (init_util2): nmail() stays 0 */
-#endif
-    if (depth) return;                         /* don't allow recursion */
-    depth++;
-
-    if (!maillist || tvcmp(&maildelay, &tvzero) <= 0) {
-        if (mail_count) {
-	    mail_count = 0;
-	    update_status_field(NULL, STAT_MAIL);
-	}
-        depth--;
-        return;
-    }
-
-    mail_count = 0;
-    for (info = maillist; info; info = info->next) {
-        if (stat(expand_filename(info->name), &buf) == 0) {
-            errno = (buf.st_mode & S_IFDIR) ? EISDIR : 0;
-        }
-        if (errno) {
-            /* Error, or file does not exist. */
-            if (errno == ENOENT) {
-                info->error = 0;
-            } else if (info->error != errno) {
-                eprintf("%s: %s", info->name, strerror(errno));
-                info->error = errno;
-            }
-            info->mtime = -1;
-            info->size = -1;
-            info->flag = 0;
-            continue;
-        } else if (buf.st_size == 0) {
-            /* There is no mail (the file exists, but is empty). */
-            info->flag = 0;
-        } else if (info->size == -2) {
-            /* There is mail, but this is the first time we've checked.
-             * There is no way to tell if it has been read; assume it has. */
-            info->flag = 0;
-            oprintf("%% You have mail in %s", info->name);  /* not "new" */
-        } else if (buf.st_mtime > buf.st_atime) {
-            /* There is unread mail. */
-            info->flag = 1; mail_count++;
-            if (buf.st_mtime > info->mtime)
-                do_hook(H_MAIL, "%% You have new mail in %s", "%s", info->name);
-        } else if (info->size < 0 && buf.st_mtime == buf.st_atime) {
-            /* File did not exist last time; assume new mail is unread. */
-            info->flag = 1; mail_count++;
-            do_hook(H_MAIL, "%% You have new mail in %s", "%s", info->name);
-        } else if (buf.st_mtime > info->mtime || buf.st_mtime < buf.st_atime) {
-            /* Mail has been read. */
-            info->flag = 0;
-        } else if (info->flag >= 0) {
-            /* There has been no change since the last check. */
-            mail_count += info->flag;
-        }
-
-        info->error = 0;
-        info->mtime = buf.st_mtime;
-        info->size = buf.st_size;
-    }
-
-    if (mail_count != old_mail_count)
-        update_status_field(NULL, STAT_MAIL);
-
-    depth--;
-}
 
 
 /* Converts a string to a numeric Value.
@@ -821,9 +552,6 @@ Value *parsenumber(const char *str, const char **caller_endp, int typeset,
     if ((allocated = !val))
 	val = newval();
 
-#if NO_FLOAT
-    typeset &= ~TYPE_FLOAT;
-#endif
 
     for ( ; *str == '+' || *str == '-'; str++) {
         if (*str == '-') neg = !neg;
@@ -923,10 +651,6 @@ time_overflow:
 
 parse_float:
     val->type = TYPE_FLOAT;
-#if NO_FLOAT
-    eprintf("floating point numeric values are not enabled.");
-    goto fail;
-#else
     val->u.fval = strtod(str, &endp);
     if (val->u.fval == HUGE_VAL && errno == ERANGE) {
         eprintf("numeric value too large");
@@ -934,7 +658,6 @@ parse_float:
     }
     if (neg) val->u.fval = -val->u.fval;
     goto success;
-#endif
 
 success:
     if (caller_endp) *caller_endp = endp;
@@ -948,24 +671,6 @@ fail:
 	freeval(val);
     return NULL;
 }
-
-#if 0
-int strtotime(struct timeval *tvp, const char *str, char **endp)
-{
-    Value val[1];
-
-    if (!parsenumber(str, endp, TYPE_DTIME | TYPE_INT, val))
-	return -1;
-    if (val->type & TYPE_DTIME) {
-	*tvp = val->u.tval;
-	return 1;
-    } else {
-	tvp->tv_sec = val->u.ival;
-	tvp->tv_usec;
-	return 0;
-    }
-}
-#endif
 
 
 /* Converts a time-of-day to an absolute time within the last 24h.
@@ -1049,7 +754,6 @@ void tftime(String *buf, const conString *fmt, const struct timeval *intv)
         Sappendf(buf, "%ld", tv.tv_sec);
 	append_usec(buf, tv.tv_usec, !fmt);
     } else {
-#if HAVE_STRFTIME
 	int i, start, oldlen;
         static char fmtbuf[4] = "%?";
         time_t adj_sec, adj_usec;
@@ -1093,10 +797,6 @@ void tftime(String *buf, const conString *fmt, const struct timeval *intv)
 	    }
         }
 	SStringoncat(buf, fmt, start, i - start);
-#else
-        char *str = ctime(&tv.tv_sec);
-        Stringcat(buf, str, strlen(str)-1);  /* -1 removes ctime()'s '\n' */
-#endif /* HAVE_STRFTIME */
     }
 }
 

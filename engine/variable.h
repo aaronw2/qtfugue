@@ -53,8 +53,5 @@ extern Var *setlocaldtimevar(const char *name, struct timeval *value);
 extern void pushvarscope(struct List *level);
 extern void popvarscope(void);
 
-#if USE_DMALLOC
-extern void   free_vars(void);
-#endif
 
 #endif /* VARIABLE_H */

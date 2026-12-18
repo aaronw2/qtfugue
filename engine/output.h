@@ -10,12 +10,7 @@
 #ifndef OUTPUT_H
 #define OUTPUT_H
 
-#if TERMCAP
 # define SCREEN
-#endif
-#if HARDCODE
-# define SCREEN
-#endif
 
 /* refresh types */
 typedef enum { REF_NONE, REF_PHYSICAL, REF_PROMPT, REF_LOGICAL } ref_type_t;
@@ -71,10 +66,8 @@ extern void logical_refresh(void);
 extern void physical_refresh(void);
 extern void reset_outcount(Screen *screen);
 extern void enscreen(Screen *screen, conString *line);
-#if TF_QT
 extern void tfq_emit(const char *world, conString *line, int prompt);
 extern void tfq_flush_status(void);
-#endif
 extern void screenout(conString *line);
 extern void update_prompt(conString *newprompt, int display);
 extern int  wraplen(const char *str, int len, int indent);
@@ -89,9 +82,5 @@ extern void set_screen_filter(struct Screen *screen, Pattern *pat,
 extern void alert(conString *msg);
 extern void clear_alert(void);
 
-
-#if USE_DMALLOC
-extern void   free_output(void);
-#endif
 
 #endif /* OUTPUT_H */

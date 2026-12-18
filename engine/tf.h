@@ -10,35 +10,10 @@
 #ifndef TF_H
 #define TF_H
 
-#ifndef NCOLORS
-# define NCOLORS 16
-#endif
 
-#if SIZEOF_INT == 4
     typedef unsigned int attr_t;
-#elif SIZEOF_LONG == 4
-    typedef unsigned long attr_t;
-#else
-#   error "no 32 bit integer?"
-#endif
 
-#if NCOLORS == 256 /* character attributes can't fit in 16 bits */
-# if SIZEOF_INT == 4
     typedef unsigned int cattr_t;
-# elif SIZEOF_LONG == 4
-    typedef unsigned long cattr_t;
-# else
-#   error "no 32 bit integer?"
-# endif
-#else /* character attributes can fit in 16 bits */
-# if SIZEOF_SHORT == 2
-    typedef unsigned short cattr_t;
-# elif SIZEOF_INT == 2
-    typedef unsigned int cattr_t;
-# else
-#   error "no 16 bit integer?"
-# endif
-#endif
 
 /* headers needed everywhere */
 #include <time.h>	/* may conflict with <sys/time.h> on some systems? */
@@ -46,15 +21,6 @@
 #include "malloc.h"
 #include "dstring.h"
 #include "globals.h"
-
-#if SOCKS
-# if (SOCKS == 4)
-#  define connect Rconnect
-#  define select Rselect
-# else /* (SOCKS >= 5) */
-#  include <socks.h>
-# endif
-#endif
 
 
 /*
@@ -84,22 +50,12 @@ enum enum_attr {
     F_NONE        = 0x0010,
     F_EXCLUSIVE   = 0x0020,
 
-#if NCOLORS == 256 /* XXX ??? */
 # define FGCOLORSHIFT 8
     F_FGCOLORMASK = 0x0000ff00,   /* 8 bits, interpreted as an integer */
     F_FGCOLOR     = 0x00000040,   /* flag */
 # define BGCOLORSHIFT 16
     F_BGCOLORMASK = 0x00ff0000,   /* 8 bits, interpreted as an integer */
     F_BGCOLOR     = 0x00000080,   /* flag */
-#else
-    /* inside the 16 low bits */
-# define FGCOLORSHIFT 8
-    F_FGCOLORMASK = 0x0f00,   /* 4 bits, interpreted as an integer */
-    F_FGCOLOR     = 0x0040,   /* flag */
-# define BGCOLORSHIFT 12
-    F_BGCOLORMASK = 0x7000,   /* 3 bits, interpreted as an integer */
-    F_BGCOLOR     = 0x0080,   /* flag */
-#endif
 
     /* outside the 16 low bits */
     F_NOACTIVITY  = 0x01000000,	    /* does not count as activity */
@@ -151,11 +107,7 @@ extern attr_t adj_attr(attr_t base, attr_t adj);
 #define VEC_SET(n,p)   ((p)->bits[(n)/LONGBITS] |= (1L << ((n) % LONGBITS)))
 #define VEC_CLR(n,p)   ((p)->bits[(n)/LONGBITS] &= ~(1L << ((n) % LONGBITS)))
 #define VEC_ISSET(n,p) ((p)->bits[(n)/LONGBITS] & (1L << ((n) % LONGBITS)))
-#if HAVE_MEMCPY   /* assume memcpy implies memset and bcopy implies bzero. */
 # define VEC_ZERO(p)   memset((char *)(p)->bits, '\0', sizeof(*(p)))
-#else
-# define VEC_ZERO(p)   bzero((char *)(p)->bits, sizeof(*(p)))
-#endif
 
 
 /* Define enumerated constants */

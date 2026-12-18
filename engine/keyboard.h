@@ -25,8 +25,5 @@ extern int           do_kbmatch(int start);
 extern int           handle_keyboard_input(int read_flag);
 extern int           handle_input_line(void);
 
-#if USE_DMALLOC
-extern void   free_keyboard(void);
-#endif
 
 #endif /* KEYBOARD_H */

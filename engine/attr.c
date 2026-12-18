@@ -20,7 +20,7 @@ static const char RCSid[] = "$Id: attr.c,v 35004.10 2007/01/13 23:12:39 kkeys Ex
 #include "parse.h"	/* valstd() */
 
 
-const int feature_256colors = (NCOLORS == 256);
+const int feature_256colors = 1;
 
 /* gagged labels will be elided in the "valid values" list of enum2int() */
 conString enum_color[]= {
@@ -42,7 +42,6 @@ conString enum_color[]= {
     STRING_LITERAL_ATTR("brightcyan", F_GAG),
     STRING_LITERAL("brightwhite"),
 
-#if NCOLORS == 256
     STRING_LITERAL("rgb000"),
     STRING_LITERAL_ATTR("rgb001", F_GAG),
     STRING_LITERAL_ATTR("rgb002", F_GAG),
@@ -284,7 +283,6 @@ conString enum_color[]= {
     STRING_LITERAL_ATTR("gray21", F_GAG),
     STRING_LITERAL_ATTR("gray22", F_GAG),
     STRING_LITERAL("gray23"),
-#endif
 
     STRING_NULL };
 
@@ -489,12 +487,10 @@ String *decode_ansi(const char *s, attr_t attrs, int emul, attr_t *final_attrs)
 		    if (i < 0 || i > 255)
 			colorstate = -1; /* error */
 		    else {
-#if NCOLORS == 256
 			if (colorstate / 10 == 3)
 			    new = (new & ~F_FGCOLORMASK) | fgcolor2attr(i);
 			else
 			    new = (new & ~F_BGCOLORMASK) | bgcolor2attr(i);
-#endif
 			colorstate = 0;
 		    }
                 } else if (!i || emul < EMUL_ANSI_ATTR) {

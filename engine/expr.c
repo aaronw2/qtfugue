@@ -45,7 +45,7 @@ static const char RCSid[] = "$Id: expr.c,v 35004.179 2007/01/13 23:12:39 kkeys E
 
 int stacktop = 0;
 Value *stack[STACKSIZE];
-const int feature_float = !(NO_FLOAT-0);
+const int feature_float = 1;
 
 static Value *valpool = NULL;		/* freelist */
 
@@ -112,7 +112,6 @@ Value *expr_value_safe(Program *prog)
 }
 
 
-#if !NO_FLOAT
 Value *newfloat_fl(double f, const char *file, int line)
 {
     Value *val;
@@ -125,7 +124,6 @@ Value *newfloat_fl(double f, const char *file, int line)
     val->sval = NULL;
     return val;
 }
-#endif /* NO_FLOAT */
 
 inline Value *newval_fl(const char *file, int line)
 {
@@ -289,11 +287,6 @@ static const Value *valnum(const Value *val)
     if (val->type & TYPE_STR) {
         if (!val->sval) return NULL;
         if (!parsenumber(val->sval->data, NULL, TYPE_NUM, parsed)) {
-#if 0
-            if (pedantic)
-                wprintf("%s",
-                    "non-numeric string value used in numeric context");
-#endif
             return NULL;
         }
 	val = parsed;
@@ -311,10 +304,8 @@ int valbool(const Value *val)
         return !!val->u.ival;
     if (val->type & (TYPE_DECIMAL|TYPE_DTIME|TYPE_ATIME))
         return (val->u.tval.tv_sec || val->u.tval.tv_usec);
-#if !NO_FLOAT
     else if (val->type & TYPE_FLOAT)
         return !!val->u.fval;
-#endif
     return 0;
 }
 
@@ -328,7 +319,6 @@ long valint(const Value *val)
         return val->u.ival;
     if (val->type & (TYPE_DECIMAL|TYPE_DTIME|TYPE_ATIME))
         return (long)val->u.tval.tv_sec;
-#if !NO_FLOAT
     else if (val->type & TYPE_FLOAT) {
         double fival = val->u.fval < 0 ? ceil(val->u.fval) : floor(val->u.fval);
         if (fival != (long)val->u.fval) {
@@ -336,7 +326,6 @@ long valint(const Value *val)
 	}
         return (long)val->u.fval;
     }
-#endif
     return 0;
 }
 
@@ -354,7 +343,6 @@ int valtime(struct timeval *tvp, const Value *val)
         tvp->tv_usec = 0;
     } else if (val->type & (TYPE_DECIMAL|TYPE_DTIME|TYPE_ATIME)) {
         *tvp = val->u.tval;
-#if !NO_FLOAT
     } else if (val->type & TYPE_FLOAT) {
         long ival = (long)val->u.fval;
         double fival = val->u.fval < 0 ? ceil(val->u.fval) : floor(val->u.fval);
@@ -364,7 +352,6 @@ int valtime(struct timeval *tvp, const Value *val)
 	}
         tvp->tv_usec = (long)((val->u.fval - ival) * 1000000);
         tvp->tv_sec = ival;
-#endif
     }
     return 1;
 
@@ -373,7 +360,6 @@ valtime_error:
     return 0;
 }
 
-#if !NO_FLOAT
 /* return floating value of item */
 double valfloat(const Value *val)
 {
@@ -391,7 +377,6 @@ double valfloat(const Value *val)
         return (double)val->u.tval.tv_sec + val->u.tval.tv_usec / 1000000.0;
     return val->sval ? strtod(val->sval->data, NULL) : 0.0;
 }
-#endif /* NO_FLOAT */
 
 /* return String value of item (only valid for lifetime of val!) */
 /* If C had "mutable", sval could be mutable, and val could be const */
@@ -452,7 +437,6 @@ conString *valstr(Value *val)
 	    }
             val->sval = CS(sval);
             break;
-#if !NO_FLOAT
         case TYPE_FLOAT:
 	    if (val->sval) conStringfree(val->sval);
 	    sval = Stringnew(NULL, 0, 0);
@@ -463,7 +447,6 @@ conString *valstr(Value *val)
                 Stringadd(sval, '.');
             val->sval = CS(sval);
             break;
-#endif
         default:
 	    internal_error(__FILE__, __LINE__, "valstr: impossible type %d",
 		val->type);
@@ -636,14 +619,6 @@ int reduce(opcode_t op, int n)
     case OP_NMATCH: val = newint(smatch_check(opdstd(1)) &&
                         smatch(opdstd(1),opdstd(2))!=0);
                     break;
-#if 0 /* doesn't work right */
-    case '.':	    if (opd(n-0)->count == 1 && (opd(n-0)->type & TYPE_STR))
-			(val = opd(n-0))->count++;
-		    else
-			val = newSstr(opdstr(n-0));
-		    SStringcat(val->sval, opdstr(n-1));
-                    break;
-#endif
     case OP_FUNC:   val = do_function(n);                            break;
     case '!':       val = newint(!opdbool(1));                       break;
     default:        internal_error(__FILE__, __LINE__,
@@ -836,19 +811,11 @@ static Value *function_switch(const ExprFunc *func, int n, const char *parent)
 
     int symbol = func - functab;
 
-#ifdef __CYGWIN32__
-    STATIC_STRING(systype, "cygwin32", 0);
-#else
 # ifdef PLATFORM_UNIX
     STATIC_STRING(systype, "unix", 0);
 # else
-#  ifdef PLATFORM_OS2
-    STATIC_STRING(systype, "os/2", 0);
-#  else
     STATIC_STRING(systype, "unknown", 0);
-#  endif
 # endif
-#endif
 
         switch (symbol) {
 
@@ -1112,7 +1079,6 @@ static Value *function_switch(const ExprFunc *func, int n, const char *parent)
         case FN_morescroll:
             return newint(clear_more(opdint(1)));
 
-#if !NO_FLOAT
         case FN_sqrt:
             return newfloat(sqrt(opdfloat(1)));
 
@@ -1155,10 +1121,6 @@ static Value *function_switch(const ExprFunc *func, int n, const char *parent)
 	    return (!val) ? shareval(val_zero) : (val->type & TYPE_INT) ?
                 newint(labs(valint(val))) : newfloat(fabs(valfloat(val)));
 	  }
-#else
-        case FN_abs:
-            return newint(abs(opdint(1)));
-#endif /* NO_FLOAT */
 
         case FN_rand:
             if (n == 0) return newint(RAND());
@@ -1421,9 +1383,7 @@ static Value *function_switch(const ExprFunc *func, int n, const char *parent)
         case FN_gethostname:
 	{
 	    char buf[1024] = "";
-#ifdef HAVE_GETHOSTNAME
 	    gethostname(buf, sizeof(buf) - 1);
-#endif
 	    buf[sizeof(buf)-1] = '\0'; /* gethostname() might not terminate */
 	    return newstr(buf, -1);
 	}
@@ -1505,7 +1465,7 @@ static Value *function_switch(const ExprFunc *func, int n, const char *parent)
             return newint(log_count);
 
         case FN_nmail:
-            return newint(mail_count);
+            return newint(0);	/* no mail checking */
 
         case FN_systype:
             return newSstr(systype);
@@ -1563,7 +1523,6 @@ static Value *do_function(int n /* number of operands (including func id) */)
         current_command = val->name;
         errno = 0;
         val = function_switch(funcrec, n, old_command);
-#if !NO_FLOAT
 	/* BUG: setting val=NULL aborts the macro.  Perhaps instead we should
 	 * set val to a value with TYPE_ERROR.
 	 */
@@ -1576,7 +1535,6 @@ static Value *do_function(int n /* number of operands (including func id) */)
             freeval(val);
             val = NULL;
         }
-#endif
         current_command = old_command;
         return val;
     }
@@ -1927,11 +1885,4 @@ static int primary_expr(Program *prog, int could_be_div_or_macro)
     return 1;
 }
 
-
-#if USE_DMALLOC
-void free_expr(void)
-{
-    pfreepool(Value, valpool, u.next);
-}
-#endif
 

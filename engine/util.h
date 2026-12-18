@@ -42,9 +42,6 @@ struct feature {
 #define IS_ASSIGNPFX	0x80
 
 extern const struct timeval tvzero;
-extern struct timeval mail_update;
-extern int mail_count;
-extern struct mail_info_s *maillist;
 extern char tf_ctype[];
 extern Stringp featurestr;
 extern struct feature features[];
@@ -103,15 +100,8 @@ extern int    stringliteral(struct String *dest, const char **str);
 extern char  *stripstr(char *s);
 extern void   startopt(const conString *args, const char *opts);
 extern char   nextopt(const char **arg, ValueUnion *u, int *type, int *offp);
-#if HAVE_TZSET
 extern int    ch_timezone(Var *var);
-#else
-# define ch_timezone NULL
-#endif
 extern int    ch_locale(Var *var);
-extern int    ch_mailfile(Var *var);
-extern int    ch_maildelay(Var *var);
-extern void   check_mail(void);
 
 extern type_t string_arithmetic_type(const char *str, int typeset);
 extern Value *parsenumber(const char *str, const char **caller_endp,
@@ -126,8 +116,5 @@ extern void   tvsub(struct timeval *a, const struct timeval *b,
 extern void   tvadd(struct timeval *a, const struct timeval *b,
 		const struct timeval *c);
 extern void   die(const char *why, int err) NORET;
-#if USE_DMALLOC
-extern void   free_util(void);
-#endif
 
 #endif /* UTIL_H */

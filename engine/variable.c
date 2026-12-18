@@ -973,37 +973,4 @@ static int undocumented_var(Var *var)
     return 1;
 }
 
-#if USE_DMALLOC
-void free_vars(void)
-{
-    char **p;
-    int i;
-    Var *var;
-
-    free_pattern(&looks_like_special_sub);
-    free_pattern(&looks_like_special_sub_ic);
-
-    for (p = environ; *p; p++) FREE(*p);
-    FREE(environ);
-
-    for (i = 0; i < NUM_VARS; i++) {
-        if (special_var[i].node) hash_remove(special_var[i].node, var_table);
-        clearval(&special_var[i].val);
-	/* var and var->val.name are static, can't be freed */
-    }
-
-    for (i = 0; i < var_table->size; i++) {
-        if (var_table->bucket[i]) {
-            while (var_table->bucket[i]->head) {
-                var = (Var *)unlist(var_table->bucket[i]->head,
-		    var_table->bucket[i]);
-		clearval(&var->val);
-		FREE(var->val.name);
-                FREE(var);
-            }
-        }
-    }
-    free_hash(var_table);
-}
-#endif
 

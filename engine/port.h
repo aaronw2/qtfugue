@@ -23,17 +23,6 @@
 /* # define _BSD 44 */    /* Needed for nonblocking connect on AIX. */
 #endif
 
-#if 0  /* These cause a few problems, but little benefit, so forget it. */
-/* These aren't neccessary, but may improve optimization, etc. */
-# ifdef __GNUC__
-#  define INLINE __inline__
-#  if (__GNUC__ == 2 && __GNUC_MINOR__ >= 5) || (__GNUC__ > 2)
-#   define GNUC_2_5_OR_LATER
-#   define PURE   __attribute__ ((const))
-#   define NORET  __attribute__ ((noreturn))
-#  endif
-# endif
-#endif
 
 #ifndef INLINE
 # define INLINE
@@ -45,15 +34,7 @@
 # define NORET
 #endif
 
-#if 0
-# ifdef __GNUC__
-#  define format_printf(fmt, var)     __attribute__((format(printf, fmt, var)))
-# else
 #  define format_printf(fmt, var)     /* empty */
-# endif
-#else
-#  define format_printf(fmt, var)     /* empty */
-#endif
 
 
 /* standard stuff */
@@ -80,32 +61,9 @@ extern int errno;  /* Some systems don't declare errno in errno.h. Duh. */
 # define STDERR_FILENO       2
 #endif
 
-#if STDC_HEADERS
 # include <stdlib.h>
 # include <string.h>
-#else
-extern void free();
-# if HAVE_MEMORY_H
-#  include <memory.h>
-# endif
-# if !HAVE_STRCHR
-#  if HAVE_INDEX
-#   define strchr index
-#   define strrchr rindex    /* assumed */
-#  endif
-# endif
-# if !HAVE_MEMCPY
-#  if HAVE_BCOPY
-#   define memcpy(dst, src, len) bcopy((src), (dst), (len))
-#  endif
-# endif
-#endif
 
-
-#if !HAVE_BZERO
-  /* We don't use the nonstandard bzero(), but some stupid sys/select.h do */
-# define bzero(ptr, size)    memset((ptr), '\0', (size))
-#endif
 
 /* Try the common case insensitive strcmp's before falling back to our own */
 #if HAVE_STRCASECMP
@@ -123,51 +81,11 @@ extern void free();
 extern int    cstrcmp(const char *s, const char *t);
 #endif
 
-#if !HAVE_STRERROR
-extern int sys_nerr;
-extern char *sys_errlist[];
-# define strerror(n) (((n) > 0 && (n) < sys_nerr) ? sys_errlist[(n)] : \
-    "unknown error")
-#endif
-
-#if !HAVE_FILENO  /* occurs on at least one pre-POSIX SVr3-like platform */
-# ifdef PLATFORM_UNIX
-#  define fileno(p)  ((p)->_file)
-# else
-   /* Who knows what it should be elsewhere; it should already exist. */
-# endif
-#endif
-
-#ifdef PLATFORM_OS2
-# define HAVE_GETCWD
-# define getcwd _getcwd2   /* handles drive names */
-# define chdir _chdir2     /* handles drive names */
-#endif
-
-
-#if !HAVE_LOCALE_H
-# undef HAVE_SETLOCALE
-#endif
-#if !HAVE_SETLOCALE
-# undef HAVE_LOCALE_H
-#endif
-
 
 #include <ctype.h>
-#if STDC_HEADERS /* are tolower and toupper safe on non-letters, per ANSI? */
   /* more efficient */
 # define lcase(x)  tolower((unsigned char)(x))
 # define ucase(x)  toupper((unsigned char)(x))
-#else
-  /* will work even in nonstandard C */
-  extern int lcase(int x);
-  extern int ucase(int x);
-  /* This expression evaluates its argument more than once:
-   *  (is_upper(x) ? tolower(x) : (x))
-   * This expression has no sequence points:
-   *  (dummy=(x), (is_upper(dummy) ? tolower(dummy) : (dummy)))
-   */
-#endif
 
 /* The standard ctype functions expect an int argument, containing either EOF
  * or an unsigned char representation of a character.  The functions below do
@@ -203,7 +121,6 @@ extern char *sys_errlist[];
 # define SRAND(seed)    srandom(seed)
 # define RRAND(lo,hi)   (RAND() % ((hi)-(lo)+1) + (lo))
 #else
-# if HAVE_SRAND
 #  define RAND()         rand()
 #  define SRAND(seed)    srand(seed)
 #  if RAND_MAX
@@ -212,14 +129,6 @@ extern char *sys_errlist[];
 #  else
 #   define RRAND(lo,hi)  (RAND() % ((hi)-(lo)+1) + (lo))
 #  endif
-# else
-   error "Don't have srand() or srandom()."
-# endif
-#endif
-
-
-#if !HAVE_STRTOD
-# define NO_FLOAT
 #endif
 
 
@@ -237,18 +146,6 @@ extern char *sys_errlist[];
  */
 #ifdef TF_IRIX_DECLS
 extern int  kill(pid_t, int);
-extern int  ioctl(int, int, ...);
-extern long random(void);
-extern int  srandom(unsigned);
-#endif
-#ifdef TF_AIX_DECLS
-extern int  strcasecmp(const char *, const char *);
-extern time_t time(time_t *);
-/* extern pid_t wait(int *); */
-extern int socket(int, int, int);
-extern int getsockopt(int, int, int, char *, int *);
-extern int send(int, const char *, int, int);
-extern int recv(int, char *, int, int);
 extern int  ioctl(int, int, ...);
 extern long random(void);
 extern int  srandom(unsigned);

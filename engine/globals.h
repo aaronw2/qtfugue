@@ -37,11 +37,7 @@ typedef enum {
 
 /* numeric types */
 #define TYPE_EXACTNUM	(TYPE_INT | TYPE_DECIMAL | TYPE_DTIME | TYPE_ATIME)
-#if NO_FLOAT
-# define TYPE_NUM	(TYPE_EXACTNUM)
-#else
 # define TYPE_NUM	(TYPE_EXACTNUM | TYPE_FLOAT)
-#endif
 
 #define TYPES_BASIC \
     ( TYPE_ID | TYPE_STR | TYPE_ENUM | TYPE_POS | TYPE_NUM \
@@ -131,14 +127,7 @@ enum Vars {
  * cast enforces readonly-ness in standard C (gcc needs -pedantic to warn).
  */
 
-#ifdef WORLD_VARS
-# define get_special_var(id) \
-    ((xsock && xsock->world->special_var[(id)]) ? \
-        xsock->world->special_var[(id)] : \
-	&special_var[(id)])
-#else
 # define get_special_var(id)	(&special_var[(id)])
-#endif
 
 #define strvar(id)	(get_special_var(id)->val.sval)
 #define intvar(id)	(get_special_var(id)->val.u.ival)
@@ -151,11 +140,9 @@ enum Vars {
 #define getstrvar(id)	((conString*)    strvar(id))
 #define getstdvar(id)	((char*)         (strvar(id) ? strvar(id)->data : NULL))
 
-#define MAIL		getstdvar(VAR_MAIL)
 #define TERM		getstdvar(VAR_TERM)
 #define TFLIBDIR	getstdvar(VAR_TFLIBDIR)
 #define TFPATH		getstdvar(VAR_TFPATH)
-#define TFMAILPATH	getstdvar(VAR_TFMAILPATH)
 #define alert_attr	getattrvar(VAR_alert_attr)
 #define alert_time	gettimevar(VAR_alert_time)
 #define auto_fg		getintvar(VAR_auto_fg)
@@ -198,7 +185,6 @@ enum Vars {
 #define login		getintvar(VAR_login)
 #define lpflag		getintvar(VAR_lp)
 #define lpquote		getintvar(VAR_lpquote)
-#define maildelay	gettimevar(VAR_maildelay)
 #define matching	getintvar(VAR_matching)
 #define max_hook	getintvar(VAR_max_hook)
 #define max_instr	getintvar(VAR_max_instr)

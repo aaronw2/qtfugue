@@ -26,9 +26,7 @@ static const char RCSid[] = "$Id: world.c,v 35004.77 2007/01/13 23:12:39 kkeys E
 #include "cmdlist.h"
 #include "socket.h"
 #include "output.h"	/* columns */
-#if TF_QT
 # include "tfqt.h"
-#endif
 
 #define LW_TABLE	001
 #define LW_UNNAMED	002
@@ -55,28 +53,13 @@ static void free_world(World *w)
     if (w->type)      FREE(w->type);
     if (w->myhost)    FREE(w->myhost);
     if (w->screen)    free_screen(w->screen);
-#if !NO_HISTORY
     if (w->history) {
         free_history(w->history);
         FREE(w->history);
     }
-#endif
     FREE(w);
 }
 
-#if USE_DMALLOC
-void free_worlds(void)
-{
-    World *next;
-
-    if (defaultworld)
-        free_world(defaultworld);
-    for ( ; hworld; hworld = next) {
-        next = hworld->next;
-        free_world(hworld);
-    }
-}
-#endif
 
 static World *alloc_world(void)
 {
@@ -134,10 +117,8 @@ World *new_world(const char *name, const char *type,
         *pp = result = alloc_world();
 	init_list(result->triglist);
 	init_list(result->hooklist);
-#if !NO_HISTORY
         /* Don't allocate the history's queue until we actually need it. */
         result->history = init_history(NULL, 0);
-#endif
     }
 
     if (name) {
@@ -165,22 +146,18 @@ World *new_world(const char *name, const char *type,
     result->flags |= flags;
 
 #ifdef PLATFORM_UNIX
-# ifndef __CYGWIN32__
     if (pass && *pass && loadfile && (loadfile->mode & (S_IROTH | S_IRGRP)) &&
         !loadfile->warned)
     {
         wprintf("file contains passwords and is readable by others.");
         loadfile->warned++;
     }
-# endif /* __CYGWIN32__ */
 #endif /* PLATFORM_UNIX */
 
     if (is_redef)
         do_hook(H_REDEF, "!Redefined %s %s", "%s %s", "world", result->name);
-#if TF_QT
     if (result->name && result != defaultworld)
 	tfq_world_event(result->name, TFQ_WORLD_DEFINED);
-#endif
     return result;
 }
 
@@ -198,10 +175,8 @@ int nuke_world(World *w)
     *pp = w->next;
     remove_world_macros(w);
     kill_procs_by_world(w);
-#if TF_QT
     if (w->name && w != defaultworld)
 	tfq_world_event(w->name, TFQ_WORLD_UNDEFINED);
-#endif
     free_world(w);
     return 1;
 }
