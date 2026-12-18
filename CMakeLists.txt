@@ -34,6 +34,21 @@ endif()
 # ---- zlib, optional: MCCP compression ----
 find_package(ZLIB QUIET)
 
+# ---- Hunspell, optional: spell checking in the input box ----
+option(QTFUGUE_SPELLING "Check spelling with Hunspell, when it is found" ON)
+set(QTFUGUE_HUNSPELL 0)
+if(QTFUGUE_SPELLING)
+    find_package(PkgConfig QUIET)
+    if(PkgConfig_FOUND)
+        pkg_check_modules(HUNSPELL IMPORTED_TARGET hunspell)
+    endif()
+    if(TARGET PkgConfig::HUNSPELL)
+        set(QTFUGUE_HUNSPELL 1)
+    else()
+        message(STATUS "Hunspell not found: building without spell checking")
+    endif()
+endif()
+
 add_subdirectory(engine)
 
 # ---- the application ----
@@ -46,6 +61,7 @@ qt_add_library(qtfugue_app STATIC
     src/core/inputhistory.cpp src/core/inputhistory.h
     src/core/links.cpp src/core/links.h
     src/core/scrollback.cpp src/core/scrollback.h
+    src/core/spellchecker.cpp src/core/spellchecker.h
     src/core/tfrc.cpp src/core/tfrc.h
     src/ui/buttonsdialog.cpp src/ui/buttonsdialog.h
     src/ui/colorbutton.cpp src/ui/colorbutton.h
@@ -53,11 +69,16 @@ qt_add_library(qtfugue_app STATIC
     src/ui/inputformatsdialog.cpp src/ui/inputformatsdialog.h
     src/ui/mainwindow.cpp src/ui/mainwindow.h
     src/ui/searchbar.cpp src/ui/searchbar.h
+    src/ui/spelling.cpp src/ui/spelling.h
     src/ui/tfstyle.cpp src/ui/tfstyle.h
     src/ui/worldtab.cpp src/ui/worldtab.h)
 target_include_directories(qtfugue_app PUBLIC src)
-target_compile_definitions(qtfugue_app PUBLIC QTFUGUE_VERSION="${PROJECT_VERSION}")
+target_compile_definitions(qtfugue_app PUBLIC QTFUGUE_VERSION="${PROJECT_VERSION}"
+    QTFUGUE_HUNSPELL=${QTFUGUE_HUNSPELL})
 target_link_libraries(qtfugue_app PUBLIC tfengine Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Network)
+if(QTFUGUE_HUNSPELL)
+    target_link_libraries(qtfugue_app PRIVATE PkgConfig::HUNSPELL)
+endif()
 
 qt_add_executable(qtfugue src/main.cpp)
 target_link_libraries(qtfugue PRIVATE qtfugue_app)

@@ -6,7 +6,9 @@
 #include "core/links.h"
 #include "core/inputhistory.h"
 #include "core/scrollback.h"
+#include "core/spellchecker.h"
 #include "searchbar.h"
+#include "spelling.h"
 #include "tfstyle.h"
 
 #include <QApplication>
@@ -198,6 +200,8 @@ WorldTab::WorldTab(const QString &world, const TfStyle *style, const InputFormat
                            "on its own. Up and Down (or Ctrl+P and Ctrl+N) go through the lines "
                            "sent; Alt+P and Alt+N find ones starting with what you typed."));
     m_input->setToolTipDuration(4000);
+    m_input->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(m_input, &QWidget::customContextMenuRequested, this, &WorldTab::showInputMenu);
     m_inputPalette = m_input->palette();
     m_lengthPalette = m_length->palette();
 
@@ -364,6 +368,8 @@ void WorldTab::applyStyle()
     m_output->setFont(m_style->font());
     m_input->setFont(m_style->font());
     m_input->updateGeometry();
+    if (m_spellHighlighter)
+        m_spellHighlighter->setColor(m_style->misspelled());
     m_prompt->setFont(m_style->font());
 }
 
@@ -592,4 +598,76 @@ void WorldTab::showContextMenu(const QPoint &pos)
     }
     menu->setAttribute(Qt::WA_DeleteOnClose);
     menu->popup(m_output->viewport()->mapToGlobal(pos));
+}
+
+// ---- spelling ----
+
+void WorldTab::setSpelling(SpellChecker *spell, bool asYouType)
+{
+    m_spell = spell;
+    if (!m_spellHighlighter) {
+        m_spellHighlighter = new SpellHighlighter(m_input->document(), spell, m_style->misspelled());
+        connect(spell, &SpellChecker::dictionaryChanged, m_spellHighlighter,
+                &QSyntaxHighlighter::rehighlight);
+    }
+    m_spellHighlighter->setEnabled(asYouType);
+}
+
+void WorldTab::setSpellCheckAsYouType(bool on)
+{
+    if (m_spellHighlighter)
+        m_spellHighlighter->setEnabled(on);
+}
+
+bool WorldTab::spellCheckAsYouType() const
+{
+    return m_spellHighlighter && m_spellHighlighter->isEnabled();
+}
+
+void WorldTab::showInputMenu(const QPoint &pos)
+{
+    QMenu *menu = m_input->createStandardContextMenu(pos);
+    // the misspelled word under the pointer, when words are being marked
+    const QTextCursor at = m_input->cursorForPosition(pos);
+    const QTextBlock block = at.block();
+    const int inBlock = at.position() - block.position();
+    SpellChecker::Word bad;
+    if (spellCheckAsYouType() && m_spell->isReady()) {
+        const auto words = m_spell->misspelled(block.text());
+        for (const auto &w : words)
+            if (inBlock >= w.start && inBlock <= w.start + w.length)
+                bad = w;
+    }
+    if (!bad.text.isEmpty()) {
+        const int start = block.position() + bad.start, length = bad.length;
+        QAction *first = menu->actions().value(0);
+        const QStringList suggestions = m_spell->suggest(bad.text);
+        for (const QString &s : suggestions) {
+            QAction *a = new QAction(s, menu);
+            connect(a, &QAction::triggered, this, [this, start, length, s] {
+                QTextCursor c(m_input->document());
+                c.setPosition(start);
+                c.setPosition(start + length, QTextCursor::KeepAnchor);
+                c.insertText(s);
+            });
+            menu->insertAction(first, a);
+        }
+        if (suggestions.isEmpty()) {
+            QAction *none = new QAction(tr("No suggestions"), menu);
+            none->setEnabled(false);
+            menu->insertAction(first, none);
+        }
+        menu->insertSeparator(first);
+        const QString word = bad.text;
+        QAction *add = new QAction(tr("&Add to Dictionary"), menu);
+        add->setObjectName(QStringLiteral("addToDictionary"));
+        connect(add, &QAction::triggered, this, [this, word] { m_spell->addToDictionary(word); });
+        QAction *ignore = new QAction(tr("I&gnore All"), menu);
+        connect(ignore, &QAction::triggered, this, [this, word] { m_spell->ignore(word); });
+        menu->insertAction(first, add);
+        menu->insertAction(first, ignore);
+        menu->insertSeparator(first);
+    }
+    menu->setAttribute(Qt::WA_DeleteOnClose);
+    menu->popup(m_input->viewport()->mapToGlobal(pos));
 }

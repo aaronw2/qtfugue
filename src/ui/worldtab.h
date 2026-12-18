@@ -17,6 +17,8 @@ class QLabel;
 class QSplitter;
 class Scrollback;
 class SearchBar;
+class SpellChecker;
+class SpellHighlighter;
 class TfStyle;
 
 // Where lines are typed: a few lines high, wrapping.  Enter sends,
@@ -82,6 +84,13 @@ public:
     QPlainTextEdit *output() const { return m_output; }
     InputBox *input() const { return m_input; }
 
+    // Spelling in the input box: misspelled words underlined as they are
+    // typed (when asYouType), with suggestions in the box's context menu.
+    // spell is shared by the tabs and outlives them.
+    void setSpelling(SpellChecker *spell, bool asYouType);
+    void setSpellCheckAsYouType(bool on);
+    bool spellCheckAsYouType() const;
+
     InputFormats::Mode mode() const;
     void setMode(InputFormats::Mode mode);
     QString target() const;
@@ -103,6 +112,7 @@ private:
     void markLinks();	// in the last line added
     void openLink(const QUrl &url);
     void showContextMenu(const QPoint &pos);
+    void showInputMenu(const QPoint &pos);
     void submit(const QString &text);
     void updateLength();
     void updateTarget();
@@ -123,6 +133,8 @@ private:
     QComboBox *m_target;
     QLabel *m_length;
     InputBox *m_input;
+    SpellChecker *m_spell = nullptr;
+    SpellHighlighter *m_spellHighlighter = nullptr;
     QPalette m_inputPalette, m_lengthPalette;
     bool m_overLimit = false;
     QPoint m_pressPos;	// where the mouse went down in the output

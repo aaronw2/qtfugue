@@ -12,10 +12,12 @@
 #include <QMainWindow>
 #include <QSet>
 
+class QAction;
 class QMenu;
 class QTabWidget;
 class QTimer;
 class QToolBar;
+class SpellChecker;
 class TfrcFile;
 class WorldTab;
 
@@ -55,6 +57,10 @@ private:
     void runButton(const CommandButton &button);
     void saveSession();
     void restoreSession();
+    void setSpellCheckAsYouType(bool on);
+    void checkSpelling();	// the current tab's input box, word by word
+    void rebuildDictionaryMenu();
+    void chooseDictionary(const QString &language);
 
     Engine *m_engine;
     TfStyle m_style;
@@ -69,6 +75,10 @@ private:
     QSet<WorldTab *> m_unseen;
     QStringList m_worlds;			// defined worlds, in definition order
     QMenu *m_connectMenu = nullptr;
+    SpellChecker *m_spell;	// one for all the tabs
+    bool m_spellAsYouType = true;
+    QAction *m_spellAsYouTypeAction = nullptr;
+    QMenu *m_dictionaryMenu = nullptr;
     QTimer *m_resizeTimer;
     bool m_closing = false;
     bool m_engineDone = false;

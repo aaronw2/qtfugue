@@ -7,13 +7,17 @@
 
 #include "engine/engine.h"
 #include "core/scrollback.h"
+#include "core/spellchecker.h"
 #include "ui/highlightdialog.h"
 #include "ui/mainwindow.h"
 #include "ui/searchbar.h"
 #include "ui/tfstyle.h"
 #include "ui/worldtab.h"
 
+#include <QAction>
 #include <QComboBox>
+#include <QMenu>
+#include <QTextLayout>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QLabel>
@@ -45,6 +49,7 @@ private slots:
     void tfrcHighlights();
     void links();
     void commandHistory();
+    void spelling();
 
 public slots:
     void openedUrl(const QUrl &url) { m_opened << url; }
@@ -523,6 +528,85 @@ void TestGui::commandHistory()
     other.show();
     QTest::keyClick(other.input(), Qt::Key_Up);
     QVERIFY(other.input()->toPlainText().isEmpty());
+}
+
+// The ranges of the input box's first line marked as misspelled.
+static QList<QPair<int, int>> marked(WorldTab *tab)
+{
+    QList<QPair<int, int>> out;
+    const auto formats = tab->input()->document()->firstBlock().layout()->formats();
+    for (const auto &f : formats)
+        if (f.format.underlineStyle() == QTextCharFormat::SpellCheckUnderline)
+            out << qMakePair(f.start, f.length);
+    return out;
+}
+
+void TestGui::spelling()
+{
+    if (!SpellChecker::builtIn())
+        QSKIP("built without Hunspell");
+    // two small dictionaries, the second knowing "helo"
+    QTemporaryDir dir;
+    for (const auto &[lang, words] : {qMakePair(QStringLiteral("tt_TT"), QByteArray("2\nhello\nworld\n")),
+                                      qMakePair(QStringLiteral("uu_UU"), QByteArray("2\nhelo\nworld\n"))}) {
+        QFile aff(dir.path() + QLatin1Char('/') + lang + QStringLiteral(".aff"));
+        QVERIFY(aff.open(QIODevice::WriteOnly));
+        aff.write("SET UTF-8\n");
+        QFile dic(dir.path() + QLatin1Char('/') + lang + QStringLiteral(".dic"));
+        QVERIFY(dic.open(QIODevice::WriteOnly));
+        dic.write(words);
+    }
+    qputenv("DICPATH", QFile::encodeName(dir.path()));
+    QSettings().setValue(QStringLiteral("spelling/language"), QStringLiteral("tt_TT"));
+    QSettings().remove(QStringLiteral("spelling/asYouType"));
+
+    Engine engine;	// not started: only the window is tested
+    MainWindow window(&engine);
+    window.show();
+    auto *tabs = window.findChild<QTabWidget *>();
+    tabs->setCurrentIndex(0);
+    auto *tab = qobject_cast<WorldTab *>(tabs->widget(0));
+    auto *asYouType = window.findChild<QAction *>(QStringLiteral("spellAsYouType"));
+    QVERIFY(asYouType);
+    QVERIFY(asYouType->isChecked());	// on unless turned off
+    QVERIFY(window.findChild<QAction *>(QStringLiteral("checkSpelling")));
+
+    // the dictionaries found, the loaded one ticked
+    auto *dicts = window.findChild<QMenu *>(QStringLiteral("dictionaryMenu"));
+    QVERIFY(dicts);
+    QStringList langs;
+    QString ticked;
+    for (QAction *a : dicts->actions()) {
+        if (a->data().isValid())
+            langs << a->data().toString();
+        if (a->isChecked())
+            ticked = a->data().toString();
+    }
+    QVERIFY(langs.contains(QStringLiteral("tt_TT")) && langs.contains(QStringLiteral("uu_UU")));
+    QCOMPARE(ticked, QStringLiteral("tt_TT"));
+
+    // misspelled words are marked as they are typed; tf commands aren't
+    QTest::keyClicks(tab->input(), QStringLiteral("helo world"));
+    QCOMPARE(marked(tab), (QList<QPair<int, int>>{{0, 4}}));
+    tab->input()->setPlainText(QStringLiteral("/helo"));
+    QVERIFY(marked(tab).isEmpty());
+    tab->input()->setPlainText(QStringLiteral("helo world"));
+
+    // turned off: nothing marked, in every tab, and remembered
+    asYouType->setChecked(false);
+    QVERIFY(marked(tab).isEmpty());
+    QVERIFY(!tab->spellCheckAsYouType());
+    QCOMPARE(QSettings().value(QStringLiteral("spelling/asYouType")).toBool(), false);
+    asYouType->setChecked(true);
+    QCOMPARE(marked(tab).size(), 1);
+
+    // another dictionary: the box is checked again, and the choice kept
+    for (QAction *a : dicts->actions())
+        if (a->data().toString() == QStringLiteral("uu_UU"))
+            a->trigger();
+    QVERIFY(marked(tab).isEmpty());
+    QCOMPARE(QSettings().value(QStringLiteral("spelling/language")).toString(), QStringLiteral("uu_UU"));
+    qunsetenv("DICPATH");
 }
 
 QTEST_MAIN(TestGui)

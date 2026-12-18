@@ -23,6 +23,8 @@ public:
     QColor warning() const { return m_palette[1]; }
     // web links in the output
     QColor link() const { return m_palette[117]; }
+    // the wavy line under a misspelled word in the input box
+    QColor misspelled() const { return m_palette[9]; }
     // nearest of the 256 colours
     int nearest(const QColor &c) const;
     QFont font() const { return m_font; }

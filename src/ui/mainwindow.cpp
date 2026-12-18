@@ -6,16 +6,21 @@
 #include "buttonsdialog.h"
 #include "highlightdialog.h"
 #include "inputformatsdialog.h"
+#include "spelling.h"
+#include "core/spellchecker.h"
 #include "core/tfrc.h"
 #include "worldtab.h"
 
 #include <QAction>
+#include <QActionGroup>
 #include <QApplication>
 #include <QCloseEvent>
+#include <QDir>
 #include <QFileDialog>
 #include <QFontDialog>
 #include <QInputDialog>
 #include <QKeySequence>
+#include <QLocale>
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QPlainTextEdit>
@@ -23,6 +28,7 @@
 #include <QTabBar>
 #include <QTabWidget>
 #include <QSettings>
+#include <QStandardPaths>
 #include <QTimer>
 #include <QToolBar>
 #include <QToolButton>
@@ -47,9 +53,15 @@ MainWindow::MainWindow(Engine *engine, QWidget *parent)
         m_formats = InputFormats::load(s);
         m_rules = Highlights::load(s);
         m_buttons = CommandButtons::load(s);
+        m_spellAsYouType = s.value(QStringLiteral("spelling/asYouType"), true).toBool();
     }
+    m_spell = new SpellChecker(this);
+    if (SpellChecker::builtIn())
+        m_spell->load(QSettings().value(QStringLiteral("spelling/language")).toString());
 
     m_console = new WorldTab(QString(), &m_style, &m_formats, m_tabs);
+    if (SpellChecker::builtIn())
+        m_console->setSpelling(m_spell, m_spellAsYouType);
     connect(m_console, &WorldTab::lineEntered, m_engine, &Engine::sendLine);
     m_tabs->addTab(m_console, tr("tf"));
     m_tabs->setTabToolTip(0, tr("TinyFugue's own messages and commands"));
@@ -190,6 +202,24 @@ void MainWindow::createMenus()
     connect(fmt, &QAction::triggered, this, &MainWindow::editInputFormats);
     QAction *btn = options->addAction(tr("Command &Buttons..."));
     connect(btn, &QAction::triggered, this, &MainWindow::editButtons);
+    // spelling, when QtFugue was built with Hunspell
+    if (SpellChecker::builtIn()) {
+        options->addSeparator();
+        m_spellAsYouTypeAction = options->addAction(tr("Check Spelling as You &Type"));
+        m_spellAsYouTypeAction->setObjectName(QStringLiteral("spellAsYouType"));
+        m_spellAsYouTypeAction->setCheckable(true);
+        m_spellAsYouTypeAction->setChecked(m_spellAsYouType);
+        connect(m_spellAsYouTypeAction, &QAction::toggled, this, &MainWindow::setSpellCheckAsYouType);
+        QAction *check = options->addAction(tr("Check &Spelling..."));
+        check->setObjectName(QStringLiteral("checkSpelling"));
+        check->setShortcut(QKeySequence(Qt::Key_F7));
+        connect(check, &QAction::triggered, this, &MainWindow::checkSpelling);
+        m_dictionaryMenu = options->addMenu(tr("&Dictionary"));
+        m_dictionaryMenu->setObjectName(QStringLiteral("dictionaryMenu"));
+        // dictionaries installed while QtFugue runs show up too
+        connect(m_dictionaryMenu, &QMenu::aboutToShow, this, &MainWindow::rebuildDictionaryMenu);
+        rebuildDictionaryMenu();
+    }
 
     QMenu *help = menuBar()->addMenu(tr("&Help"));
     QAction *tfhelp = help->addAction(tr("tf &Help"));
@@ -211,6 +241,88 @@ void MainWindow::createMenus()
     });
 }
 
+// ---- spelling ----
+
+void MainWindow::setSpellCheckAsYouType(bool on)
+{
+    m_spellAsYouType = on;
+    QSettings().setValue(QStringLiteral("spelling/asYouType"), on);
+    m_console->setSpellCheckAsYouType(on);
+    for (WorldTab *tab : std::as_const(m_worldTabs))
+        tab->setSpellCheckAsYouType(on);
+}
+
+void MainWindow::checkSpelling()
+{
+    WorldTab *tab = currentTab();
+    if (!tab)
+        return;
+    if (!m_spell->isReady()) {
+        QMessageBox::warning(this, tr("Check Spelling"),
+                             tr("There is no spelling dictionary. Install a Hunspell dictionary "
+                                "from your system's packages, or put one (a .dic and an .aff "
+                                "file) in %1.")
+                                 .arg(QDir::toNativeSeparators(
+                                     QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
+                                     + QStringLiteral("/dictionaries"))));
+        return;
+    }
+    SpellCheckDialog dlg(tab->input(), m_spell, this);
+    dlg.exec();
+    tab->focusInput();
+}
+
+// A dictionary's name as people read it: "English (United States)", and its
+// code, en_US, in case two read alike.
+static QString dictionaryName(const QString &language)
+{
+    const QLocale loc(language);
+    if (loc.language() == QLocale::C)
+        return language;
+    QString name = QLocale::languageToString(loc.language());
+    if (language.contains(QLatin1Char('_')) && loc.territory() != QLocale::AnyTerritory)
+        name = MainWindow::tr("%1 (%2)").arg(name, QLocale::territoryToString(loc.territory()));
+    return MainWindow::tr("%1 - %2").arg(name, language);
+}
+
+void MainWindow::rebuildDictionaryMenu()
+{
+    m_dictionaryMenu->clear();
+    // clear() takes the actions, not the group that held them
+    qDeleteAll(m_dictionaryMenu->findChildren<QActionGroup *>(Qt::FindDirectChildrenOnly));
+    const QStringList languages = SpellChecker::availableLanguages();
+    if (languages.isEmpty()) {
+        QAction *none = m_dictionaryMenu->addAction(tr("No dictionaries found (install a Hunspell dictionary)"));
+        none->setEnabled(false);
+        return;
+    }
+    auto *group = new QActionGroup(m_dictionaryMenu);
+    group->setExclusive(true);
+    for (const QString &l : languages) {
+        QAction *a = m_dictionaryMenu->addAction(dictionaryName(l));
+        a->setData(l);
+        a->setCheckable(true);
+        a->setChecked(m_spell->isReady() && l == m_spell->language());
+        group->addAction(a);
+        connect(a, &QAction::triggered, this, [this, l] { chooseDictionary(l); });
+    }
+}
+
+void MainWindow::chooseDictionary(const QString &language)
+{
+    if (m_spell->isReady() && language == m_spell->language())
+        return;
+    const QString before = m_spell->language();
+    if (!m_spell->load(language) || m_spell->language() != language) {
+        QMessageBox::warning(this, tr("Dictionary"),
+                             tr("Couldn't load the %1 dictionary.").arg(dictionaryName(language)));
+        if (!before.isEmpty())
+            m_spell->load(before);
+        return;
+    }
+    QSettings().setValue(QStringLiteral("spelling/language"), language);
+}
+
 void MainWindow::runCommand(const QString &command)
 {
     m_engine->sendLine(QString(), command);
@@ -230,6 +342,8 @@ WorldTab *MainWindow::tabFor(const QString &world, bool create)
     if (!create)
         return nullptr;
     auto *tab = new WorldTab(world, &m_style, &m_formats, m_tabs);
+    if (SpellChecker::builtIn())
+        tab->setSpelling(m_spell, m_spellAsYouType);
     connect(tab, &WorldTab::lineEntered, m_engine, &Engine::sendLine);
     m_worldTabs.insert(key(world), tab);
     m_tabs->addTab(tab, world);

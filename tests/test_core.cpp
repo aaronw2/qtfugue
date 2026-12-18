@@ -9,6 +9,7 @@
 #include "core/inputhistory.h"
 #include "core/links.h"
 #include "core/scrollback.h"
+#include "core/spellchecker.h"
 #include "core/tfrc.h"
 
 #include <QDir>
@@ -38,6 +39,8 @@ private slots:
     void links_data();
     void links();
     void historyBackForward();
+    void spellingWords();
+    void spellChecker();
     void historySearch();
     void historySaved();
     void compose();
@@ -53,6 +56,8 @@ void TestCore::initTestCase()
     QCoreApplication::setOrganizationName(QStringLiteral("QtFugueTest"));
     QCoreApplication::setApplicationName(QStringLiteral("QtFugueTest"));
     QDir(Scrollback::directory()).removeRecursively();
+    // test_gui shares these folders, and types into tf's own tab
+    QDir(InputHistory::directory()).removeRecursively();
     QSettings().clear();
 }
 
@@ -593,6 +598,70 @@ void TestCore::historyTrimmed()
     QCOMPARE(got.lines.size(), 10);
     QCOMPARE(got.lines.first().text, QByteArray("40"));
     QVERIFY(QFileInfo(path).size() < before / 2);
+}
+
+void TestCore::spellingWords()
+{
+    auto texts = [](const QString &s) {
+        QStringList out;
+        for (const auto &w : SpellChecker::words(s))
+            out << w.text;
+        return out;
+    };
+    // not tf commands, links, or words with digits; quotes round a word go
+    QCOMPARE(texts(QStringLiteral("/say helo")), QStringList());
+    QCOMPARE(texts(QStringLiteral("see http://exampel.org now, 3rd 'quoted'")),
+             (QStringList{QStringLiteral("see"), QStringLiteral("now"), QStringLiteral("quoted")}));
+    // positions count across lines; a command line in the middle is skipped
+    const auto w = SpellChecker::words(QStringLiteral("ab\n/x y\ncd"));
+    QCOMPARE(w.size(), 2);
+    QCOMPARE(w.at(1).start, 8);
+}
+
+// A dictionary of a few words, written as Hunspell reads them.
+static void writeDictionary(const QString &dir, const QString &lang, const QStringList &words)
+{
+    QFile aff(dir + QLatin1Char('/') + lang + QStringLiteral(".aff"));
+    QVERIFY(aff.open(QIODevice::WriteOnly));
+    aff.write("SET UTF-8\nTRY esianrtolcdugmphbyfvkwz\n");
+    QFile dic(dir + QLatin1Char('/') + lang + QStringLiteral(".dic"));
+    QVERIFY(dic.open(QIODevice::WriteOnly));
+    dic.write(QByteArray::number(words.size()) + '\n' + words.join(QLatin1Char('\n')).toUtf8() + '\n');
+}
+
+void TestCore::spellChecker()
+{
+    if (!SpellChecker::builtIn())
+        QSKIP("built without Hunspell");
+    QTemporaryDir dir;
+    writeDictionary(dir.path(), QStringLiteral("tt_TT"),
+                    {QStringLiteral("hello"), QStringLiteral("world"), QStringLiteral("café")});
+    qputenv("DICPATH", QFile::encodeName(dir.path()));
+    QFile::remove(SpellChecker::personalDictionaryPath());
+    QVERIFY(SpellChecker::availableLanguages().contains(QStringLiteral("tt_TT")));
+
+    SpellChecker spell;
+    QVERIFY(spell.load(QStringLiteral("tt_TT")));
+    QCOMPARE(spell.language(), QStringLiteral("tt_TT"));
+    QVERIFY(spell.check(QStringLiteral("hello")));
+    QVERIFY(spell.check(QStringLiteral("café")));
+    QVERIFY(!spell.check(QStringLiteral("helo")));
+    QVERIFY(spell.suggest(QStringLiteral("helo")).contains(QStringLiteral("hello")));
+    const auto bad = spell.misspelled(QStringLiteral("hello wrold"));
+    QCOMPARE(bad.size(), 1);
+    QCOMPARE(bad.at(0).start, 6);
+
+    // ignored until QtFugue closes; added for good
+    spell.ignore(QStringLiteral("wrold"));
+    QVERIFY(spell.check(QStringLiteral("wrold")));
+    spell.addToDictionary(QStringLiteral("qtfugue"));
+    QVERIFY(spell.check(QStringLiteral("qtfugue")));
+    SpellChecker again;
+    QVERIFY(again.load(QStringLiteral("tt_TT")));
+    QVERIFY(again.check(QStringLiteral("qtfugue")));
+    QVERIFY(!again.check(QStringLiteral("wrold")));
+    qunsetenv("DICPATH");
+    QFile::remove(SpellChecker::personalDictionaryPath());
 }
 
 QTEST_MAIN(TestCore)
