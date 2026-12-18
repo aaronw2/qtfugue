@@ -85,6 +85,9 @@ void tfq_line(const char *world, const char *text, int len,
 void tfq_prompt(const char *world, const char *text, int len,
     const unsigned long *attrs, unsigned long lineattr);
 void tfq_bell(void);
+/* Row <row> of tf's status line, which has <rows> rows (0, with row -1:
+ * none).  Sent when it changes; attrs as for tfq_line. */
+void tfq_status(int row, int rows, const char *text, int len, const unsigned long *attrs);
 
 /* world events */
 enum tfq_world_event {

@@ -60,6 +60,8 @@ signals:
     void promptChanged(const QString &world, const StyledLine &prompt);
     void worldEvent(const QString &world, Engine::WorldEvent event);
     void bell();
+    // row <row> of tf's status line, which has <rows> rows (0: none)
+    void statusChanged(int row, int rows, const StyledLine &line);
     void finished(int exitCode);
 
 private:

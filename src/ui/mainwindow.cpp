@@ -24,6 +24,8 @@
 #include <QKeySequence>
 #include <QLocale>
 #include <QMenuBar>
+#include <QLabel>
+#include <QVBoxLayout>
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QStatusBar>
@@ -49,7 +51,23 @@ MainWindow::MainWindow(Engine *engine, QWidget *parent)
     m_tabs->setDocumentMode(true);
     m_tabs->setMovable(true);
     m_tabs->setTabsClosable(true);
-    setCentralWidget(m_tabs);
+    // tf's status line under the tabs, as under tf's output in a terminal
+    m_statusArea = new QWidget;
+    m_statusArea->setObjectName(QStringLiteral("statusLine"));
+    m_statusArea->setAccessibleName(tr("Status line"));	// the rows read as their text
+    m_statusArea->setAutoFillBackground(true);
+    m_statusArea->setVisible(false);
+    auto *statusLayout = new QVBoxLayout(m_statusArea);
+    statusLayout->setContentsMargins(0, 0, 0, 0);
+    statusLayout->setSpacing(0);
+    auto *central = new QWidget;
+    auto *centralLayout = new QVBoxLayout(central);
+    centralLayout->setContentsMargins(0, 0, 0, 0);
+    centralLayout->setSpacing(0);
+    centralLayout->addWidget(m_tabs, 1);
+    centralLayout->addWidget(m_statusArea);
+    setCentralWidget(central);
+    connect(m_engine, &Engine::statusChanged, this, &MainWindow::setStatusLine);
 
     {
         QSettings s;
@@ -60,6 +78,7 @@ MainWindow::MainWindow(Engine *engine, QWidget *parent)
         m_ownWorlds = Worlds::load(s);
     }
     startWorlds();
+    applyStatusStyle();
     m_spell = new SpellChecker(this);
     if (SpellChecker::builtIn())
         m_spell->load(QSettings().value(QStringLiteral("spelling/language")).toString());
@@ -185,6 +204,7 @@ void MainWindow::createMenus()
         m_console->applyStyle();
         for (WorldTab *tab : std::as_const(m_worldTabs))
             tab->applyStyle();
+        applyStatusStyle();
         sendScreenSize();
     });
     QAction *next = view->addAction(tr("&Next Tab"));
@@ -635,6 +655,47 @@ bool MainWindow::saveHighlights(TfrcFile *tfrc, const QList<HighlightRule> &rule
     applyHighlights();
     *saved = tfrc->highlights() + m_rules;
     return true;
+}
+
+// ---- tf's status line ----
+
+void MainWindow::setStatusLine(int row, int rows, const StyledLine &line)
+{
+    auto *layout = static_cast<QVBoxLayout *>(m_statusArea->layout());
+    const int before = m_statusArea->isHidden() ? 0 : m_statusRows.size();
+    while (m_statusRows.size() < rows) {
+        auto *label = new QLabel;
+        label->setTextFormat(Qt::RichText);
+        label->setFont(m_style.font());
+        // as wide as tf made it, but never widening the window
+        label->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        layout->addWidget(label);
+        m_statusRows << label;
+        m_statusLines << StyledLine();
+    }
+    while (m_statusRows.size() > rows) {
+        delete m_statusRows.takeLast();
+        m_statusLines.removeLast();
+    }
+    m_statusArea->setVisible(rows > 0);
+    if (rows != before)
+        m_resizeTimer->start();	// the output got shorter or taller: tell tf
+    if (row < 0 || row >= rows)
+        return;
+    m_statusLines[row] = line;
+    m_statusRows[row]->setText(m_style.html(line));
+}
+
+// tf's colours are drawn on tf's background, as in the output
+void MainWindow::applyStatusStyle()
+{
+    QPalette pal = m_statusArea->palette();
+    pal.setColor(QPalette::Window, m_style.background());
+    m_statusArea->setPalette(pal);
+    for (int i = 0; i < m_statusRows.size(); ++i) {
+        m_statusRows[i]->setFont(m_style.font());
+        m_statusRows[i]->setText(m_style.html(m_statusLines.at(i)));
+    }
 }
 
 // ---- worlds ----

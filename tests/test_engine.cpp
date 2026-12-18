@@ -11,6 +11,7 @@
 
 #include <QElapsedTimer>
 #include <QSignalSpy>
+#include <QTime>
 #include <QSslCertificate>
 #include <QSslConfiguration>
 #include <QSslKey>
@@ -366,6 +367,29 @@ void TestEngine::session()
         QVERIFY(!events.contains({QStringLiteral("tlscheck"), Engine::Connected}));
     } else {
         qWarning("SSL isn't available to Qt here: the SSL steps are skipped");
+    }
+
+    // ---- tf's status line reaches the GUI: the clock, a variable, the height ----
+    {
+        QList<QPair<int, QString>> rows;	// (rows, text of row 0)
+        connect(&engine, &Engine::statusChanged, this, [&rows](int row, int n, const StyledLine &l) {
+            if (row <= 0)
+                rows << qMakePair(n, QString::fromUtf8(l.text));
+        });
+        const QString now = QTime::currentTime().toString(QStringLiteral("hh:mm"));
+        const QString before = QTime::currentTime().addSecs(-60).toString(QStringLiteral("hh:mm"));
+        engine.sendLine(QString(), QStringLiteral("/set qtf_status=Zebra"));
+        engine.sendLine(QString(), QStringLiteral("/status_add qtf_status:6"));
+        QTRY_VERIFY(!rows.isEmpty() && rows.last().second.contains(QLatin1String("Zebra")));
+        QCOMPARE(rows.last().first, 1);
+        QVERIFY2(rows.last().second.contains(now) || rows.last().second.contains(before),
+                 qPrintable(rows.last().second));
+        engine.sendLine(QString(), QStringLiteral("/set qtf_status=Yak"));
+        QTRY_VERIFY(rows.last().second.contains(QLatin1String("Yak")));
+        engine.sendLine(QString(), QStringLiteral("/set status_height=2"));	// tf won't take 0
+        QTRY_COMPARE(rows.last().first, 2);
+        engine.sendLine(QString(), QStringLiteral("/set status_height=1"));
+        QTRY_COMPARE(rows.last().first, 1);
     }
 
     // ---- quit ----

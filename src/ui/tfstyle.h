@@ -39,6 +39,8 @@ public:
         quint32 attr;
     };
     QVector<Run> runs(const StyledLine &line) const;
+    // the line as rich text for a QLabel, spaces kept
+    QString html(const StyledLine &line) const;
 
     // Bytes from the server: UTF-8 when valid, else Latin-1 (old MUDs).
     static QString decode(const QByteArray &bytes);

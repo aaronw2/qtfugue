@@ -524,6 +524,11 @@ void tfq_prompt(const char *world, const char *text, int len, const unsigned lon
                                            makeLine(text, len, attrs, lineattr));
 }
 
+void tfq_status(int row, int rows, const char *text, int len, const unsigned long *attrs)
+{
+    emit g_worker->m_engine->statusChanged(row, rows, makeLine(text, len, attrs, 0));
+}
+
 void tfq_bell(void)
 {
     emit g_worker->m_engine->bell();

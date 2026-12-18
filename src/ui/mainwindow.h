@@ -14,6 +14,7 @@
 #include <QSet>
 
 class QAction;
+class QLabel;
 class QMenu;
 class QTabWidget;
 class QTimer;
@@ -30,6 +31,8 @@ public:
     void setTfrcPath(const QString &path) { m_tfrcPath = path; }
     void editHighlights();
     void editWorlds();
+    void setStatusLine(int row, int rows, const StyledLine &line);
+    void applyStatusStyle();
 
 protected:
     void closeEvent(QCloseEvent *event) override;
@@ -88,6 +91,10 @@ private:
     bool m_spellAsYouType = true;
     QAction *m_spellAsYouTypeAction = nullptr;
     QMenu *m_dictionaryMenu = nullptr;
+    // tf's status line (status_fields: world, activity, clock...), under the tabs
+    QWidget *m_statusArea = nullptr;
+    QList<QLabel *> m_statusRows;
+    QList<StyledLine> m_statusLines;
     QList<WorldDef> m_ownWorlds;	// QtFugue's (not the .tfrc's)
     QHash<QString, Engine::Credentials> m_credentials;	// by lower-case world name
     QStringList m_worldProblems;	// from startup, shown once the window is up

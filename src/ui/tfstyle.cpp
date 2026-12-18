@@ -113,3 +113,23 @@ QVector<TfStyle::Run> TfStyle::runs(const StyledLine &line) const
     }
     return out;
 }
+
+QString TfStyle::html(const StyledLine &line) const
+{
+    QString html;
+    const auto all = runs(line);
+    for (const auto &run : all) {
+        const QTextCharFormat f = format(run.attr);
+        QString style = QStringLiteral("color:%1;").arg(f.foreground().color().name());
+        if (f.background().style() != Qt::NoBrush)
+            style += QStringLiteral("background-color:%1;").arg(f.background().color().name());
+        if (f.fontWeight() == QFont::Bold)
+            style += QStringLiteral("font-weight:bold;");
+        if (f.fontUnderline())
+            style += QStringLiteral("text-decoration:underline;");
+        html += QStringLiteral("<span style=\"%1\">%2</span>")
+                    .arg(style, run.text.toHtmlEscaped().replace(QLatin1Char(' '),
+                                                                QStringLiteral("&nbsp;")));
+    }
+    return html;
+}

@@ -53,6 +53,7 @@ private slots:
     void commandHistory();
     void spelling();
     void worlds();
+    void statusLine();
 
 public slots:
     void openedUrl(const QUrl &url) { m_opened << url; }
@@ -693,6 +694,36 @@ void TestGui::worlds()
     QCOMPARE(count, 2);
     QSettings().remove(QStringLiteral("worlds"));
     QSettings().remove(QStringLiteral("worldOptions"));
+}
+
+// tf's status line shows under the tabs, a row for each of tf's.
+void TestGui::statusLine()
+{
+    Engine engine;	// not started: the signal stands in for tf
+    MainWindow window(&engine);
+    window.show();
+    auto *area = window.findChild<QWidget *>(QStringLiteral("statusLine"));
+    QVERIFY(area);
+    QVERIFY(!area->isVisible());	// nothing from tf yet
+    StyledLine line;
+    line.text = "___ taps ___ 12:34";
+    emit engine.statusChanged(0, 1, line);
+    QVERIFY(area->isVisible());
+    QList<QLabel *> rows = area->findChildren<QLabel *>();
+    QCOMPARE(rows.size(), 1);
+    QVERIFY(rows.at(0)->text().contains(QStringLiteral("taps")));
+    QVERIFY(rows.at(0)->text().contains(QStringLiteral("12:34")));
+    // a long line doesn't widen the window
+    const int width = window.width();
+    line.text = QByteArray(2000, '_');
+    emit engine.statusChanged(0, 1, line);
+    QCOMPARE(window.width(), width);
+    // two rows, then none
+    emit engine.statusChanged(1, 2, line);
+    QCOMPARE(area->findChildren<QLabel *>().size(), 2);
+    emit engine.statusChanged(-1, 0, StyledLine());
+    QVERIFY(!area->isVisible());
+    QCOMPARE(area->findChildren<QLabel *>().size(), 0);
 }
 
 QTEST_MAIN(TestGui)

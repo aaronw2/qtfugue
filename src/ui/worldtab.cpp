@@ -439,22 +439,7 @@ void WorldTab::setPrompt(const StyledLine &prompt)
         m_prompt->setVisible(false);
         return;
     }
-    QString html;
-    const auto runs = m_style->runs(prompt);
-    for (const auto &run : runs) {
-        const QTextCharFormat f = m_style->format(run.attr);
-        QString style = QStringLiteral("color:%1;").arg(f.foreground().color().name());
-        if (f.background().style() != Qt::NoBrush)
-            style += QStringLiteral("background-color:%1;").arg(f.background().color().name());
-        if (f.fontWeight() == QFont::Bold)
-            style += QStringLiteral("font-weight:bold;");
-        if (f.fontUnderline())
-            style += QStringLiteral("text-decoration:underline;");
-        html += QStringLiteral("<span style=\"%1\">%2</span>")
-                    .arg(style, run.text.toHtmlEscaped().replace(QLatin1Char(' '),
-                                                                QStringLiteral("&nbsp;")));
-    }
-    m_prompt->setText(html);
+    m_prompt->setText(m_style->html(prompt));
     m_prompt->setVisible(true);
 }
 

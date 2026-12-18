@@ -759,9 +759,16 @@ void main_loop(void)
         if (prompt_timeout.tv_sec > 0) {
 	    set_min_earliest(prompt_timeout);
 	}
+	/* the status line's clock, once a minute */
+        if (clock_update.tv_sec > 0) {
+            if (now.tv_sec >= clock_update.tv_sec)
+                update_status_field(NULL, STAT_CLOCK);
+	    set_min_earliest(clock_update);
+        }
 
         oflush();
 	if (need_refresh) do_refresh();
+	tfq_flush_status();
 
 	if (!pending_line)
 	    take_gui_input();

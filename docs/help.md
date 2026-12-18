@@ -16,6 +16,7 @@ For tf's own commands, choose **Help › tf Help** or type `/help` in the
 - [Typing and sending](#typing-and-sending)
 - [Sending as say, whisper, page or spoof](#sending-as-say-whisper-page-or-spoof)
 - [The output](#the-output)
+- [The status line](#the-status-line)
 - [Highlights](#highlights)
 - [Command buttons](#command-buttons)
 - [Spelling](#spelling)
@@ -184,6 +185,30 @@ text turn red.
 - **Edit › Clear Output...** clears the current tab. For a world it also
   deletes the saved output, so it asks first. In the tf tab it just
   clears.
+
+## The status line
+
+The row under the tabs is tf's status line, as under the output in
+terminal tf. The standard one shows, from the left: how many lines are
+waiting (when output is paused), the world in the current tab, whether a
+tf `read()` is waiting for input, how many other worlds have new text,
+whether it is logging, whether there is new mail, and the time, updated
+each minute. (Its insert and keypad fields are about terminal tf's input
+line, and stay empty here.)
+
+It is tf's own, so tf's commands change it:
+
+- `/status_add`, `/status_rm` and `/status_edit` add, remove and change
+  fields. For example, `/set hp=100` and then `/status_add hp:5` show the
+  `hp` variable, kept up to date as it changes.
+- `/set clock_format=%I:%M` shows the time with a 12-hour clock;
+  `/status_rm @clock` removes it.
+- `/set status_height=2` gives it a second row (`/status_add -r1 ...`
+  puts fields there). tf doesn't allow fewer than one.
+- `status_pad` is the character that fills the gaps (`_` unless you change
+  it), and `status_attr` its colour and style.
+
+It is drawn in the output's font and colours, and as wide as the output.
 
 ## Highlights
 

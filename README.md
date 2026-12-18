@@ -22,6 +22,8 @@ puts it in a desktop window for Linux, Windows and macOS.
 - **Links**: web addresses in the output open in your browser.
 - **Spell checking** in the input box with Hunspell, with a choice of
   dictionary.
+- **tf's status line** under the tabs: the world, activity, the clock, and
+  whatever fields you add with `/status_add`.
 - **Worlds** set up in a dialog (Options › Worlds...), kept in your
   `.tfrc` or QtFugue's settings, with **SSL/TLS** and a choice of whether
   the server's certificate is verified.

@@ -1895,6 +1895,12 @@ static void display_status_segment(int row, int start, int width)
     }
 }
 
+#if TF_QT
+/* There is no screen to draw on: a change marks the status line, and
+ * tfq_flush_status() formats it once and hands it to the GUI. */
+static int status_dirty = 1;
+#endif
+
 void update_status_field(Var *var, stat_id_t internal)
 {
     ListEntry *node;
@@ -1902,6 +1908,12 @@ void update_status_field(Var *var, stat_id_t internal)
     int row, column, width;
     int count = 0;
 
+#if TF_QT
+    if (var && var->statusattrs && !ch_attr(var))
+	return; /* error */
+    status_dirty = 1;
+    return;
+#endif
     if (screen_mode < 1) return;
 
     if (var && var->statusattrs) {
@@ -1966,6 +1978,10 @@ int display_status_line(void)
 {
     int row;
 
+#if TF_QT
+    status_dirty = 1;
+    return 1;
+#endif
     if (screen_mode < 1) return 0;
 
     for (row = 0; row < status_height; row++) {
@@ -2102,6 +2118,9 @@ int ch_status_height(Var *var)
 	eprintf("%s must be <= %d", var->val.name, max_status_height);
 	return 0;
     }
+#if TF_QT
+    status_dirty = 1;
+#endif
     if (visual) redraw();
     transmit_window_size();
     return 1;
@@ -3171,6 +3190,52 @@ void tfq_emit(const char *world, conString *line, int prompt)
     else
 	tfq_line(world ? world : "", line->data, line->len,
 	    any ? attrs : NULL, base);
+}
+
+/* Format the status line, if it changed or the width did, and send each of
+ * its rows to the GUI, with attributes as hwrite() would draw them. */
+void tfq_flush_status(void)
+{
+    static int last_columns = -1, last_height = -1;
+    static unsigned long *attrs = NULL;
+    static int attrs_size = 0;
+    int row, i;
+    attr_t a;
+
+    if (columns != last_columns || status_height != last_height)
+	status_dirty = 1;
+    if (!status_dirty)
+	return;
+    status_dirty = 0;
+    last_columns = columns;
+    last_height = status_height;
+
+    for (row = 0; row < max_status_height; row++) {	/* the width changed */
+	if (status_line[row]->len < columns)
+	    Stringnadd(status_line[row], ' ', columns - status_line[row]->len);
+	Stringtrunc(status_line[row], columns);
+    }
+    output_disabled++;
+    format_status_line();
+    output_disabled--;
+
+    if (status_height == 0) {
+	tfq_status(-1, 0, "", 0, NULL);
+	return;
+    }
+    if (attrs_size < columns) {
+	attrs_size = columns + 64;
+	attrs = (unsigned long *)XREALLOC(attrs, attrs_size * sizeof(unsigned long));
+    }
+    for (row = 0; row < status_height; row++) {
+	String *line = status_line[row];
+	for (i = 0; i < line->len; i++) {
+	    a = (line->charattrs && hilite) ? line->charattrs[i] : 0;
+	    if (a & F_HILITE) a = (a & ~F_HILITE) | hiliteattr;
+	    attrs[i] = a;
+	}
+	tfq_status(row, status_height, line->data, line->len, attrs);
+    }
 }
 
 /* The world a screen belongs to, or "" for tf's own screen. */

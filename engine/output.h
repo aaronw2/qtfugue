@@ -73,6 +73,7 @@ extern void reset_outcount(Screen *screen);
 extern void enscreen(Screen *screen, conString *line);
 #if TF_QT
 extern void tfq_emit(const char *world, conString *line, int prompt);
+extern void tfq_flush_status(void);
 #endif
 extern void screenout(conString *line);
 extern void update_prompt(conString *newprompt, int display);
