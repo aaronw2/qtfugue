@@ -20,6 +20,7 @@ static const char RCSid[] = "$Id: tty.c,v 35004.38 2007/01/13 23:12:39 kkeys Exp
 #include "util.h"
 #include "tty.h"
 #include "output.h"	/* columns, lines */
+#include "socket.h"	/* transmit_window_size() */
 #include "tfqt.h"
 
 int no_tty = 1;		/* keeps tf out of visual mode */
@@ -28,11 +29,14 @@ void init_tty(void) {}
 void cbreak_noecho_mode(void) {}
 void reset_tty(void) {}
 
+/* The GUI's window size, as a terminal's after SIGWINCH: main_loop() asks
+ * each pass, and a change goes to the worlds that asked for it (NAWS). */
 int get_window_size(void)
 {
-    int c = tfq_columns(), l = tfq_lines();
-    if (c > 0) columns = c;
-    if (l > 0) lines = l;
+    int c = tfq_columns(), l = tfq_lines(), changed = 0;
+    if (c > 0 && c != columns) { columns = c; changed = 1; }
+    if (l > 0 && l != lines) { lines = l; changed = 1; }
+    if (changed) transmit_window_size();
     return 1;
 }
 

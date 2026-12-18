@@ -452,6 +452,29 @@ void TestEngine::session()
         engine.runCommand(QStringLiteral("/dc fgb"));
     }
 
+    // ---- the window size reaches a world that asks for it (NAWS), and a resize too ----
+    {
+        QTcpServer naws;
+        QVERIFY(naws.listen(QHostAddress::LocalHost));
+        engine.setScreenSize(90, 30);
+        // tf reports its wrap width when it wraps (wrapsize, 79): with none,
+        // the window's
+        engine.runCommand(QStringLiteral("/set wrapsize=0"));
+        engine.runCommand(QStringLiteral("/addworld nawsmud 127.0.0.1 ") + QString::number(naws.serverPort()));
+        engine.runCommand(QStringLiteral("/connect nawsmud"));
+        QVERIFY(naws.waitForNewConnection(5000));
+        QTcpSocket *c = naws.nextPendingConnection();
+        c->write("\xff\xfd\x1f");	// IAC DO NAWS
+        c->flush();
+        // IAC SB NAWS <columns> <lines> IAC SE, 16 bits each
+        const QByteArray first = readFromClient(c, QByteArray("\xff\xf0", 2));
+        QVERIFY2(first.contains(QByteArray("\xff\xfa\x1f\x00\x5a\x00\x1e", 7)), first.toHex(' ').constData());
+        engine.setScreenSize(120, 40);
+        QVERIFY(readFromClient(c, QByteArray("\xff\xfa\x1f\x00\x78\x00\x28\xff\xf0", 9))
+                    .contains(QByteArray("\xff\xfa\x1f\x00\x78\x00\x28", 7)));
+        engine.runCommand(QStringLiteral("/dc nawsmud"));
+    }
+
     // ---- tf's help: its index still finds topics, and mail's are gone ----
     engine.sendLine(QString(), QStringLiteral("/help %maildelay"));
     QVERIFY(waitForLine(QString(), QStringLiteral("Help on subject %maildelay not found")));

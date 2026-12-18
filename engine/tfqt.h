@@ -108,6 +108,8 @@ void tfq_world_event(const char *world, int event);
 /* screen width in columns, for wrapping hints and NAWS */
 int  tfq_columns(void);
 int  tfq_lines(void);
+/* the status row's width in columns (0: as tfq_columns) */
+int  tfq_status_columns(void);
 
 #ifdef __cplusplus
 }

@@ -3199,16 +3199,23 @@ void tfq_flush_status(void)
     static int last_columns = -1, last_height = -1;
     static unsigned long *attrs = NULL;
     static int attrs_size = 0;
-    int row, i;
+    int row, i, saved_columns;
     attr_t a;
+    /* The status row is as wide as the window, wider than the output (no
+     * scrollbar or margins): tf lays the line out at the row's width, so
+     * the fields at its right end (the clock) end at the window's edge. */
+    int width = tfq_status_columns();
 
-    if (columns != last_columns || status_height != last_height)
+    if (width <= 0) width = columns;
+    if (width != last_columns || status_height != last_height)
 	status_dirty = 1;
     if (!status_dirty)
 	return;
     status_dirty = 0;
-    last_columns = columns;
+    last_columns = width;
     last_height = status_height;
+    saved_columns = columns;
+    columns = width;
 
     for (row = 0; row < max_status_height; row++) {	/* the width changed */
 	if (status_line[row]->len < columns)
@@ -3218,13 +3225,14 @@ void tfq_flush_status(void)
     output_disabled++;
     format_status_line();
     output_disabled--;
+    columns = saved_columns;
 
     if (status_height == 0) {
 	tfq_status(-1, 0, "", 0, NULL);
 	return;
     }
-    if (attrs_size < columns) {
-	attrs_size = columns + 64;
+    if (attrs_size < width) {
+	attrs_size = width + 64;
 	attrs = (unsigned long *)XREALLOC(attrs, attrs_size * sizeof(unsigned long));
     }
     for (row = 0; row < status_height; row++) {

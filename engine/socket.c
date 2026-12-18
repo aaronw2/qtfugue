@@ -77,6 +77,7 @@ struct sockaddr_in {
 #include "world.h"
 #include "socket.h"
 #include "output.h"
+#include "tty.h"		/* get_window_size() */
 #include "attr.h"
 #include "process.h"
 #include "macro.h"
@@ -778,6 +779,7 @@ void main_loop(void)
 
         oflush();
 	if (need_refresh) do_refresh();
+	get_window_size();	/* the window may have been resized */
 	tfq_flush_status();
 
 	if (!pending_line)

@@ -95,6 +95,7 @@ public:
     QByteArray m_character, m_password;	// for tfq_credentials()
 
     std::atomic<int> columns{80};
+    std::atomic<int> statusColumns{0};
     std::atomic<int> lines{24};
     QByteArray libDir;
     QByteArray configFile;
@@ -372,12 +373,16 @@ void Engine::setForeground(const QString &world)
     m_worker->postInput(world, QString(), TFQ_INPUT_FOREGROUND);
 }
 
-void Engine::setScreenSize(int columns, int lines)
+void Engine::setScreenSize(int columns, int lines, int statusColumns)
 {
     if (columns > 0)
         m_worker->columns = columns;
     if (lines > 0)
         m_worker->lines = lines;
+    if (statusColumns > 0)
+        m_worker->statusColumns = statusColumns;
+    // tf takes the new size on its next pass
+    QMetaObject::invokeMethod(m_worker, &EngineWorker::wake, Qt::QueuedConnection);
 }
 
 void Engine::setCertificateChecks(const QSet<QString> &worlds)
@@ -560,6 +565,11 @@ int tfq_columns(void)
 int tfq_lines(void)
 {
     return g_worker->lines;
+}
+
+int tfq_status_columns(void)
+{
+    return g_worker->statusColumns;
 }
 
 } // extern "C"

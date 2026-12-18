@@ -595,7 +595,10 @@ void MainWindow::sendScreenSize()
 {
     if (WorldTab *tab = currentTab()) {
         const QSize c = tab->cells();
-        m_engine->setScreenSize(c.width(), c.height());
+        // the status row spans the window, past the output's scrollbar
+        const int cw = QFontMetrics(m_style.font()).horizontalAdvance(QLatin1Char('M'));
+        const int status = cw > 0 ? centralWidget()->contentsRect().width() / cw : 0;
+        m_engine->setScreenSize(c.width(), c.height(), status);
     }
 }
 
@@ -829,6 +832,8 @@ void MainWindow::setStatusLine(int row, int rows, const StyledLine &line)
         label->setFont(m_style.font());
         // as wide as tf made it, but never widening the window
         label->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        // what's left of a character goes on the left: the clock meets the edge
+        label->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
         layout->addWidget(label);
         m_statusRows << label;
         m_statusLines << StyledLine();

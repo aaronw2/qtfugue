@@ -44,8 +44,9 @@ public:
     // line's @world); "" for tf's tab
     void setForeground(const QString &world);
 
-    // Window size in character cells, for wrapping and NAWS.
-    void setScreenSize(int columns, int lines);
+    // The output's size in character cells (for NAWS), and the status row's
+    // width; tf takes them on its next pass.
+    void setScreenSize(int columns, int lines, int statusColumns = 0);
 
     // Worlds (lower-case names) whose server certificate must be valid for
     // an SSL connection; others are connected to whatever the certificate.

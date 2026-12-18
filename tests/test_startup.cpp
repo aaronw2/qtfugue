@@ -17,6 +17,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTextDocumentFragment>
+#include <QTime>
 
 class TestStartup : public QObject {
     Q_OBJECT
@@ -69,6 +70,21 @@ void TestStartup::statusWorld()
     QTRY_VERIFY2(statusText().contains(QStringLiteral("(no world)")), qPrintable(statusText()));
     tabs->setCurrentIndex(1);	// beta's
     QTRY_VERIFY2(statusText().contains(QStringLiteral("beta")), qPrintable(statusText()));
+
+    // the line fills the row, so the clock ends at the window's right edge,
+    // and follows the window when it is resized
+    const int cw = QFontMetrics(area->findChild<QLabel *>()->font()).horizontalAdvance(QLatin1Char('M'));
+    const QString now = QTime::currentTime().toString(QStringLiteral("hh:mm"));
+    for (int width : {900, 640}) {
+        window.resize(width, 500);
+        const int columns = window.centralWidget()->contentsRect().width() / cw;
+        QTRY_COMPARE_WITH_TIMEOUT(int(statusText().size()), columns, 5000);
+        QVERIFY2(statusText().endsWith(now)
+                     || statusText().endsWith(QTime::currentTime().toString(QStringLiteral("hh:mm"))),
+                 qPrintable(statusText()));
+    }
+    QVERIFY(area->findChild<QLabel *>()->alignment() & Qt::AlignRight);
+
     engine.quit();
     QTRY_VERIFY_WITH_TIMEOUT(!engine.isRunning(), 5000);
 }
