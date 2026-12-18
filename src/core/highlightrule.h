@@ -35,7 +35,7 @@ struct HighlightRule {
     // tf's attribute string, e.g. "BCred,Cbgrgb001"
     QString tfAttributes() const;
     // tf's attribute bits (engine/tf.h), for previews
-    quint32 attrBits() const;
+    quint64 attrBits() const;
     // The pattern as tf sees it: tf ignores case unless the pattern has a
     // capital letter, so "(?i)" or "(?-i)" is added where that differs.
     QString effectivePattern() const;

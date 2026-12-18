@@ -5,7 +5,6 @@
  *  TinyFugue (aka "tf") is protected under the terms of the GNU
  *  General Public License.  See the file "COPYING" for details.
  ************************************************************************/
-/* $Id: util.h,v 35004.63 2007/01/13 23:12:39 kkeys Exp $ */
 
 #ifndef UTIL_H
 #define UTIL_H
@@ -24,7 +23,6 @@ struct feature {
 #define unmapchar(c)  ((char)(((c) == (char)0x80) ? 0x0 : (c)))
 
 /* Map character into set allowed by locale */
-#define localize(c)  ((is_print(c) || is_cntrl(c)) ? (c) : (c) & 0x7F)
 
 /* Note STRNDUP works only if src[len] == '\0', ie. len == strlen(src) */
 #define STRNDUP(src, len) \

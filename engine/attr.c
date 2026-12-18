@@ -15,6 +15,7 @@
 #include "tfio.h"
 #include "output.h"
 #include "attr.h"
+#include "xterm.h"
 #include "variable.h"
 #include "parse.h"	/* valstd() */
 
@@ -325,6 +326,35 @@ attr_t adj_attr(attr_t base, attr_t adj)
     return base | adj;
 }
 
+/* appends the name of a colour number: tf's name for one of xterm's 256,
+ * or #rrggbb */
+String *color2str(String *buffer, int color)
+{
+    if (color < 256)
+	SStringcat(buffer, &enum_color[color]);
+    else
+	Sappendf(buffer, "#%06lx", (unsigned long)xterm_color_rgb(color));
+    return buffer;
+}
+
+/* a colour's name (as color2str() writes it) to its number, or -1 */
+static int str2color(const char *name, const char *msg)
+{
+    if (name[0] == '#') {
+	unsigned long rgb = 0;
+	int i;
+	for (i = 1; i <= 6 && is_xdigit(name[i]); i++)
+	    rgb = rgb * 16 + (is_digit(name[i]) ? name[i] - '0' :
+		lcase(name[i]) - 'a' + 10);
+	if (i == 7 && !name[7])
+	    return xterm_rgb_color((uint32_t)rgb);
+	eprintf("Invalid %s value \"%s\": a 24-bit colour is #rrggbb.",
+	    msg, name);
+	return -1;
+    }
+    return enum2int(name, 0, enum_color, msg);
+}
+
 /* convert attr string to bitfields */
 const char *parse_attrs(const char *str, attr_t *attrp, int delimiter)
 {
@@ -353,6 +383,8 @@ const char *parse_attrs(const char *str, attr_t *attrp, int delimiter)
         case 'f':  *attrp |= F_FLASH;     break;
         case 'd':  *attrp |= F_DIM;       break;
         case 'B':  *attrp |= F_BOLD;      break;
+        case 'i':  *attrp |= F_ITALIC;    break;
+        case 's':  *attrp |= F_STRIKE;    break;
         case 'b':  *attrp |= F_BELL;      break;
         case 'h':  *attrp |= F_HILITE;    break;
         case 'E':  *attrp |= error_attr;    break;
@@ -369,11 +401,11 @@ const char *parse_attrs(const char *str, attr_t *attrp, int delimiter)
                 while (*str) ++str;
             }
 	    if (strncmp(name, "bg", 2) == 0) {
-		if ((color = enum2int(name+2, 0, enum_color, "bgcolor")) < 0)
+		if ((color = str2color(name+2, "bgcolor")) < 0)
 		    return NULL;
 		*attrp = adj_attr(*attrp, bgcolor2attr(color));
 	    } else {
-		if ((color = enum2int(name, 0, enum_color, "color")) < 0)
+		if ((color = str2color(name, "color")) < 0)
 		    return NULL;
 		*attrp = adj_attr(*attrp, fgcolor2attr(color));
 	    }
@@ -445,127 +477,86 @@ static void set_attr(String *line, int offset, attr_t *starting,
 	    line->charattrs[offset++] = current;
 }
 
-#define ANSI_CSI        (char)0233    /* ANSI terminal Command Sequence Intro */
+/* decode_ansi()'s line, as xterm_decode() hands it text */
+typedef struct DecodeState {
+    String *dst;
+    attr_t starting_attrs;
+} DecodeState;
 
-/* Interpret embedded codes from a subset of ansi codes:
- * ansi attribute/color codes are converted to tf character or line attrs;
- * tabs are expanded (if %expand_tabs is on); all other codes are ignored.
+static void decode_text(void *ctx, const char *s, int len, attr_t attrs)
+{
+    DecodeState *st = ctx;
+    int orig_len = st->dst->len;
+    Stringfncat(st->dst, s, len);
+    set_attr(st->dst, orig_len, &st->starting_attrs, attrs);
+}
+
+static void decode_control(void *ctx, char c, attr_t attrs)
+{
+    DecodeState *st = ctx;
+    String *dst = st->dst;
+    if (c == '\t') {
+	int orig_len = dst->len;
+	if (expand_tabs)
+	    Stringnadd(dst, ' ', tabsize - dst->len % tabsize);
+	else
+	    Stringadd(dst, c);
+	set_attr(dst, orig_len, &st->starting_attrs, attrs);
+    } else if (c == '\b') {
+	/* bug: doesn't handle expanded tabs */
+	if (dst->len > 0)
+	    Stringtrunc(dst, dst->len - 1);
+    } else if (c == '\a') {
+	dst->attrs |= F_BELL;
+    }
+}
+
+/* Interpret a server's escape codes as xterm does (xterm.h): colours and
+ * styles become tf character or line attrs (only cleared, with
+ * EMUL_ANSI_STRIP); tabs are expanded (if %expand_tabs is on); all other
+ * codes are dropped.  EMUL_PRINT keeps the codes' printable bytes.
  * (EMUL_DEBUG was handled in handle_socket_input())
  */
 String *decode_ansi(const char *s, attr_t attrs, int emul, attr_t *final_attrs)
 {
-    String *dst;
-    int i, colorstate = 0;
-    attr_t starting_attrs = attrs;
+    DecodeState st;
+    XtermSink sink;
 
     if (emul == EMUL_RAW || emul == EMUL_DEBUG) {
 	if (final_attrs) *final_attrs = attrs;
 	return Stringnew(s, -1, attrs);
     }
 
-    dst = Stringnew(NULL, 1, 0);
+    st.dst = Stringnew(NULL, 1, 0);
+    st.starting_attrs = attrs;
+    sink.ctx = &st;
+    sink.text = decode_text;
+    sink.control = decode_control;
 
-    for ( ; *s; s++) {
-        if ((emul >= EMUL_ANSI_STRIP) &&
-            (*s == ANSI_CSI || (s[0] == '\033' && s[1] == '[' && s++)))
-        {
-	    /* Start with current value of attrs, and collect attributes from
-	     * ANSI codes.  But we don't write to attrs directly, in case this
-	     * turns out to not be an "m" command. */
-	    attr_t new = attrs;
-            if (!*s) break;            /* in case code got truncated */
-            do {
-                s++;
-                i = strtoint(s, &s);
-		if (colorstate < 0) {
-		    /* ignoring everything after error */
-		} else if (colorstate % 10 == 8) {
-		    if (i == 5) colorstate++;
-		    else colorstate = -1; /* error */
-		} else if (colorstate % 10 == 9) {
-		    if (i < 0 || i > 255)
-			colorstate = -1; /* error */
-		    else {
-			if (colorstate / 10 == 3)
-			    new = (new & ~F_FGCOLORMASK) | fgcolor2attr(i);
-			else
-			    new = (new & ~F_BGCOLORMASK) | bgcolor2attr(i);
-			colorstate = 0;
-		    }
-                } else if (!i || emul < EMUL_ANSI_ATTR) {
-                    new = 0;
-                } else if (i >= 30 && i <= 37) {
-                    new = (new & ~F_FGCOLORMASK) | fgcolor2attr(i - 30);
-                } else if (i >= 40 && i <= 47) {
-                    new = (new & ~F_BGCOLORMASK) | bgcolor2attr(i - 40);
-                } else if (i >= 90 && i <= 97) { /* not really ANSI */
-                    new = (new & ~F_FGCOLORMASK) | fgcolor2attr(i - 90 + 8);
-                } else if (i >= 100 && i <= 107) { /* not really ANSI */
-                    new = (new & ~F_BGCOLORMASK) | bgcolor2attr(i - 100 + 8);
-                } else if (i == 38 || i == 48) { /* not really ANSI */
-		    colorstate = i;
-		    /* Subsequences of the form "38;5;N" or "48;5;N" describe
-		     * fg or bg xterm 256-color controls, where 0<=N<=255.
-		     * Once we see the start of such a subsequence, any
-		     * deviation from the correct form invalidates the rest
-		     * of the control sequence.
-		     */
-                } else switch (i) {
-                    case 1:   new |= F_BOLD;          break;
-                    case 4:   new |= F_UNDERLINE;     break;
-                    case 5:   new |= F_FLASH;         break;
-                    case 7:   new |= F_REVERSE;       break;
-                    case 21:  new &= ~F_BOLD;         break;
-                    case 22:  new &= ~(F_BOLD|F_DIM); break;
-                    case 24:  new &= ~F_UNDERLINE;    break;
-                    case 25:  new &= ~F_FLASH;        break;
-                    case 27:  new &= ~F_REVERSE;      break;
-                    default:  /* ignore it */         break;
-                }
-            } while (s[0] == ';' && s[1]);
-
-            if (!*s) {			/* in case code got truncated */
-		break;
-	    } else if (*s == '?') {	/* ignore ESC [ ? alnum */
-                if (!*++s) break;
-            } else if (*s == 'm') {	/* attribute command */
-                attrs = new;
-            } /* ignore any other CSI command */
-
-        } else if ((emul >= EMUL_ANSI_STRIP) && (*s == '\033')) {
-            /* ignore ESC # digit, ESC ( alnum, ESC ) alnum, and ESC alnum. */
-            if (!*++s) break;
-            if (*s == '(' || *s == ')' || *s == '#')
-                if (!*++s) break;
-
-        } else if (is_print(*s) || *s == '\t') {
-	    int orig_len = dst->len;
-	    if (*s == '\t' && expand_tabs) {
-		Stringnadd(dst, ' ', tabsize - dst->len % tabsize);
-	    } else {
-		Stringadd(dst, *s);
-	    }
-	    set_attr(dst, orig_len, &starting_attrs, attrs);
-
-        } else if (*s == '\b') {
-	    /* bug: doesn't handle expanded tabs */
-	    if (dst->len > 0)
-		Stringtrunc(dst, dst->len - 1);
-
-        } else if (*s == '\07') {
-            dst->attrs |= F_BELL;
-        }
+    if (emul == EMUL_PRINT) {
+	const char *run;
+	for (run = s; *s; s++) {
+	    unsigned char c = (unsigned char)*s;
+	    if (c >= 0x20 && c != 0x7f) continue;
+	    if (s > run) decode_text(&st, run, (int)(s - run), attrs);
+	    decode_control(&st, *s, attrs);
+	    run = s + 1;
+	}
+	if (s > run) decode_text(&st, run, (int)(s - run), attrs);
+    } else {
+	attrs = xterm_decode(s, (int)strlen(s), attrs, emul >= EMUL_ANSI_ATTR,
+	    &sink);
     }
 
-    if (!dst->charattrs) {
+    if (!st.dst->charattrs) {
         /* No mid-line changes, so apply starting_attrs to entire line */
-        dst->attrs |= starting_attrs;
+        st.dst->attrs |= st.starting_attrs;
     } else {
-        dst->charattrs[dst->len] = attrs;
+        st.dst->charattrs[st.dst->len] = attrs;
     }
 
     if (final_attrs) *final_attrs = attrs;
-    return dst;
+    return st.dst;
 }
 
 /* Convert embedded '@' codes to internal character or line attrs. */
@@ -638,13 +629,15 @@ String *attr2str(String *buffer, attr_t attrs)
     if (attrs & F_FLASH)      Stringadd(buffer, 'f');
     if (attrs & F_DIM)        Stringadd(buffer, 'd');
     if (attrs & F_BOLD)       Stringadd(buffer, 'B');
+    if (attrs & F_ITALIC)     Stringadd(buffer, 'i');
+    if (attrs & F_STRIKE)     Stringadd(buffer, 's');
     if (attrs & F_BELL)       Stringadd(buffer, 'b');
     if (attrs & F_HILITE)     Stringadd(buffer, 'h');
     if (attrs & F_FGCOLOR)
-        SStringcat(Stringadd(buffer, 'C'), &enum_color[attr2fgcolor(attrs)]);
+        color2str(Stringadd(buffer, 'C'), attr2fgcolor(attrs));
     if (attrs & F_BGCOLOR) {
         if (attrs & F_FGCOLOR) Stringadd(buffer, ',');
-        SStringcat(Stringcat(buffer, "Cbg"), &enum_color[attr2bgcolor(attrs)]);
+        color2str(Stringcat(buffer, "Cbg"), attr2bgcolor(attrs));
     }
     return buffer;
 }
@@ -708,9 +701,12 @@ static String *attr2ansi(String *str, attr_t attrs)
     if (attrs & F_HILITE)    attrs |= hiliteattr;
 
     if (attrs & F_BOLD)      { semi(); Stringcat(str, "1"); }
+    if (attrs & F_DIM)       { semi(); Stringcat(str, "2"); }
+    if (attrs & F_ITALIC)    { semi(); Stringcat(str, "3"); }
     if (attrs & F_UNDERLINE) { semi(); Stringcat(str, "4"); }
     if (attrs & F_FLASH)     { semi(); Stringcat(str, "5"); }
     if (attrs & F_REVERSE)   { semi(); Stringcat(str, "7"); }
+    if (attrs & F_STRIKE)    { semi(); Stringcat(str, "9"); }
 
     if (attrs & F_FGCOLOR) {
 	semi();
@@ -719,8 +715,12 @@ static String *attr2ansi(String *str, attr_t attrs)
 	    Sappendf(str, "%d", color + 30);
 	else if (color < 16) /* not really ANSI */
 	    Sappendf(str, "%d", color - 8 + 90);
-	else /* not really ANSI */
+	else if (color < 256)
 	    Sappendf(str, "38;5;%d", color);
+	else
+	    Sappendf(str, "38;2;%d;%d;%d", (int)(xterm_color_rgb(color) >> 16),
+		(int)(xterm_color_rgb(color) >> 8 & 0xff),
+		(int)(xterm_color_rgb(color) & 0xff));
     }
     if (attrs & F_BGCOLOR) {
 	semi();
@@ -729,8 +729,12 @@ static String *attr2ansi(String *str, attr_t attrs)
 	    Sappendf(str, "%d", color + 40);
 	else if (color < 16) /* not really ANSI */
 	    Sappendf(str, "%d", color - 8 + 100);
-	else /* not really ANSI */
+	else if (color < 256)
 	    Sappendf(str, "48;5;%d", color);
+	else
+	    Sappendf(str, "48;2;%d;%d;%d", (int)(xterm_color_rgb(color) >> 16),
+		(int)(xterm_color_rgb(color) >> 8 & 0xff),
+		(int)(xterm_color_rgb(color) & 0xff));
     }
 #undef semi
     return str;

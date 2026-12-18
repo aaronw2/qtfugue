@@ -1569,7 +1569,7 @@ void screenout(conString *line)
  * byte's effective attributes, the way hwrite() would draw them. */
 void tfq_emit(const char *world, conString *line, int prompt)
 {
-    static unsigned long *attrs = NULL;
+    static attr_t *attrs = NULL;
     static int attrs_size = 0;
     attr_t base, a;
     int i, any = 0;
@@ -1583,8 +1583,7 @@ void tfq_emit(const char *world, conString *line, int prompt)
     if (line->charattrs && hilite) {
 	if (attrs_size < line->len + 1) {
 	    attrs_size = line->len + 64;
-	    attrs = (unsigned long *)XREALLOC(attrs,
-		attrs_size * sizeof(unsigned long));
+	    attrs = (attr_t *)XREALLOC(attrs, attrs_size * sizeof(attr_t));
 	}
 	for (i = 0; i < line->len; i++) {
 	    a = adj_attr(base, line->charattrs[i]);
@@ -1608,7 +1607,7 @@ void tfq_emit(const char *world, conString *line, int prompt)
 void tfq_flush_status(void)
 {
     static int last_columns = -1, last_height = -1;
-    static unsigned long *attrs = NULL;
+    static attr_t *attrs = NULL;
     static int attrs_size = 0;
     int row, i, saved_columns;
     attr_t a;
@@ -1644,7 +1643,7 @@ void tfq_flush_status(void)
     }
     if (attrs_size < width) {
 	attrs_size = width + 64;
-	attrs = (unsigned long *)XREALLOC(attrs, attrs_size * sizeof(unsigned long));
+	attrs = (attr_t *)XREALLOC(attrs, attrs_size * sizeof(attr_t));
     }
     for (row = 0; row < status_height; row++) {
 	String *line = status_line[row];

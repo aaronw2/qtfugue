@@ -3,13 +3,10 @@
 
 #include "highlightrule.h"
 
+#include "attrbits.h"
+
 #include <QRegularExpression>
 #include <QSettings>
-
-namespace {
-// tf's attribute bits with NCOLORS == 256 (engine/tf.h)
-constexpr quint32 F_UNDERLINE = 0x0001, F_BOLD = 0x0004, F_FGCOLOR = 0x0040, F_BGCOLOR = 0x0080;
-} // namespace
 
 QString Highlights::tfColorName(int c)
 {
@@ -74,17 +71,17 @@ QString HighlightRule::tfAttributes() const
     return a;
 }
 
-quint32 HighlightRule::attrBits() const
+quint64 HighlightRule::attrBits() const
 {
-    quint32 a = 0;
+    quint64 a = 0;
     if (bold)
         a |= F_BOLD;
     if (underline)
         a |= F_UNDERLINE;
     if (foreground >= 0)
-        a |= F_FGCOLOR | (quint32(foreground) << 8);
+        a |= fgcolor2attr(foreground);
     if (background >= 0)
-        a |= F_BGCOLOR | (quint32(background) << 16);
+        a |= bgcolor2attr(background);
     return a;
 }
 

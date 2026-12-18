@@ -19,6 +19,8 @@
 #ifndef TFQT_H
 #define TFQT_H
 
+#include <stdint.h>
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -83,16 +85,17 @@ void tfq_set_fg(const char *world);
  * One logical line for <world> ("" = tf's own screen).  text is len bytes,
  * not NUL-terminated; attrs[i] is the effective attribute of text[i], or
  * attrs is NULL and lineattr applies to every byte.  Attributes use tf's
- * attr_t bits (tf.h), with F_HILITE already resolved.
+ * attr_t bits (attrbits.h), with F_HILITE already resolved; a colour
+ * number of 256 or more is xterm_color_rgb()'s (xterm.h).
  */
 void tfq_line(const char *world, const char *text, int len,
-    const unsigned long *attrs, unsigned long lineattr);
+    const uint64_t *attrs, uint64_t lineattr);
 void tfq_prompt(const char *world, const char *text, int len,
-    const unsigned long *attrs, unsigned long lineattr);
+    const uint64_t *attrs, uint64_t lineattr);
 void tfq_bell(void);
 /* Row <row> of tf's status line, which has <rows> rows (0, with row -1:
  * none).  Sent when it changes; attrs as for tfq_line. */
-void tfq_status(int row, int rows, const char *text, int len, const unsigned long *attrs);
+void tfq_status(int row, int rows, const char *text, int len, const uint64_t *attrs);
 
 /* world events */
 enum tfq_world_event {

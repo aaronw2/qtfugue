@@ -3,6 +3,8 @@
 
 #include "worldtab.h"
 
+#include "attrbits.h"
+
 #include "core/links.h"
 #include "core/inputhistory.h"
 #include "core/scrollback.h"
@@ -391,7 +393,7 @@ int WorldTab::loadHistory(int maxLines)
     mark.text = tr("---- Saved output ends, %1 ----")
                     .arg(QLocale().toString(saved.last, QLocale::ShortFormat))
                     .toUtf8();
-    mark.lineAttr = 0x40 | (8u << 8);	// F_FGCOLOR, gray
+    mark.lineAttr = fgcolor2attr(8);	// gray
     appendLine(mark, false);
     return int(saved.lines.size());
 }
@@ -425,7 +427,7 @@ void WorldTab::appendLine(const StyledLine &line, bool save)
     const auto runs = m_style->runs(line);
     for (const auto &run : runs) {
         // tf sends a tab as itself; the view shows it as spaces to a tab stop
-        cursor.insertText(run.text, m_style->format(run.attr));
+        cursor.insertText(run.text, m_style->format(run.attr, line.colors));
     }
     markLinks();
     if (atBottom)

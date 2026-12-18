@@ -3,7 +3,7 @@
 set(TF_ENGINE_SOURCES
     attr.c command.c dstring.c expand.c expr.c help.c history.c keyboard.c
     macro.c main.c malloc.c output.c pattern.c process.c search.c signals.c
-    socket.c tfio.c util.c variable.c world.c
+    socket.c tfio.c util.c variable.c world.c xterm.c
     qt/tfregex.cpp qt/tfregex.h)
 
 add_library(tfengine STATIC ${TF_ENGINE_SOURCES})

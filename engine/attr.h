@@ -5,7 +5,6 @@
  *  TinyFugue (aka "tf") is protected under the terms of the GNU
  *  General Public License.  See the file "COPYING" for details.
  ************************************************************************/
-/* $Id: attr.h,v 35004.4 2007/01/13 23:12:39 kkeys Exp $ */
 
 #ifndef ATTR_H
 #define ATTR_H
@@ -14,6 +13,7 @@ extern void init_attrs(void);
 extern int  ch_attr(Var *var);
 extern int  ch_status_attr(Var *var);
 extern const char *parse_attrs(const char *str, attr_t *attrp, int delimiter);
+extern String *color2str(String *buffer, int color);
 extern String *decode_attr(const conString *src, attr_t attrs, int offset);
 extern String *decode_ansi(const char *src, attr_t attrs, int emul,
     attr_t *final_attr);

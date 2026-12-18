@@ -4361,8 +4361,9 @@ display attributes
 
   Many TF commands take an argument to specify an [1mattribute[22;0m list, containing 
   one or more of: "n" (none), "x" (exclusive), "g" ([1mgag[22;0m), "G" (nohistory), "L" 
-  (nolog), "A" (noactivity), "u" (underline), "r" (reverse), "B" (bold), "b" 
-  (bell), "h" ([1mhilite[22;0m), "E" (error), "W" (warning), or "C<[4mcolor[24m>" ([1mcolor[22;0m).  
+  (nolog), "A" (noactivity), "u" (underline), "r" (reverse), "B" (bold), "i" 
+  (italic), "s" (strikethrough), "d" (dim), "f" (flash), "b" (bell), "h" 
+  ([1mhilite[22;0m), "E" (error), "W" (warning), or "C<[4mcolor[24m>" ([1mcolor[22;0m).  
   These [1mattributes[22;0m are used to display text associated with the command.  Use 
   commas to separate attributes within an attribute list; commas may be 
   omitted between single-letter attributes.  For example, "BuCred,Cbgyellow" 
@@ -4393,9 +4394,9 @@ display attributes
 
   The "C<[4mname[24m>" ([1mColor[22;0m) [1mattribute[22;0m allows you to name a color.  The "C" must be 
   followed by the <[4mname[24m> of the color; a comma after the <[4mname[24m> can be used to 
-  separate it from attributes that follow it.  Depending on your terminal and 
-  how tf was compiled, there may be 8, 16, or 256 colors available.  See: 
-  [1mcolor[22;0m.  
+  separate it from attributes that follow it.  It may be one of the 256 
+  named colors, or any 24-bit color written as "#rrggbb" (e.g. "C#ff8000").  
+  See: [1mcolor[22;0m.  
 
   The "h" ([1mhilite[22;0m), "E" (error), and "W" (warning) [1mattributes[22;0m are special.  
   When "h", "E", or "W" is specified, it is replaced with the [1mattributes[22;0m 
@@ -4411,8 +4412,8 @@ display attributes
   [1m%{hiliteattr}[22;0m makes it easy to change the meaning of all your hilite macros 
   at once, without editing each one individually.  
 
-  The "f" (flash) and "d" (dim) [1mattributes[22;0m are accepted for backward 
-  compatiblity, but ignored.  
+  "d" (dim) shows text faint, halfway to its background.  "f" (flash) is 
+  kept, but not shown: QtFugue's output doesn't blink.  
 
   All [1mattributes[22;0m except 'n' may be combined usefully.  (Even [1mgag[22;0ms can be 
   combined with other [1mattributes[22;0m: combining 'g' and 'B', for example, will [1mgag[22;0m 
@@ -4503,12 +4504,12 @@ colors
   try "[1m/set[22;0m [1mend_color[22;0m \033[30;47;0m" (for black on white) or "[1m/set[22;0m [1mend_color[22;0m 
   \033[37;40;0m" (for white on black).  
 
+  Any 24-bit color can be named as "#rrggbb": for example, "C#ff8000" is 
+  orange and "Cbg#202040" a dark blue background.  
+
   If [1m%{emulation}[22;0m is set to "ansi_attr" (the default), then ANSI, ISO 6429, 
-  and xterm 256 color extension codes sent by the server will be interpreted 
-  by tf.  As a result, if the [1m%{start_color_<[4mname[24m>}[22;0m [1mvariables[22;0m are set 
-  correctly for your terminal, tf will translate color codes from the server 
-  into codes for your terminal, displaying them correctly even if your 
-  terminal does not use the same codes the server sends.  See: [1m%emulation[22;0m.  
+  xterm 256-color and 24-bit color codes sent by the server are interpreted 
+  by tf.  See: [1m%emulation[22;0m.  
 
   Note for "screen(1)" users: to make 8-16 colors work under Screen, you need 
   the following screenrc settings: 
@@ -8980,8 +8981,8 @@ Special global variables
 #%emulation
   [1memulation[22m=ansi_attr 
           Determines how special codes sent by the server should be 
-          interpreted by TF.  The set of printable characters is determined by 
-          the current [1mlocale[22;0m.  Valid values for [1m%emulation[22;0m are: 
+          interpreted by TF.  Text is UTF-8 (or Latin-1): bytes above 127 
+          are always kept.  Valid values for [1m%emulation[22;0m are: 
           raw:    No conversion is done; lines are not wrapped; all 
                   nonprintable characters are displayed, and their effect is 
                   undefined (depending mainly on your terminal).  TF's input 
@@ -8996,13 +8997,14 @@ Special global variables
                   interpreted; lines are wrapped; nonprintable characters 
                   removed.  
           ansi_strip: 
-                  Like "print", but ANSI display codes are also removed.  
+                  Like "print", but xterm/ANSI display codes are also removed.  
           ansi_attr: 
-                  Like "ansi_strip", but ANSI [1mdisplay attribute[22;0m codes will be 
-                  converted to TF's internal format and displayed correctly 
-                  (on any terminal).  Other ANSI display codes (e.g., cursor 
-                  motion) will be removed.  Recommended, especially for 
-                  servers that send vt100/ansi display [1mattribute[22;0m codes.  
+                  Like "ansi_strip", but display codes are read as xterm 
+                  reads them: colors (16, 256 and 24-bit) and styles (bold, 
+                  dim, italic, underline, flash, reverse, strikethrough) are 
+                  converted to TF's internal format.  Other codes (cursor 
+                  motion, window titles, hyperlinks, ...) are removed whole.  
+                  Recommended.  
           debug:  converts nonprinting characters to a printable form.  See 
                   also: [1m%telopt[22;0m.  
           See also: [1m%istrip[22;0m, [1m%meta_esc[22;0m, [1m%tabsize[22;0m, [1m%expand_tabs[22;0m, [1mlocale[22;0m, 

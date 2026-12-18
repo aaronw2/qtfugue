@@ -179,6 +179,13 @@ text turn red.
 
 ## The output
 
+- **Colours and styles** from the server are shown as xterm shows them:
+  16, 256 and 24-bit colours, bold, dim, italic, underline, strikethrough
+  and reverse. Other codes, such as cursor movement and window titles, are
+  removed. QtFugue tells servers that ask what it can show, so many send
+  their full colours. In tf's attributes, `C#rrggbb` names any colour,
+  for example `/echo -aC#ff8000 orange`, and `i` and `s` are italic and
+  strikethrough.
 - **Web addresses** (`http://`, `https://`, `www.`) are underlined. Click
   one to open it in your browser. Dragging across a link selects text
   instead. Right-click a link for **Open Link** and **Copy Link Address**.

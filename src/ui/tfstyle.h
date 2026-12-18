@@ -11,7 +11,8 @@
 #include <QVector>
 
 // How tf's text attributes look on screen: tf's 256 colour numbers (0-15 the
-// ANSI colours, 16-255 xterm's cube and grey ramp), bold, underline, reverse.
+// ANSI colours, 16-255 xterm's cube and grey ramp) and 24-bit colours, bold,
+// dim, italic, underline, strikethrough, reverse.
 class TfStyle {
 public:
     TfStyle();
@@ -19,6 +20,8 @@ public:
     QColor foreground() const { return m_fg; }
     QColor background() const { return m_bg; }
     QColor color(int index) const;
+    // the same, with a line's 24-bit colours (256 and up)
+    QColor color(int index, const QVector<QRgb> &lineColors) const;
     // text over a limit, e.g. a line too long for the server
     QColor warning() const { return m_palette[1]; }
     // web links in the output
@@ -30,13 +33,14 @@ public:
     QFont font() const { return m_font; }
     void setFont(const QFont &font) { m_font = font; }
 
-    // The format for tf attribute bits (attr_t, engine/tf.h).
-    QTextCharFormat format(quint32 attr) const;
+    // The format for tf attribute bits (engine/attrbits.h); lineColors are
+    // the line's 24-bit colours (StyledLine::colors).
+    QTextCharFormat format(quint64 attr, const QVector<QRgb> &lineColors = {}) const;
 
     // A line split into runs of equal attributes, decoded to text.
     struct Run {
         QString text;
-        quint32 attr;
+        quint64 attr;
     };
     QVector<Run> runs(const StyledLine &line) const;
     // the line as rich text for a QLabel, spaces kept

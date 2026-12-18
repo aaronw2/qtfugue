@@ -1654,11 +1654,14 @@ static void telnet_subnegotiation(void)
 {
     char *p;
     int ttype;
+    /* The MUD Terminal Type Standard: the client, a terminal type, then
+     * "MTTS" and what we support (ANSI 1 + UTF-8 4 + 256 colours 8 +
+     * truecolour 256 + SSL 2048), repeated to end the list.  Not XTERM:
+     * that promises cursor movement and mouse tracking. */
     static conString enum_ttype[] = {
-        STRING_LITERAL("TINYFUGUE"),
-        STRING_LITERAL("ANSI-ATTR"),
-        STRING_LITERAL("ANSI"), /* a lie, but probably has the desired effect */
-        STRING_LITERAL("UNKNOWN"),
+        STRING_LITERAL("QTFUGUE"),
+        STRING_LITERAL("ANSI-256COLOR"),
+        STRING_LITERAL("MTTS 2317"),
         STRING_NULL };
 
     telnet_debug("recv", xsock->subbuffer->data, xsock->subbuffer->len);
@@ -1729,7 +1732,7 @@ static z_stream *new_zstream(void)
 /* handle input from current socket */
 static int handle_socket_input(const char *simbuffer, int simlen)
 {
-    char rawchar, localchar, inbuffer[4096];
+    char rawchar, inbuffer[4096];
     const char *buffer, *place;
 #if HAVE_MCCP
     char outbuffer[4096];
@@ -1855,11 +1858,10 @@ static int handle_socket_input(const char *simbuffer, int simlen)
         for (place = buffer; place - buffer < count; place++) {
 
             /* We always accept 8-bit data, even though RFCs 854 and 1123
-             * say server shouldn't transmit it unless in BINARY mode.  What
-             * we do with it depends on the locale.
+             * say server shouldn't transmit it unless in BINARY mode: it is
+             * UTF-8 (or Latin-1), and the GUI decodes it.
              */
             rawchar = *place;
-            localchar = localize(rawchar);
 
             /* Telnet processing
              * If we're not sure yet whether server speaks telnet protocol,
@@ -1895,7 +1897,7 @@ static int handle_socket_input(const char *simbuffer, int simlen)
                     /* just change state */
                     break;
                 case TN_IAC:
-                    Stringadd(xsock->buffer, localchar);  /* literal IAC */
+                    Stringadd(xsock->buffer, rawchar);  /* literal IAC */
                     xsock->fsastate = '\0';
                     break;
 
@@ -2045,6 +2047,8 @@ static int handle_socket_input(const char *simbuffer, int simlen)
             } else if (xsock->fsastate == TN_DONT) {
                 xsock->fsastate = '\0';
                 telnet_recv(TN_DONT, rawchar);
+                if (rawchar == TN_TTYPE)
+                    xsock->ttype = -1;	/* MTTS: start the list again */
                 if (!TELOPT(xsock, us, rawchar)) { /* already there, ignore */
 		    no_reply("option was already agreed on");
                     CLR_TELOPT(xsock, us_tog, rawchar);
@@ -2074,13 +2078,14 @@ non_telnet:
                 xsock->fsastate = rawchar;
 
             } else if (emulation == EMUL_DEBUG) {
-                if (localchar != rawchar)
+                char c = rawchar & 0x7F;
+                if (rawchar & 0x80)
                     Stringcat(xsock->buffer, "M-");
-                if (is_print(localchar))
-                    Stringadd(xsock->buffer, localchar);
+                if (is_print(c))
+                    Stringadd(xsock->buffer, c);
                 else {
                     Stringadd(xsock->buffer, '^');
-                    Stringadd(xsock->buffer, CTRL(localchar));
+                    Stringadd(xsock->buffer, CTRL(c));
                 }
                 xsock->fsastate = '\0';
 
@@ -2101,7 +2106,7 @@ non_telnet:
             } else {
                 /* Normal character. */
                 const char *end;
-                Stringadd(xsock->buffer, localchar);
+                Stringadd(xsock->buffer, rawchar);
                 end = ++place;
                 /* Quickly skip characters that can't possibly be special. */
                 while (is_print(*end) && *end != TN_IAC && end - buffer < count)

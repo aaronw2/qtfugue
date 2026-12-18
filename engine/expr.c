@@ -1018,7 +1018,7 @@ static Value *function_switch(const ExprFunc *func, int n, const char *parent)
             return newint((0x100 + unmapchar(*opdstd(1))) & 0xFF);
 
         case FN_char:
-            c = mapchar(localize(opdint(1)));
+            c = mapchar(opdint(1));
             return newstr(&c, 1);
 
         case FN_keycode:

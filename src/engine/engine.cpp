@@ -11,7 +11,9 @@
 
 #include "engine.h"
 
+#include "attrbits.h"
 #include "tfqt.h"
+#include "xterm.h"
 
 #include <QAbstractSocket>
 #include <QByteArray>
@@ -409,16 +411,36 @@ void Engine::quit()
 // ---------------------------------------------------------------------------
 // The C interface tf's engine calls (engine thread only)
 
-static StyledLine makeLine(const char *text, int len, const unsigned long *attrs,
-                           unsigned long lineattr)
+// A 24-bit colour's number in the engine's table, renumbered into the
+// line's own colours (StyledLine::colors), so the line stands alone.
+static quint64 lineColors(quint64 a, StyledLine &l, QHash<int, int> &seen)
+{
+    auto renumber = [&](int color) {
+        auto it = seen.constFind(color);
+        if (it != seen.constEnd())
+            return *it;
+        const int local = 256 + int(l.colors.size());
+        l.colors.append(QRgb(0xff000000u | xterm_color_rgb(color)));
+        seen.insert(color, local);
+        return local;
+    };
+    if ((a & F_FGCOLOR) && attr2fgcolor(a) >= 256)
+        a = (a & ~F_FGCOLORMASK) | fgcolor2attr(renumber(attr2fgcolor(a)));
+    if ((a & F_BGCOLOR) && attr2bgcolor(a) >= 256)
+        a = (a & ~F_BGCOLORMASK) | bgcolor2attr(renumber(attr2bgcolor(a)));
+    return a;
+}
+
+static StyledLine makeLine(const char *text, int len, const uint64_t *attrs, uint64_t lineattr)
 {
     StyledLine l;
+    QHash<int, int> seen;
     l.text = QByteArray(text, len);
-    l.lineAttr = quint32(lineattr);
+    l.lineAttr = lineColors(lineattr, l, seen);
     if (attrs) {
         l.attrs.resize(len);
         for (int i = 0; i < len; ++i)
-            l.attrs[i] = quint32(attrs[i]);
+            l.attrs[i] = lineColors(attrs[i], l, seen);
     }
     return l;
 }
@@ -527,21 +549,21 @@ int tfq_input_pending(void)
     return g_worker->hasInput() ? 1 : 0;
 }
 
-void tfq_line(const char *world, const char *text, int len, const unsigned long *attrs,
-              unsigned long lineattr)
+void tfq_line(const char *world, const char *text, int len, const uint64_t *attrs,
+              uint64_t lineattr)
 {
     emit g_worker->m_engine->lineReceived(QString::fromUtf8(world),
                                           makeLine(text, len, attrs, lineattr));
 }
 
-void tfq_prompt(const char *world, const char *text, int len, const unsigned long *attrs,
-                unsigned long lineattr)
+void tfq_prompt(const char *world, const char *text, int len, const uint64_t *attrs,
+                uint64_t lineattr)
 {
     emit g_worker->m_engine->promptChanged(QString::fromUtf8(world),
                                            makeLine(text, len, attrs, lineattr));
 }
 
-void tfq_status(int row, int rows, const char *text, int len, const unsigned long *attrs)
+void tfq_status(int row, int rows, const char *text, int len, const uint64_t *attrs)
 {
     emit g_worker->m_engine->statusChanged(row, rows, makeLine(text, len, attrs, 0));
 }

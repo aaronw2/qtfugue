@@ -6,6 +6,7 @@
 // test function, step by step.
 
 #include "core/highlightrule.h"
+#include "attrbits.h"
 #include "core/tfrc.h"
 #include "engine/engine.h"
 
@@ -75,9 +76,7 @@ const char TestKey[] =
     "5cDXUIUfCVkmfplUmFWWY4U=\n"
     "-----END PRIVATE KEY-----\n";
 
-constexpr quint32 F_BOLD = 0x0004, F_FGCOLOR = 0x0040;
-constexpr int FGCOLORSHIFT = 8;
-quint32 fg(int color) { return F_FGCOLOR | (quint32(color) << FGCOLORSHIFT); }
+quint64 fg(int color) { return fgcolor2attr(color); }
 
 struct Received {
     QString world;
@@ -181,6 +180,46 @@ void TestEngine::session()
         QCOMPARE(b & 0xff44, 0u);
     }
 
+    // ---- UTF-8 from the server arrives whole (C3 9B, "Û", is not a CSI) ----
+    client->write("caf\xc3\xa9 \xc3\x9b\x1b[32mgreen\x1b[0m na\xc3\xafve\r\n");
+    client->flush();
+    QVERIFY(waitForLine(QStringLiteral("testmud"), QStringLiteral("na\u00efve")));
+    {
+        const Received *r = findLine(QStringLiteral("testmud"), QStringLiteral("na\u00efve"));
+        QCOMPARE(QString::fromUtf8(r->line.text), QStringLiteral("caf\u00e9 \u00dbgreen na\u00efve"));
+        QCOMPARE(r->line.attrAt(int(r->line.text.indexOf("green"))) & 0xff40, fg(2));
+    }
+
+    // ---- xterm: 24-bit colour and italic, with the line's own colours ----
+    client->write("\x1b[3;38;2;255;128;0mwarm\x1b[23;39m \x1b[38:2::18:52:86;9mcool\x1b[0m\r\n");
+    client->flush();
+    QVERIFY(waitForLine(QStringLiteral("testmud"), QStringLiteral("warm cool")));
+    {
+        const StyledLine &l = findLine(QStringLiteral("testmud"), QStringLiteral("warm cool"))->line;
+        const quint64 warm = l.attrAt(0), cool = l.attrAt(5), space = l.attrAt(4);
+        QVERIFY(warm & F_ITALIC);
+        QVERIFY(cool & F_STRIKE);
+        QCOMPARE(space & (F_ITALIC | F_FGCOLOR), 0u);
+        QCOMPARE(l.colors.size(), 2);	// numbered within the line
+        QCOMPARE(attr2fgcolor(warm), 256);
+        QCOMPARE(l.colors.at(0), qRgb(255, 128, 0));
+        QCOMPARE(attr2fgcolor(cool), 257);
+        QCOMPARE(l.colors.at(1), qRgb(18, 52, 86));
+    }
+
+    // ---- tf's attributes: #rrggbb colours, i(talic) and s(trikethrough) ----
+    engine.sendLine(QString(), QStringLiteral("/echo -aC#336699,i,s hex colour"));
+    QVERIFY(waitForLine(QString(), QStringLiteral("hex colour")));
+    {
+        const StyledLine &l = findLine(QString(), QStringLiteral("hex colour"))->line;
+        const quint64 a = l.attrAt(0);
+        QVERIFY((a & F_ITALIC) && (a & F_STRIKE));
+        QCOMPARE(attr2fgcolor(a), 256);
+        QCOMPARE(l.colors.value(0), qRgb(0x33, 0x66, 0x99));
+    }
+    engine.sendLine(QString(), QStringLiteral("/echo -aC#12345 bad colour"));
+    QVERIFY(waitForLine(QString(), QStringLiteral("a 24-bit colour is #rrggbb")));
+
     // ---- a line typed in the world's tab goes to that world ----
     engine.sendLine(QStringLiteral("testmud"), QStringLiteral("say hello"));
     QVERIFY(readFromClient(client, "say hello\r\n").contains("say hello\r\n"));
@@ -223,9 +262,13 @@ void TestEngine::session()
         elsewhere.world = QStringLiteral("otherworld");
         engine.sendLine(QString(), QStringLiteral("/addworld otherworld 127.0.0.1 1"));
         elsewhere.background = 17;
-        const int before = int(m_lines.size());
         for (const QString &c : Highlights::tfCommands({every, group, line, elsewhere}))
             engine.sendLine(QString(), c);
+        // tf runs typed commands between socket reads: wait for them to be
+        // done before the server writes, or a line can beat a /def
+        engine.sendLine(QString(), QStringLiteral("/echo rules defined"));
+        QVERIFY(waitForLine(QString(), QStringLiteral("rules defined")));
+        const int before = int(m_lines.size());
         client->write("A Dragon and a DRAGON fly.\r\nBob says, \"hi\"\r\n[OOC] brb\r\n"
                       "a quiet line\r\n");
         client->flush();
@@ -265,6 +308,8 @@ void TestEngine::session()
     {
         const QString cinfo = QStringLiteral("/def -p2 -F -P0Cmagenta -mregexp -t'\\<\\S+ cinfo\\'s you\\>'");
         engine.sendLine(QString(), cinfo);	// as the .tfrc does
+        engine.sendLine(QString(), QStringLiteral("/echo cinfo defined"));
+        QVERIFY(waitForLine(QString(), QStringLiteral("cinfo defined")));
         client->write("<Bob cinfo's you> hello\r\n<BOB CINFO'S YOU> again\r\n");
         client->flush();
         QVERIFY(waitForLine(QStringLiteral("testmud"), QStringLiteral("again")));
@@ -279,9 +324,11 @@ void TestEngine::session()
         HighlightRule r;
         QVERIFY(TfDef::parseHighlight(cinfo, &r));
         r.foreground = 1;
-        const int before = int(m_lines.size());
         engine.sendLine(QString(), TfDef::purgeCommand(cinfo));
         engine.sendLine(QString(), TfDef::rewrite(cinfo, r));
+        engine.sendLine(QString(), QStringLiteral("/echo cinfo rewritten"));
+        QVERIFY(waitForLine(QString(), QStringLiteral("cinfo rewritten")));
+        const int before = int(m_lines.size());
         client->write("<Ann cinfo's you> now red\r\n");
         client->flush();
         QVERIFY(waitForLine(QStringLiteral("testmud"), QStringLiteral("now red")));
@@ -473,6 +520,36 @@ void TestEngine::session()
         QVERIFY(readFromClient(c, QByteArray("\xff\xfa\x1f\x00\x78\x00\x28\xff\xf0", 9))
                     .contains(QByteArray("\xff\xfa\x1f\x00\x78\x00\x28", 7)));
         engine.runCommand(QStringLiteral("/dc nawsmud"));
+    }
+
+    // ---- the terminal types QtFugue reports (MTTS), repeated to end the list ----
+    {
+        QTcpServer tt;
+        QVERIFY(tt.listen(QHostAddress::LocalHost));
+        engine.runCommand(QStringLiteral("/addworld ttmud 127.0.0.1 ") + QString::number(tt.serverPort()));
+        engine.runCommand(QStringLiteral("/connect ttmud"));
+        QVERIFY(tt.waitForNewConnection(5000));
+        QTcpSocket *c = tt.nextPendingConnection();
+        c->write("\xff\xfd\x18");	// IAC DO TTYPE
+        c->flush();
+        QVERIFY(readFromClient(c, "\xff\xfb\x18").contains("\xff\xfb\x18"));	// IAC WILL TTYPE
+        auto ask = [&] {	// IAC SB TTYPE SEND IAC SE; the answer, after IS
+            c->write("\xff\xfa\x18\x01\xff\xf0");
+            c->flush();
+            const QByteArray got = readFromClient(c, QByteArray("\xff\xf0", 2));
+            const int at = int(got.indexOf(QByteArray("\xff\xfa\x18\x00", 4)));
+            return at < 0 ? got.toHex(' ') : got.mid(at + 4, got.indexOf("\xff\xf0", at) - at - 4);
+        };
+        QCOMPARE(ask(), QByteArray("QTFUGUE"));
+        QCOMPARE(ask(), QByteArray("ANSI-256COLOR"));
+        QCOMPARE(ask(), QByteArray("MTTS 2317"));
+        QCOMPARE(ask(), QByteArray("MTTS 2317"));
+        c->write("\xff\xfe\x18");	// IAC DONT TTYPE: start again (copyover)
+        c->write("\xff\xfd\x18");
+        c->flush();
+        QVERIFY(readFromClient(c, "\xff\xfb\x18").contains("\xff\xfb\x18"));
+        QCOMPARE(ask(), QByteArray("QTFUGUE"));
+        engine.runCommand(QStringLiteral("/dc ttmud"));
     }
 
     // ---- tf's help: its index still finds topics, and mail's are gone ----

@@ -14,7 +14,10 @@
 #include "core/worlddef.h"
 #include "core/commandmacro.h"
 #include "tfregex.h"
+#include "attrbits.h"
+#include "xterm.h"
 
+#include <QDataStream>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -66,6 +69,16 @@ private slots:
     void historyRoundTrip();
     void historyDamaged();
     void historyTrimmed();
+    void historyColors();
+    void historyVersion1();
+    void xtermText();
+    void xtermColors();
+    void xtermStyles();
+    void xtermDropped_data();
+    void xtermDropped();
+    void xtermControls();
+    void xtermStrip();
+    void xtermPalette();
 };
 
 void TestCore::initTestCase()
@@ -547,7 +560,7 @@ void TestCore::longest()
     QCOMPARE(f.longestLine(InputFormats::Command, QString(), QStringLiteral("é")), 2);	// bytes
 }
 
-static StyledLine line(const char *text, quint32 attr = 0)
+static StyledLine line(const char *text, quint64 attr = 0)
 {
     StyledLine l;
     l.text = text;
@@ -616,6 +629,190 @@ void TestCore::historyTrimmed()
     QCOMPARE(got.lines.size(), 10);
     QCOMPARE(got.lines.first().text, QByteArray("40"));
     QVERIFY(QFileInfo(path).size() < before / 2);
+}
+
+void TestCore::historyColors()
+{
+    StyledLine l = line("rgb");
+    l.attrs = {fgcolor2attr(256) | F_ITALIC, fgcolor2attr(257) | bgcolor2attr(256), 0};
+    l.colors = {qRgb(0xff, 0x80, 0x00), qRgb(0x12, 0x34, 0x56)};
+    Scrollback(QStringLiteral("colourful")).append(l);
+    const auto got = Scrollback(QStringLiteral("colourful")).load(10);
+    QCOMPARE(got.lines.size(), 1);
+    QCOMPARE(got.lines.at(0).attrs, l.attrs);
+    QCOMPARE(got.lines.at(0).colors, l.colors);
+}
+
+void TestCore::historyVersion1()
+{
+    // a file as QtFugue wrote it before 24-bit colour: 32-bit attributes
+    const QString path = Scrollback(QStringLiteral("old")).fileName();
+    QDir().mkpath(Scrollback::directory());
+    {
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        QDataStream out(&f);
+        out.setVersion(QDataStream::Qt_6_0);
+        out << quint32(0x51544653) << quint32(1) << QStringLiteral("old");
+        out << qint64(1000) << QByteArray("red") << quint32(0)
+            << QList<quint32>{3, quint32(fgcolor2attr(1))};
+    }
+    Scrollback h(QStringLiteral("old"));
+    h.append(line("new"));	// converts the file first, then adds
+    const auto got = Scrollback(QStringLiteral("old")).load(10);
+    QCOMPARE(got.lines.size(), 2);
+    QCOMPARE(got.lines.at(0).text, QByteArray("red"));
+    QCOMPARE(got.lines.at(0).attrAt(2), fgcolor2attr(1));
+    QCOMPARE(got.lines.at(1).text, QByteArray("new"));
+    QFile f(path);
+    QVERIFY(f.open(QIODevice::ReadOnly));
+    QCOMPARE(f.read(8).toHex(), QByteArray("5154465300000002"));
+}
+
+namespace {
+// What xterm_decode() hands its sink: the text with an attribute per byte,
+// and the controls.
+struct Decoded {
+    QByteArray text;
+    QVector<quint64> attrs;
+    QByteArray controls;
+    quint64 end = 0;
+};
+
+Decoded xterm(const QByteArray &in, quint64 attrs = 0, int colors = 1)
+{
+    Decoded d;
+    XtermSink sink;
+    sink.ctx = &d;
+    sink.text = [](void *ctx, const char *s, int len, attr_t a) {
+        auto *d = static_cast<Decoded *>(ctx);
+        d->text.append(s, len);
+        for (int i = 0; i < len; ++i)
+            d->attrs.append(a);
+    };
+    sink.control = [](void *ctx, char c, attr_t) { static_cast<Decoded *>(ctx)->controls += c; };
+    d.end = xterm_decode(in.constData(), int(in.size()), attrs, colors, &sink);
+    return d;
+}
+} // namespace
+
+void TestCore::xtermText()
+{
+    // UTF-8 passes whole: 0x9b inside "Û" (C3 9B) is not a CSI
+    const Decoded d = xterm("caf\xc3\xa9 \xc3\x9b!");
+    QCOMPARE(d.text, QByteArray("caf\xc3\xa9 \xc3\x9b!"));
+    QCOMPARE(d.end, 0u);
+    // DEL is dropped; text after an escape keeps its place
+    QCOMPARE(xterm("a\x7f" "b\x1b[1mc").text, QByteArray("abc"));
+}
+
+void TestCore::xtermColors()
+{
+    Decoded d = xterm("\x1b[1;31mR\x1b[0mn\x1b[38;5;208mo\x1b[44mb\x1b[39mx\x1b[49my");
+    QCOMPARE(d.text, QByteArray("Rnobxy"));
+    QCOMPARE(d.attrs.at(0), F_BOLD | fgcolor2attr(1));
+    QCOMPARE(d.attrs.at(1), 0u);
+    QCOMPARE(d.attrs.at(2), fgcolor2attr(208));
+    QCOMPARE(d.attrs.at(3), fgcolor2attr(208) | bgcolor2attr(4));
+    QCOMPARE(d.attrs.at(4), bgcolor2attr(4));
+    QCOMPARE(d.attrs.at(5), 0u);
+    // bright colours
+    QCOMPARE(xterm("\x1b[92;103mx").attrs.at(0), fgcolor2attr(10) | bgcolor2attr(11));
+
+    // 24-bit colour, in all three forms: one colour number for one colour
+    const quint64 a = xterm("\x1b[38;2;255;128;0mx").attrs.at(0);
+    QVERIFY(a & F_FGCOLOR);
+    const int c = attr2fgcolor(a);
+    QVERIFY(c >= 256);
+    QCOMPARE(xterm_color_rgb(c), 0xff8000u);
+    QCOMPARE(xterm("\x1b[38:2::255:128:0mx").attrs.at(0), a);
+    QCOMPARE(xterm("\x1b[38:2:255:128:0mx").attrs.at(0), a);
+    const quint64 bg = xterm("\x1b[48;2;1;2;3mx").attrs.at(0);
+    QCOMPARE(xterm_color_rgb(attr2bgcolor(bg)), 0x010203u);
+    QCOMPARE(xterm("\x1b[48:5:17mx").attrs.at(0), bgcolor2attr(17));
+
+    // out of range, or a kind of colour nobody defines: ignored
+    QCOMPARE(xterm("\x1b[38;5;300mx").attrs.at(0), 0u);
+    QCOMPARE(xterm("\x1b[38;2;1;2;999mx").attrs.at(0), 0u);
+    QCOMPARE(xterm("\x1b[38;7;1;1mx").attrs.at(0), 0u);	// the rest can't be read
+    // 58 (underline colour) takes its arguments and changes nothing shown
+    QCOMPARE(xterm("\x1b[58;5;9;1mx").attrs.at(0), F_BOLD);
+}
+
+void TestCore::xtermStyles()
+{
+    QCOMPARE(xterm("\x1b[2;3;9mx").attrs.at(0), F_DIM | F_ITALIC | F_STRIKE);
+    QCOMPARE(xterm("\x1b[1;2;22mx").attrs.at(0), 0u);
+    QCOMPARE(xterm("\x1b[3;9;23;29mx").attrs.at(0), 0u);
+    QCOMPARE(xterm("\x1b[5;7mx").attrs.at(0), F_FLASH | F_REVERSE);
+    QCOMPARE(xterm("\x1b[4:3mx").attrs.at(0), F_UNDERLINE);	// curly
+    QCOMPARE(xterm("\x1b[4m\x1b[4:0mx").attrs.at(0), 0u);
+    QCOMPARE(xterm("\x1b[21mx").attrs.at(0), F_UNDERLINE);	// double
+    // the attributes carried in from the line before, and reset by 0
+    QCOMPARE(xterm("x", F_BOLD).attrs.at(0), F_BOLD);
+    QCOMPARE(xterm("\x1b[mx", F_BOLD | F_GAG).attrs.at(0), F_GAG);
+}
+
+void TestCore::xtermDropped_data()
+{
+    QTest::addColumn<QByteArray>("in");
+    QTest::addColumn<QByteArray>("text");
+    QTest::newRow("cursor and erase") << QByteArray("a\x1b[2Jb\x1b[10;5Hc\x1b[K") << QByteArray("abc");
+    QTest::newRow("private mode") << QByteArray("\x1b[?25lhidden cursor") << QByteArray("hidden cursor");
+    QTest::newRow("title, BEL") << QByteArray("\x1b]0;My MUD\x07text") << QByteArray("text");
+    QTest::newRow("title, ST") << QByteArray("\x1b]2;My MUD\x1b\\text") << QByteArray("text");
+    QTest::newRow("hyperlink") << QByteArray("\x1b]8;;http://example.org\x1b\\link\x1b]8;;\x1b\\.")
+                               << QByteArray("link.");
+    QTest::newRow("DCS") << QByteArray("\x1bPq#0;2;0;0;0\x1b\\ok") << QByteArray("ok");
+    QTest::newRow("charset") << QByteArray("\x1b(Bplain\x1b)0") << QByteArray("plain");
+    QTest::newRow("two-byte escape") << QByteArray("\x1b" "7saved\x1b" "8") << QByteArray("saved");
+    QTest::newRow("cut short") << QByteArray("end\x1b[31") << QByteArray("end");
+    QTest::newRow("cancelled") << QByteArray("\x1b[31\x18x") << QByteArray("x");
+    QTest::newRow("intermediate") << QByteArray("\x1b[0 qbar") << QByteArray("bar");
+    QTest::newRow("ESC restarts") << QByteArray("\x1b[3\x1b[1mz") << QByteArray("z");
+    QTest::newRow("not an escape") << QByteArray("\x1b\xc3\xa9") << QByteArray("\xc3\xa9");
+}
+
+void TestCore::xtermDropped()
+{
+    QFETCH(QByteArray, in);
+    QFETCH(QByteArray, text);
+    const Decoded d = xterm(in);
+    QCOMPARE(d.text, text);
+    for (quint64 a : d.attrs)
+        QVERIFY2(!(a & ~F_BOLD), qPrintable(QString::number(a, 16)));
+    QVERIFY(d.controls.isEmpty());
+    QCOMPARE(xterm("\x1b[3\x1b[1mz").end, F_BOLD);
+    QCOMPARE(xterm("\x1b[31\x18x").end, 0u);
+}
+
+void TestCore::xtermControls()
+{
+    const Decoded d = xterm("a\tb\x08\x07\r\n\x1b[31\x07m!");
+    QCOMPARE(d.text, QByteArray("ab!"));
+    QCOMPARE(d.controls, QByteArray("\t\x08\x07\x07"));	// BEL inside a CSI too
+    QCOMPARE(d.attrs.last(), fgcolor2attr(1));
+}
+
+void TestCore::xtermStrip()
+{
+    // emulation=ansi_strip: codes go, and only clear what came in
+    const Decoded d = xterm("\x1b[1;31mx\x1b[2Jy", F_BOLD | F_NOLOG, 0);
+    QCOMPARE(d.text, QByteArray("xy"));
+    QCOMPARE(d.attrs.at(0), F_NOLOG);
+}
+
+void TestCore::xtermPalette()
+{
+    QCOMPARE(xterm_color_rgb(1), 0xcd0000u);
+    QCOMPARE(xterm_color_rgb(196), 0xff0000u);
+    QCOMPARE(xterm_color_rgb(16 + 36 * 2 + 6 * 3 + 4), 0x87afd7u);
+    QCOMPARE(xterm_color_rgb(232), 0x080808u);
+    QCOMPARE(xterm_color_rgb(255), 0xeeeeeeu);
+    QCOMPARE(xterm_nearest(0xfe0101), 196);
+    QCOMPARE(xterm_nearest(0x090909), 232);
+    QCOMPARE(xterm_rgb_color(0x123456), xterm_rgb_color(0x123456));
+    QVERIFY(xterm_rgb_color(0x123456) != xterm_rgb_color(0x123457));
 }
 
 void TestCore::spellingWords()
