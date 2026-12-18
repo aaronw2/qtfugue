@@ -249,6 +249,25 @@ terminal tf reads too. The highlight `/def`s already in your `.tfrc` are
 listed with **(.tfrc)** and can be edited here. If the `.tfrc` changed
 since the dialog opened, QtFugue refuses to save over it.
 
+### Names on your watchfor list
+
+On worlds with a `watchfor` (`wf`) command, the script `watchfor.tf`
+highlights the names on your watchfor list wherever they appear: whole
+words, in bold bright cyan, whatever their case. To use it, add this line
+to your `tfrc`:
+
+```
+/load watchfor.tf
+```
+
+After you log in to a world, the script sends `wf #list` and hides the
+reply. Worlds without watchfor answer `Huh?`, which is hidden too. When
+you run `wf #list` yourself, the list is shown and the highlight follows
+it, so after adding or removing a name, run `wf #list` once. To use
+another look, put `/set watchfor_attr=Cbrightgreen` (any tf attributes)
+before the `/load` line. `/watchfor_list` shows the trigger kept for the
+current world. The script works in terminal tf too.
+
 ## Command buttons
 
 The bar of buttons along the bottom of the window sends commands with one

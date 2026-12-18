@@ -338,6 +338,39 @@ void TestEngine::session()
             QVERIFY2(!m_lines.at(i).world.isEmpty(), m_lines.at(i).line.text.constData());
     }
 
+    // ---- watchfor.tf: names on the watchfor list are highlighted ----
+    {
+        engine.sendLine(QString(), QStringLiteral("/load watchfor.tf"));
+        engine.sendLine(QString(), QStringLiteral("/echo watchfor loaded"));
+        QVERIFY(waitForLine(QString(), QStringLiteral("watchfor loaded")));
+        const int before = int(m_lines.size());
+        // as "wf #list" answers: a header, wrapped over lines; not asked
+        // for by the script, so shown
+        client->write("Currently watching for: Aerisha B'astion Ben\r\n"
+                      "Drakis-Kier Pterry iFortiTude\r\n"
+                      "Pterry waves to B'astion, benny and BEN; drakis-kier nods.\r\n");
+        client->flush();
+        QVERIFY(waitForLine(QStringLiteral("testmud"), QStringLiteral("nods.")));
+        QVERIFY(findLine(QStringLiteral("testmud"), QStringLiteral("Currently watching for:")));
+        QVERIFY(findLine(QStringLiteral("testmud"), QStringLiteral("Drakis-Kier Pterry")));
+        const StyledLine w = findLine(QStringLiteral("testmud"), QStringLiteral("Pterry waves"))->line;
+        const QByteArray t = w.text;
+        const quint64 name = fg(14) | F_BOLD, mask = 0xff44;
+        auto lit = [&](const char *word) {
+            const int at = int(t.indexOf(word));
+            return at >= 0 && (w.attrAt(at) & mask) == name
+                && (w.attrAt(at + int(qstrlen(word)) - 1) & mask) == name;
+        };
+        QVERIFY2(lit("Pterry"), t.constData());
+        QVERIFY2(lit("B'astion"), t.constData());
+        QVERIFY2(lit("BEN"), t.constData());	// case ignored
+        QVERIFY2(lit("drakis-kier"), t.constData());
+        QVERIFY2(!lit("benny"), t.constData());	// whole words only
+        QCOMPARE(w.attrAt(int(t.indexOf(" waves"))) & mask, quint64(0));
+        for (int i = before; i < m_lines.size(); ++i)	// and tf said nothing
+            QVERIFY2(!m_lines.at(i).world.isEmpty(), m_lines.at(i).line.text.constData());
+    }
+
     // ---- a prompt (telnet GA) goes to the prompt, not the output ----
     client->write("Password: \xff\xf9");	// IAC GA
     client->flush();
@@ -379,6 +412,33 @@ void TestEngine::session()
         const QByteArray got = readFromClient(c, "\n");
         // tf's tiny login quotes a password with a space in it
         QVERIFY2(got.contains("connect bob \"s3cret word\""), got.constData());
+        // watchfor.tf (loaded above) asks for the list after logging in,
+        // and hides the reply
+        QByteArray more = got;
+        while (!more.contains("wf #list") && c->waitForReadyRead(5000))
+            more += c->readAll();
+        QVERIFY2(more.contains("wf #list"), more.constData());
+        c->write("Welcome back.\r\nCurrently watching for: Ann Bob\r\nCyd\r\nYou are in a room.\r\n");
+        c->flush();
+        QVERIFY(waitForLine(QStringLiteral("loginmud"), QStringLiteral("You are in a room.")));
+        QVERIFY(findLine(QStringLiteral("loginmud"), QStringLiteral("Welcome back.")));
+        QVERIFY(!findLine(QStringLiteral("loginmud"), QStringLiteral("Currently watching")));
+        QVERIFY(!findLine(QStringLiteral("loginmud"), QStringLiteral("Cyd")));
+        // once the list is done, the same lines show again
+        c->write("Currently watching for: Ann Bob Cyd\r\nCyd waves.\r\n");
+        c->flush();
+        QVERIFY(waitForLine(QStringLiteral("loginmud"), QStringLiteral("Cyd waves.")));
+        QVERIFY(findLine(QStringLiteral("loginmud"), QStringLiteral("Currently watching")));
+        QCOMPARE(findLine(QStringLiteral("loginmud"), QStringLiteral("Cyd waves."))->line.attrAt(0) & 0xff44,
+                 fg(14) | F_BOLD);
+        // a world without watchfor answers "Huh?": hidden while waiting
+        engine.sendLine(QString(), QStringLiteral("/set _wf_pending=loginmud"));
+        engine.sendLine(QString(), QStringLiteral("/echo waiting again"));
+        QVERIFY(waitForLine(QString(), QStringLiteral("waiting again")));
+        c->write("Huh?  (Type \"help\" for help.)\r\nHuh? again\r\n");
+        c->flush();
+        QVERIFY(waitForLine(QStringLiteral("loginmud"), QStringLiteral("Huh? again")));
+        QVERIFY(!findLine(QStringLiteral("loginmud"), QStringLiteral("(Type")));
         engine.sendLine(QString(), QStringLiteral("/dc loginmud"));
         QTRY_VERIFY(events.contains({QStringLiteral("loginmud"), Engine::Disconnected}));
     }
