@@ -1,0 +1,54 @@
+// QtFugue - TinyFugue's engine with a Qt user interface
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include "styledline.h"
+
+#include <QObject>
+#include <QString>
+#include <QStringList>
+
+class QThread;
+class EngineWorker;
+
+// The GUI's handle on TinyFugue's engine.  The engine (tf's C code) runs in a
+// thread of its own; this object lives in the GUI thread, and every signal
+// arrives there.  Only one Engine can exist: tf's engine is full of globals.
+class Engine : public QObject {
+    Q_OBJECT
+public:
+    enum WorldEvent { Connecting, Connected, Disconnected, Foreground, Defined, Undefined };
+    Q_ENUM(WorldEvent)
+
+    explicit Engine(QObject *parent = nullptr);
+    ~Engine() override;
+
+    // Start tf: it loads stdlib.tf from libDir, then ~/.tfrc (unless
+    // configFile is given; "" loads none).
+    // configFile: null for ~/.tfrc, "" for none.  autoConnect: connect to the
+    // first world defined, as tf does without -n.
+    void start(const QString &libDir, const QString &configFile = QString(),
+               bool autoConnect = true);
+    bool isRunning() const;
+
+    // A line typed in <world>'s tab ("" = tf's own tab), run as if typed in
+    // tf with that world in the foreground.
+    void sendLine(const QString &world, const QString &line);
+
+    // Window size in character cells, for wrapping and NAWS.
+    void setScreenSize(int columns, int lines);
+
+    // Ask tf to quit (/quit -y); finished() follows.
+    void quit();
+
+signals:
+    void lineReceived(const QString &world, const StyledLine &line);
+    void promptChanged(const QString &world, const StyledLine &prompt);
+    void worldEvent(const QString &world, Engine::WorldEvent event);
+    void bell();
+    void finished(int exitCode);
+
+private:
+    QThread *m_thread = nullptr;
+    EngineWorker *m_worker = nullptr;
+};

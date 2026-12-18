@@ -685,6 +685,10 @@ static int func_putchar(int c)
 
 static void tdirectputs(const char *str)
 {
+#if TF_QT
+    (void)str;	/* no terminal */
+    return;
+#endif
     if (str)
 #if TERMCAP
         tputs(str, 1, func_putchar);

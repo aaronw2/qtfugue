@@ -35,3 +35,66 @@ endif()
 find_package(ZLIB QUIET)
 
 add_subdirectory(engine)
+
+# ---- the application ----
+qt_add_executable(qtfugue
+    src/main.cpp
+    src/engine/engine.cpp src/engine/engine.h src/engine/styledline.h
+    src/ui/mainwindow.cpp src/ui/mainwindow.h
+    src/ui/worldtab.cpp src/ui/worldtab.h
+    src/ui/tfstyle.cpp src/ui/tfstyle.h)
+target_include_directories(qtfugue PRIVATE src)
+target_compile_definitions(qtfugue PRIVATE QTFUGUE_VERSION="${PROJECT_VERSION}"
+)
+target_link_libraries(qtfugue PRIVATE tfengine Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Network)
+set_target_properties(qtfugue PROPERTIES
+    WIN32_EXECUTABLE ON
+    MACOSX_BUNDLE ON
+    MACOSX_BUNDLE_BUNDLE_NAME QtFugue
+    MACOSX_BUNDLE_GUI_IDENTIFIER org.qtfugue.QtFugue)
+
+# tf's macro library goes next to the program (in the bundle on macOS)
+if(APPLE)
+    set(QTFUGUE_LIBDIR_BUILD "$<TARGET_BUNDLE_CONTENT_DIR:qtfugue>/Resources/tf-lib")
+else()
+    set(QTFUGUE_LIBDIR_BUILD "$<TARGET_FILE_DIR:qtfugue>/tf-lib")
+endif()
+add_custom_command(TARGET qtfugue POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+        ${CMAKE_CURRENT_SOURCE_DIR}/tf-lib ${QTFUGUE_LIBDIR_BUILD}
+    COMMENT "Copying tf-lib next to qtfugue")
+
+include(GNUInstallDirs)
+install(TARGETS qtfugue BUNDLE DESTINATION . RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+if(NOT APPLE)
+    install(DIRECTORY tf-lib DESTINATION ${CMAKE_INSTALL_DATADIR}/qtfugue)
+endif()
+
+# ---- tests ----
+option(QTFUGUE_BUILD_TESTS "Build the tests" ON)
+if(QTFUGUE_BUILD_TESTS)
+    enable_testing()
+    find_package(Qt6 REQUIRED COMPONENTS Test)
+    qt_add_executable(test_engine tests/test_engine.cpp
+        src/engine/engine.cpp src/engine/engine.h src/engine/styledline.h)
+    target_include_directories(test_engine PRIVATE src)
+    target_compile_definitions(test_engine PRIVATE
+        TF_LIB_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tf-lib")
+    target_link_libraries(test_engine PRIVATE tfengine Qt6::Core Qt6::Network Qt6::Test)
+    add_test(NAME engine COMMAND test_engine)
+    set_tests_properties(engine PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
+endif()
+if(QTFUGUE_BUILD_TESTS)
+    qt_add_executable(test_gui tests/test_gui.cpp
+        src/engine/engine.cpp src/engine/engine.h src/engine/styledline.h
+        src/ui/mainwindow.cpp src/ui/mainwindow.h
+        src/ui/worldtab.cpp src/ui/worldtab.h
+        src/ui/tfstyle.cpp src/ui/tfstyle.h)
+    target_include_directories(test_gui PRIVATE src)
+    target_compile_definitions(test_gui PRIVATE QTFUGUE_VERSION="${PROJECT_VERSION}"
+        TF_LIB_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tf-lib")
+    target_link_libraries(test_gui PRIVATE tfengine
+        Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Network Qt6::Test)
+    add_test(NAME gui COMMAND test_gui)
+    set_tests_properties(gui PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
+endif()

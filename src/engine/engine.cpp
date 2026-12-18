@@ -1,0 +1,472 @@
+// QtFugue - TinyFugue's engine with a Qt user interface
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// The engine thread, and the C functions tf's engine calls (engine/tfqt.h).
+//
+// tf's main_loop() runs on the engine thread for the whole session.  Where
+// the terminal tf would sit in select(), it calls tfq_wait(), which runs a
+// QEventLoop on this thread until a socket or the GUI wakes it, or a timer
+// runs out.  Socket signals only record what happened and wake the loop; tf
+// code itself never runs inside Qt's event dispatch.
+
+#include "engine.h"
+
+#include "tfqt.h"
+
+#include <QAbstractSocket>
+#include <QByteArray>
+#include <QCoreApplication>
+#include <QElapsedTimer>
+#include <QEventLoop>
+#include <QHash>
+#include <QMutex>
+#include <QMutexLocker>
+#include <QPointer>
+#include <QQueue>
+#include <QSslCipher>
+#include <QSslSocket>
+#include <QThread>
+#include <QTimer>
+
+#include <atomic>
+#include <vector>
+
+namespace {
+
+struct Connection {
+    QSslSocket *socket = nullptr;
+    int state = TFQ_CONNECTING;
+    QByteArray error;
+    QByteArray cipher;
+    quint16 port = 0;
+};
+
+struct PendingInput {
+    QByteArray world;
+    QByteArray line;
+};
+
+} // namespace
+
+class EngineWorker : public QObject {
+    Q_OBJECT
+public:
+    explicit EngineWorker(Engine *engine) : m_engine(engine) {}
+
+    // ---- GUI thread side (thread-safe) ----
+    void postInput(const QString &world, const QString &line)
+    {
+        {
+            QMutexLocker lock(&m_inputMutex);
+            m_input.enqueue({world.toUtf8(), line.toUtf8()});
+            m_inputCount = m_input.size();
+        }
+        QMetaObject::invokeMethod(this, &EngineWorker::wake, Qt::QueuedConnection);
+    }
+
+    std::atomic<int> columns{80};
+    std::atomic<int> lines{24};
+    QByteArray libDir;
+    QByteArray configFile;
+    bool loadConfig = true;
+    bool autoConnect = true;
+
+    // ---- engine thread side ----
+public slots:
+    void run()
+    {
+        // tf_main(argc, argv), as if started as: qtfugue -L<libdir> [-f<file>]
+        std::vector<QByteArray> args;
+        args.push_back("qtfugue");
+        args.push_back("-L" + libDir);
+        if (!autoConnect)
+            args.push_back("-n");
+        if (!loadConfig)
+            args.push_back("-f" + configFile);
+        std::vector<char *> argv;
+        for (auto &a : args)
+            argv.push_back(a.data());
+        argv.push_back(nullptr);
+        const int code = tf_main(int(args.size()), argv.data());
+        // close anything tf left open
+        for (auto &c : m_connections)
+            if (c.socket)
+                c.socket->abort();
+        qDeleteAll(m_sockets);
+        emit m_engine->finished(code);
+        QThread::currentThread()->quit();
+    }
+
+    void wake()
+    {
+        m_woken = true;
+        if (m_loop)
+            m_loop->quit();
+    }
+
+public:
+    int wait(long timeoutUs)
+    {
+        m_woken = false;
+        if (timeoutUs == 0) {
+            QCoreApplication::processEvents(QEventLoop::AllEvents);
+            return m_woken ? 1 : 0;
+        }
+        // Something may have arrived while tf was busy: don't sleep on it.
+        QCoreApplication::processEvents(QEventLoop::AllEvents);
+        if (m_woken || hasInput())
+            return 1;
+
+        QEventLoop loop;
+        QTimer timer;
+        if (timeoutUs > 0) {
+            timer.setSingleShot(true);
+            timer.setTimerType(Qt::PreciseTimer);
+            QObject::connect(&timer, &QTimer::timeout, &loop, &QEventLoop::quit);
+            timer.start(int((timeoutUs + 999) / 1000));
+        }
+        m_loop = &loop;
+        loop.exec();
+        m_loop = nullptr;
+        return m_woken ? 1 : 0;
+    }
+
+    bool hasInput()
+    {
+        QMutexLocker lock(&m_inputMutex);
+        return !m_input.isEmpty();
+    }
+
+    bool nextInput(const char **world, const char **line)
+    {
+        QMutexLocker lock(&m_inputMutex);
+        if (m_input.isEmpty())
+            return false;
+        m_current = m_input.dequeue();
+        m_inputCount = m_input.size();
+        *world = m_current.world.constData();
+        *line = m_current.line.constData();
+        return true;
+    }
+
+    int open(const char *host, const char *port, bool ssl)
+    {
+        bool ok = false;
+        int portNum = QByteArray(port).toInt(&ok);
+        if (!ok) {
+            // tf allows service names; the common one is enough here
+            if (qstrcmp(port, "telnet") == 0) {
+                portNum = 23;
+                ok = true;
+            }
+        }
+        if (!ok || portNum <= 0 || portNum > 65535) {
+            m_lastError = QByteArray("unknown port: ") + port;
+            return -1;
+        }
+        if (ssl && !QSslSocket::supportsSsl()) {
+            m_lastError = "SSL is not available in this Qt installation";
+            return -1;
+        }
+
+        const int id = m_nextId++;
+        auto *socket = new QSslSocket(this);
+        m_sockets.insert(id, socket);
+        Connection &c = m_connections[id];
+        c.socket = socket;
+        c.port = quint16(portNum);
+
+        auto setConnected = [this, id] {
+            auto it = m_connections.find(id);
+            if (it == m_connections.end() || it->state != TFQ_CONNECTING)
+                return;
+            it->state = TFQ_CONNECTED;
+            if (it->socket->isEncrypted())
+                it->cipher = it->socket->sessionCipher().name().toUtf8();
+            wake();
+        };
+        if (ssl) {
+            connect(socket, &QSslSocket::encrypted, this, setConnected);
+            // tf's OpenSSL build never verified certificates, and many MUDs
+            // use self-signed ones; keep that behaviour.
+            connect(socket, &QSslSocket::sslErrors, socket,
+                    [socket](const QList<QSslError> &) { socket->ignoreSslErrors(); });
+        } else {
+            connect(socket, &QAbstractSocket::connected, this, setConnected);
+        }
+        connect(socket, &QIODevice::readyRead, this, &EngineWorker::wake);
+        connect(socket, &QAbstractSocket::errorOccurred, this,
+                [this, id](QAbstractSocket::SocketError err) {
+                    auto it = m_connections.find(id);
+                    if (it == m_connections.end())
+                        return;
+                    if (it->state == TFQ_CONNECTING) {
+                        it->state = TFQ_FAILED;
+                        it->error = it->socket->errorString().toUtf8();
+                    } else if (it->state == TFQ_CONNECTED) {
+                        it->state = TFQ_CLOSED;
+                        // a peer closing is an ordinary end, not an error
+                        if (err != QAbstractSocket::RemoteHostClosedError)
+                            it->error = it->socket->errorString().toUtf8();
+                    }
+                    wake();
+                });
+        connect(socket, &QAbstractSocket::disconnected, this, [this, id] {
+            auto it = m_connections.find(id);
+            if (it != m_connections.end() && it->state == TFQ_CONNECTED) {
+                it->state = TFQ_CLOSED;
+                wake();
+            }
+        });
+
+        if (ssl)
+            socket->connectToHostEncrypted(QString::fromUtf8(host), c.port);
+        else
+            socket->connectToHost(QString::fromUtf8(host), c.port);
+        return id;
+    }
+
+    void close(int id)
+    {
+        if (QSslSocket *s = m_sockets.take(id)) {
+            s->disconnect(this);
+            s->abort();
+            s->deleteLater();
+        }
+        m_connections.remove(id);
+    }
+
+    Connection *conn(int id)
+    {
+        auto it = m_connections.find(id);
+        return it == m_connections.end() ? nullptr : &*it;
+    }
+
+    QByteArray m_lastError;
+    QByteArray m_scratch;
+    Engine *m_engine;
+
+private:
+    QMutex m_inputMutex;
+    QQueue<PendingInput> m_input;
+    PendingInput m_current;
+    std::atomic<int> m_inputCount{0};
+    QHash<int, Connection> m_connections;
+    QHash<int, QSslSocket *> m_sockets;
+    int m_nextId = 0;
+    QEventLoop *m_loop = nullptr;
+    bool m_woken = false;
+};
+
+// The one worker; tf's engine is a singleton anyway.
+static EngineWorker *g_worker = nullptr;
+
+// ---------------------------------------------------------------------------
+// Engine (GUI thread)
+
+Engine::Engine(QObject *parent) : QObject(parent)
+{
+    qRegisterMetaType<StyledLine>();
+    qRegisterMetaType<Engine::WorldEvent>();
+    Q_ASSERT(!g_worker);
+    m_worker = new EngineWorker(this);
+    g_worker = m_worker;
+    m_thread = new QThread(this);
+    m_thread->setObjectName(QStringLiteral("tf engine"));
+    m_worker->moveToThread(m_thread);
+    connect(m_thread, &QThread::started, m_worker, &EngineWorker::run);
+}
+
+Engine::~Engine()
+{
+    if (m_thread->isRunning()) {
+        quit();
+        if (!m_thread->wait(3000)) {
+            // tf is stuck (e.g. in a long macro): don't hang the exit
+            m_thread->terminate();
+            m_thread->wait(1000);
+        }
+    }
+    delete m_worker;
+    g_worker = nullptr;
+}
+
+void Engine::start(const QString &libDir, const QString &configFile, bool autoConnect)
+{
+    m_worker->autoConnect = autoConnect;
+    m_worker->libDir = libDir.toLocal8Bit();
+    m_worker->loadConfig = configFile.isNull();
+    m_worker->configFile = configFile.toLocal8Bit();
+    m_thread->start();
+}
+
+bool Engine::isRunning() const
+{
+    return m_thread->isRunning();
+}
+
+void Engine::sendLine(const QString &world, const QString &line)
+{
+    m_worker->postInput(world, line);
+}
+
+void Engine::setScreenSize(int columns, int lines)
+{
+    if (columns > 0)
+        m_worker->columns = columns;
+    if (lines > 0)
+        m_worker->lines = lines;
+}
+
+void Engine::quit()
+{
+    sendLine(QString(), QStringLiteral("/quit -y"));
+}
+
+// ---------------------------------------------------------------------------
+// The C interface tf's engine calls (engine thread only)
+
+static StyledLine makeLine(const char *text, int len, const unsigned long *attrs,
+                           unsigned long lineattr)
+{
+    StyledLine l;
+    l.text = QByteArray(text, len);
+    l.lineAttr = quint32(lineattr);
+    if (attrs) {
+        l.attrs.resize(len);
+        for (int i = 0; i < len; ++i)
+            l.attrs[i] = quint32(attrs[i]);
+    }
+    return l;
+}
+
+extern "C" {
+
+int tfq_open(const char *host, const char *port, int ssl)
+{
+    return g_worker->open(host, port, ssl != 0);
+}
+
+void tfq_close(int id)
+{
+    g_worker->close(id);
+}
+
+int tfq_conn_state(int id)
+{
+    Connection *c = g_worker->conn(id);
+    return c ? c->state : TFQ_CLOSED;
+}
+
+const char *tfq_conn_error(int id)
+{
+    if (id < 0)
+        g_worker->m_scratch = g_worker->m_lastError;
+    else if (Connection *c = g_worker->conn(id))
+        g_worker->m_scratch = c->error;
+    else
+        g_worker->m_scratch.clear();
+    return g_worker->m_scratch.constData();
+}
+
+const char *tfq_conn_cipher(int id)
+{
+    Connection *c = g_worker->conn(id);
+    if (!c || c->cipher.isEmpty())
+        return nullptr;
+    return c->cipher.constData();
+}
+
+int tfq_bytes_available(int id)
+{
+    Connection *c = g_worker->conn(id);
+    if (!c || !c->socket)
+        return 0;
+    const qint64 n = c->socket->bytesAvailable();
+    return n > 0x7fffffff ? 0x7fffffff : int(n);
+}
+
+int tfq_read(int id, char *buf, int size)
+{
+    Connection *c = g_worker->conn(id);
+    if (!c || !c->socket)
+        return 0;
+    const qint64 n = c->socket->read(buf, size);
+    return n > 0 ? int(n) : 0;
+}
+
+int tfq_write(int id, const char *buf, int len)
+{
+    Connection *c = g_worker->conn(id);
+    if (!c || !c->socket || c->state != TFQ_CONNECTED)
+        return -1;
+    const qint64 n = c->socket->write(buf, len);
+    return n < 0 ? -1 : int(n);
+}
+
+int tfq_conn_port(int id)
+{
+    Connection *c = g_worker->conn(id);
+    return c ? c->port : 0;
+}
+
+void tfq_set_keepalive(int id, int on)
+{
+    Connection *c = g_worker->conn(id);
+    if (c && c->socket)
+        c->socket->setSocketOption(QAbstractSocket::KeepAliveOption, on ? 1 : 0);
+}
+
+int tfq_wait(long timeout_us)
+{
+    return g_worker->wait(timeout_us);
+}
+
+int tfq_next_input(const char **world, const char **line)
+{
+    return g_worker->nextInput(world, line) ? 1 : 0;
+}
+
+int tfq_input_pending(void)
+{
+    return g_worker->hasInput() ? 1 : 0;
+}
+
+void tfq_line(const char *world, const char *text, int len, const unsigned long *attrs,
+              unsigned long lineattr)
+{
+    emit g_worker->m_engine->lineReceived(QString::fromUtf8(world),
+                                          makeLine(text, len, attrs, lineattr));
+}
+
+void tfq_prompt(const char *world, const char *text, int len, const unsigned long *attrs,
+                unsigned long lineattr)
+{
+    emit g_worker->m_engine->promptChanged(QString::fromUtf8(world),
+                                           makeLine(text, len, attrs, lineattr));
+}
+
+void tfq_bell(void)
+{
+    emit g_worker->m_engine->bell();
+}
+
+void tfq_world_event(const char *world, int event)
+{
+    emit g_worker->m_engine->worldEvent(QString::fromUtf8(world),
+                                        static_cast<Engine::WorldEvent>(event));
+}
+
+int tfq_columns(void)
+{
+    return g_worker->columns;
+}
+
+int tfq_lines(void)
+{
+    return g_worker->lines;
+}
+
+} // extern "C"
+
+#include "engine.moc"

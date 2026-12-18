@@ -1,0 +1,52 @@
+// QtFugue - TinyFugue's engine with a Qt user interface
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include "engine/engine.h"
+#include "tfstyle.h"
+
+#include <QHash>
+#include <QMainWindow>
+#include <QSet>
+
+class QMenu;
+class QTabWidget;
+class QTimer;
+class WorldTab;
+
+class MainWindow : public QMainWindow {
+    Q_OBJECT
+public:
+    explicit MainWindow(Engine *engine, QWidget *parent = nullptr);
+
+protected:
+    void closeEvent(QCloseEvent *event) override;
+    void resizeEvent(QResizeEvent *event) override;
+
+private:
+    WorldTab *tabFor(const QString &world, bool create);
+    WorldTab *currentTab() const;
+    void onLine(const QString &world, const StyledLine &line);
+    void onPrompt(const QString &world, const StyledLine &prompt);
+    void onWorldEvent(const QString &world, Engine::WorldEvent event);
+    void onEngineFinished();
+    void closeTab(int index);
+    void updateTabTitle(WorldTab *tab);
+    void markActivity(WorldTab *tab);
+    void rebuildConnectMenu();
+    void sendScreenSize();
+    void createMenus();
+    void runCommand(const QString &command);	// a tf command in tf's own tab
+
+    Engine *m_engine;
+    TfStyle m_style;
+    QTabWidget *m_tabs;
+    WorldTab *m_console;
+    QHash<QString, WorldTab *> m_worldTabs;	// key: world name, lower case
+    QSet<WorldTab *> m_unseen;
+    QStringList m_worlds;			// defined worlds, in definition order
+    QMenu *m_connectMenu = nullptr;
+    QTimer *m_resizeTimer;
+    bool m_closing = false;
+    bool m_engineDone = false;
+};

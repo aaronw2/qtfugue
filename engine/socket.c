@@ -784,6 +784,11 @@ void main_loop(void)
 	 * zero timeout this only delivers events that are already waiting. */
 	tfq_wait(timeout_us);
 
+	/* Typed lines go before socket data that arrived during the same
+	 * wait: a /def typed before a line arrives applies to that line. */
+	if (!pending_line)
+	    take_gui_input();
+
 	/* a typed line (not inside a tf read(): read() takes it itself) */
 	if (pending_line && !read_depth) {
 	    gettime(&keyboard_time);
