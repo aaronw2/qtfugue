@@ -6,6 +6,7 @@
 #include "core/highlightrule.h"
 #include "core/inputformat.h"
 #include "core/worlddef.h"
+#include "core/commandmacro.h"
 #include "engine/engine.h"
 #include "tfstyle.h"
 
@@ -60,6 +61,14 @@ private:
     void editButtons();
     void rebuildButtonBar();
     void runButton(const CommandButton &button);
+    // macros: commands sent one at a time to a world, stopping at a stop word
+    void editMacros();
+    void rebuildMacros();	// the actions shared by the menu and the button bar
+    void rebuildMacroMenu();
+    void runMacro(int index);
+    void stopMacro();
+    void macroFinished(MacroRun *run, MacroRun::Outcome outcome, const QString &seen);
+    void updateMacroActions();
     void saveSession();
     void restoreSession();
     void setSpellCheckAsYouType(bool on);
@@ -81,6 +90,11 @@ private:
     QString m_tfrcPath;
     QList<CommandButton> m_buttons;
     QToolBar *m_buttonBar = nullptr;
+    QList<CommandMacro> m_macros;
+    QList<QAction *> m_macroActions;	// one per macro, checked while it runs
+    QMenu *m_macroMenu = nullptr;
+    QAction *m_stopMacroAction = nullptr;
+    QHash<QString, MacroRun *> m_runs;	// by key(world)
     QTabWidget *m_tabs;
     WorldTab *m_console;
     QHash<QString, WorldTab *> m_worldTabs;	// key: world name, lower case

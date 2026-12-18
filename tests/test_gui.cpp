@@ -14,6 +14,8 @@
 #include "ui/tfstyle.h"
 #include "ui/worldtab.h"
 #include "ui/worldsdialog.h"
+#include "ui/macrosdialog.h"
+#include "core/commandmacro.h"
 #include "core/worlddef.h"
 
 #include <QAction>
@@ -34,6 +36,7 @@
 #include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QDoubleSpinBox>
 #include <QCheckBox>
 #include <QDesktopServices>
 #include <QDialogButtonBox>
@@ -54,6 +57,7 @@ private slots:
     void spelling();
     void worlds();
     void statusLine();
+    void macros();
 
 public slots:
     void openedUrl(const QUrl &url) { m_opened << url; }
@@ -724,6 +728,80 @@ void TestGui::statusLine()
     emit engine.statusChanged(-1, 0, StyledLine());
     QVERIFY(!area->isVisible());
     QCOMPARE(area->findChildren<QLabel *>().size(), 0);
+}
+
+// Options › Macros: a macro made in the dialog shows in the Macros menu and
+// on the button bar, runs in the current tab, and stops at a stop word.
+void TestGui::macros()
+{
+    QSettings().remove(QStringLiteral("macros"));
+    Engine engine;	// not started: lines come from the signal
+    MainWindow window(&engine);
+    window.show();
+
+    QString problem;
+    bool delayUsable = false;
+    QTimer::singleShot(0, this, [&] {
+        auto *dlg = qobject_cast<MacrosDialog *>(QApplication::activeModalWidget());
+        QVERIFY(dlg);
+        delayUsable = dlg->findChild<QDoubleSpinBox *>(QStringLiteral("delay"))->isEnabled();
+        dlg->findChild<QPushButton *>(QStringLiteral("add"))->click();
+        problem = dlg->findChild<QLabel *>(QStringLiteral("problem"))->text();	// no name yet
+        dlg->findChild<QLineEdit *>(QStringLiteral("name"))->setText(QStringLiteral("walk"));
+        dlg->findChild<QPlainTextEdit *>(QStringLiteral("commands"))->setPlainText(QStringLiteral("n\nn\ne"));
+        dlg->findChild<QDoubleSpinBox *>(QStringLiteral("delay"))->setValue(0.2);
+        dlg->findChild<QPlainTextEdit *>(QStringLiteral("stopWords"))->setPlainText(QStringLiteral("Bob"));
+        dlg->findChild<QCheckBox *>(QStringLiteral("onButtonBar"))->setChecked(true);
+        dlg->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();
+    });
+    window.findChild<QAction *>(QStringLiteral("editMacros"))->trigger();
+    QVERIFY(!delayUsable);	// nothing selected
+    QVERIFY(!problem.isEmpty());
+    QSettings s;
+    QCOMPARE(CommandMacros::load(s).size(), 1);
+
+    auto *menu = window.findChild<QMenu *>(QStringLiteral("macroMenu"));
+    auto *action = window.findChild<QAction *>(QStringLiteral("macro:walk"));
+    QVERIFY(action);
+    QVERIFY(menu->actions().contains(action));
+    QVERIFY(window.findChild<QToolBar *>(QStringLiteral("commandButtons"))->actions().contains(action));
+    auto *stop = window.findChild<QAction *>(QStringLiteral("stopMacro"));
+    QVERIFY(!stop->isEnabled());
+
+    // run it in the tf tab; a stop word ends it
+    action->trigger();
+    QVERIFY(action->isChecked());
+    QVERIFY(stop->isEnabled());
+    StyledLine bob;
+    bob.text = "Bob arrives.";
+    emit engine.lineReceived(QString(), bob);
+    QVERIFY(!action->isChecked());
+    QVERIFY(!stop->isEnabled());
+    auto *tab = qobject_cast<WorldTab *>(window.findChild<QTabWidget *>()->widget(0));	// tf's
+    QTRY_VERIFY(tab->output()->toPlainText().contains(
+        QStringLiteral("% Macro walk stopped: \"Bob\" appeared (1 of 3 commands sent).")));
+
+    // run again; Stop Macro ends it
+    action->trigger();
+    QVERIFY(stop->isEnabled());
+    stop->trigger();
+    QVERIFY(!action->isChecked());
+    QVERIFY(tab->output()->toPlainText().contains(QStringLiteral("% Macro walk stopped (1 of 3")));
+
+    // closing a world's tab stops its macro, and the note doesn't bring the tab back
+    emit engine.worldEvent(QStringLiteral("mud"), Engine::Connecting);
+    emit engine.worldEvent(QStringLiteral("mud"), Engine::Disconnected);
+    auto *tabs = window.findChild<QTabWidget *>();
+    const int mudIndex = tabs->currentIndex();
+    QCOMPARE(qobject_cast<WorldTab *>(tabs->currentWidget())->world(), QStringLiteral("mud"));
+    action->trigger();
+    QVERIFY(action->isChecked());
+    emit tabs->tabCloseRequested(mudIndex);
+    QTest::qWait(900);	// longer than the whole macro would take
+    for (int i = 0; i < tabs->count(); ++i)
+        QVERIFY(qobject_cast<WorldTab *>(tabs->widget(i))->world() != QStringLiteral("mud"));
+    QVERIFY(!stop->isEnabled());
+    QSettings().remove(QStringLiteral("macros"));
 }
 
 QTEST_MAIN(TestGui)

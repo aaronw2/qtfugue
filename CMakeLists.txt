@@ -66,6 +66,7 @@ add_subdirectory(engine)
 qt_add_library(qtfugue_app STATIC
     src/engine/engine.cpp src/engine/engine.h src/engine/styledline.h
     src/core/commandbutton.cpp src/core/commandbutton.h
+    src/core/commandmacro.cpp src/core/commandmacro.h
     src/core/highlightrule.cpp src/core/highlightrule.h
     src/core/inputformat.cpp src/core/inputformat.h
     src/core/inputhistory.cpp src/core/inputhistory.h
@@ -78,6 +79,7 @@ qt_add_library(qtfugue_app STATIC
     src/ui/buttonsdialog.cpp src/ui/buttonsdialog.h
     src/ui/colorbutton.cpp src/ui/colorbutton.h
     src/ui/highlightdialog.cpp src/ui/highlightdialog.h
+    src/ui/macrosdialog.cpp src/ui/macrosdialog.h
     src/ui/inputformatsdialog.cpp src/ui/inputformatsdialog.h
     src/ui/mainwindow.cpp src/ui/mainwindow.h
     src/ui/searchbar.cpp src/ui/searchbar.h

@@ -19,6 +19,7 @@ For tf's own commands, choose **Help › tf Help** or type `/help` in the
 - [The status line](#the-status-line)
 - [Highlights](#highlights)
 - [Command buttons](#command-buttons)
+- [Macros](#macros)
 - [Spelling](#spelling)
 - [Fonts](#fonts)
 - [Keyboard shortcuts](#keyboard-shortcuts)
@@ -245,6 +246,50 @@ bar, to add, remove, rename and reorder buttons. A button can send several
 commands: put them on separate lines, or separate them with `%;` as in tf.
 It can also run a tf macro.
 
+## Macros
+
+A macro sends a list of commands one at a time, waiting between them, and
+stops early when one of its **stop words** shows up in the world's
+output. Use it to walk a route and stop when a friend's name appears, or
+to repeat something until a word says it's done.
+
+Choose **Options › Macros...** (or **Macros › Edit Macros...**) to add,
+remove and reorder macros. For each one:
+
+- **Name**: as it appears in the Macros menu and on its button.
+- **Commands**: one per line, or separated with `%;` as in tf. They are
+  sent as if typed, so tf commands and tf's own macros (`/def`) work too.
+- **Wait between commands**: in seconds, from 0.1. After the last command
+  the macro watches for one more wait, so a stop word that the last
+  command brings is still caught.
+- **Stop words**: one per line. Each matches as a whole word in any case:
+  `Bob` stops at "Bob arrives." but not at "Bobby arrives.". A line can be
+  a phrase, such as `a dragon`.
+- **Regular expressions**: treat each stop word as a regular expression
+  instead, as in Highlights (case is ignored unless it has a capital
+  letter).
+- **Show with the command buttons**: put it on the Command Buttons bar
+  too (which **Options › Macros...** then shows, if it was hidden).
+
+To run a macro, choose it from the **Macros** menu or click its button.
+It runs in the world of the current tab (in the tf tab, its commands run
+as tf commands, and its stop words watch the tf tab), and stays with that world if you
+change tabs. While it runs, its menu item and button show as pressed in
+that world's tab. To stop it, choose it again, click its button again, or
+choose **Macros › Stop Macro** (Ctrl+.).
+
+When it stops, the tab says why, with how many commands it sent:
+
+- `% Macro walk stopped: "Bob" appeared (3 of 7 commands sent).` QtFugue
+  beeps too.
+- `% Macro walk stopped (2 of 7 commands sent).` You stopped it.
+- `% Macro walk stopped: the world disconnected (...)`
+- `% Macro walk finished.`
+
+Each world runs one macro at a time; starting another asks first.
+Closing a world's tab stops its macro. Changes made in the dialog apply
+from a macro's next run. The notes aren't saved with the world's output.
+
 ## Spelling
 
 The spelling items appear in the Options menu when QtFugue was built with
@@ -304,6 +349,7 @@ fixed-width fonts are offered, since tf's output lines up in columns.
 | Ctrl+F                       | Find in the output                       |
 | Ctrl+C                       | Copy                                     |
 | F7                           | Check Spelling                           |
+| Ctrl+.                       | Stop the macro running in this tab's world |
 | Ctrl+Tab / Ctrl+Shift+Tab    | Next / previous tab                      |
 | Ctrl+Q                       | Quit                                     |
 
@@ -325,8 +371,8 @@ qtfugue [--libdir DIR] [--config FILE] [--no-connect]
 
 ## Where QtFugue keeps things
 
-**Settings** (worlds, highlights, buttons, input formats, spelling, open
-tabs):
+**Settings** (worlds, highlights, buttons, macros, input formats,
+spelling, open tabs):
 
 - Linux: `~/.config/QtFugue/QtFugue.conf`
 - Windows: the registry, under `HKEY_CURRENT_USER\Software\QtFugue\QtFugue`

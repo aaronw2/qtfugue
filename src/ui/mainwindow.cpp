@@ -8,6 +8,7 @@
 #include "inputformatsdialog.h"
 #include "spelling.h"
 #include "worldsdialog.h"
+#include "macrosdialog.h"
 #include "core/passwordstore.h"
 #include "core/spellchecker.h"
 #include "core/tfrc.h"
@@ -76,6 +77,7 @@ MainWindow::MainWindow(Engine *engine, QWidget *parent)
         m_buttons = CommandButtons::load(s);
         m_spellAsYouType = s.value(QStringLiteral("spelling/asYouType"), true).toBool();
         m_ownWorlds = Worlds::load(s);
+        m_macros = CommandMacros::load(s);
     }
     startWorlds();
     applyStatusStyle();
@@ -95,6 +97,7 @@ MainWindow::MainWindow(Engine *engine, QWidget *parent)
 
     connect(m_tabs, &QTabWidget::tabCloseRequested, this, &MainWindow::closeTab);
     connect(m_tabs, &QTabWidget::currentChanged, this, [this](int) {
+        updateMacroActions();	// checked: the macro running in this tab's world
         if (WorldTab *tab = currentTab()) {
             m_unseen.remove(tab);
             updateTabTitle(tab);
@@ -116,7 +119,7 @@ MainWindow::MainWindow(Engine *engine, QWidget *parent)
     m_buttonBar = new QToolBar(tr("Command Buttons"), this);
     m_buttonBar->setObjectName(QStringLiteral("commandButtons"));
     addToolBar(Qt::BottomToolBarArea, m_buttonBar);
-    rebuildButtonBar();
+    rebuildMacros();
 
     createMenus();
     resize(1000, 700);
@@ -220,6 +223,15 @@ void MainWindow::createMenus()
     view->addSeparator();
     view->addAction(m_buttonBar->toggleViewAction());
 
+    m_macroMenu = menuBar()->addMenu(tr("&Macros"));
+    m_macroMenu->setObjectName(QStringLiteral("macroMenu"));
+    m_stopMacroAction = new QAction(tr("&Stop Macro"), this);
+    m_stopMacroAction->setObjectName(QStringLiteral("stopMacro"));
+    m_stopMacroAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_Period));
+    connect(m_stopMacroAction, &QAction::triggered, this, &MainWindow::stopMacro);
+    addAction(m_stopMacroAction);	// its shortcut works with the menu closed
+    rebuildMacroMenu();
+
     QMenu *options = menuBar()->addMenu(tr("&Options"));
     QAction *worlds = options->addAction(tr("&Worlds..."));
     worlds->setObjectName(QStringLiteral("editWorlds"));
@@ -230,6 +242,9 @@ void MainWindow::createMenus()
     connect(fmt, &QAction::triggered, this, &MainWindow::editInputFormats);
     QAction *btn = options->addAction(tr("Command &Buttons..."));
     connect(btn, &QAction::triggered, this, &MainWindow::editButtons);
+    QAction *mac = options->addAction(tr("&Macros..."));
+    mac->setObjectName(QStringLiteral("editMacros"));
+    connect(mac, &QAction::triggered, this, &MainWindow::editMacros);
     // spelling, when QtFugue was built with Hunspell
     if (SpellChecker::builtIn()) {
         options->addSeparator();
@@ -386,6 +401,8 @@ void MainWindow::onLine(const QString &world, const StyledLine &line)
     WorldTab *tab = tabFor(world, true);
     tab->appendLine(line);
     markActivity(tab);
+    if (MacroRun *run = m_runs.value(key(world)))
+        run->lineArrived(QString::fromUtf8(line.text));
 }
 
 void MainWindow::onPrompt(const QString &world, const StyledLine &prompt)
@@ -464,8 +481,11 @@ void MainWindow::onWorldEvent(const QString &world, Engine::WorldEvent event)
             m_tabs->setCurrentWidget(tab);
             sendScreenSize();
         }
-        if (event == Engine::Disconnected)
+        if (event == Engine::Disconnected) {
             tab->setPrompt(StyledLine());
+            if (MacroRun *run = m_runs.value(key(world)))
+                run->disconnected();
+        }
         updateTabTitle(tab);
         break;
     }
@@ -513,6 +533,8 @@ void MainWindow::closeTab(int index)
             return;
         runCommand(QStringLiteral("/dc ") + tab->world());
     }
+    if (MacroRun *run = m_runs.value(key(tab->world())))
+        run->stop();	// nothing left to watch it in
     m_worldTabs.remove(key(tab->world()));
     m_unseen.remove(tab);
     m_tabs->removeTab(index);
@@ -655,6 +677,143 @@ bool MainWindow::saveHighlights(TfrcFile *tfrc, const QList<HighlightRule> &rule
     applyHighlights();
     *saved = tfrc->highlights() + m_rules;
     return true;
+}
+
+// ---- macros ----
+
+void MainWindow::editMacros()
+{
+    MacrosDialog dlg(m_macros, &m_style, this);
+    if (dlg.exec() != QDialog::Accepted)
+        return;
+    m_macros = dlg.macros();
+    for (CommandMacro &m : m_macros)
+        m.name = m.name.trimmed();
+    QSettings s;
+    CommandMacros::save(s, m_macros);
+    rebuildMacros();
+    for (const CommandMacro &m : std::as_const(m_macros))
+        if (m.onButtonBar)
+            m_buttonBar->setVisible(true);	// as after Command Buttons
+}
+
+void MainWindow::rebuildMacros()
+{
+    qDeleteAll(m_macroActions);	// also takes them off the menu and the bar
+    m_macroActions.clear();
+    for (int i = 0; i < m_macros.size(); ++i) {
+        const CommandMacro &m = m_macros.at(i);
+        auto *a = new QAction(m.name, this);
+        a->setCheckable(true);
+        a->setObjectName(QStringLiteral("macro:") + m.name);
+        a->setToolTip(tr("Send one at a time: %1").arg(m.commandList().join(QStringLiteral("; "))));
+        connect(a, &QAction::triggered, this, [this, i] { runMacro(i); });
+        m_macroActions << a;
+    }
+    rebuildButtonBar();
+    if (m_macroMenu)
+        rebuildMacroMenu();
+    updateMacroActions();
+}
+
+void MainWindow::rebuildMacroMenu()
+{
+    m_macroMenu->clear();
+    if (m_macroActions.isEmpty()) {
+        QAction *none = m_macroMenu->addAction(tr("No macros defined (Options › Macros...)"));
+        none->setEnabled(false);
+    }
+    m_macroMenu->addActions(m_macroActions);
+    m_macroMenu->addSeparator();
+    m_macroMenu->addAction(m_stopMacroAction);
+    QAction *edit = m_macroMenu->addAction(tr("&Edit Macros..."));
+    connect(edit, &QAction::triggered, this, &MainWindow::editMacros);
+}
+
+// A macro's action is checked while it runs in the current tab's world;
+// Stop Macro works there too.
+void MainWindow::updateMacroActions()
+{
+    WorldTab *tab = currentTab();
+    MacroRun *run = tab ? m_runs.value(key(tab->world())) : nullptr;
+    for (int i = 0; i < m_macroActions.size(); ++i)
+        m_macroActions.at(i)->setChecked(run && run->macro().name == m_macros.at(i).name);
+    if (m_stopMacroAction)
+        m_stopMacroAction->setEnabled(run != nullptr);
+}
+
+void MainWindow::runMacro(int index)
+{
+    if (index < 0 || index >= m_macros.size())
+        return;
+    const CommandMacro macro = m_macros.at(index);
+    WorldTab *tab = currentTab();
+    const QString world = tab ? tab->world() : QString();
+    if (MacroRun *running = m_runs.value(key(world))) {
+        if (running->macro().name == macro.name) {	// run again: stop it
+            running->stop();
+            return;
+        }
+        const auto answer = QMessageBox::question(
+            this, tr("Macros"),
+            tr("%1 is running. Stop it and run %2?").arg(running->macro().name, macro.name),
+            QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel);
+        if (answer != QMessageBox::Yes) {
+            updateMacroActions();
+            return;
+        }
+        running->stop();
+    }
+    auto *run = new MacroRun(macro, world, [this, world](const QString &c) {
+        m_engine->sendLine(world, c);
+    }, this);
+    m_runs.insert(key(world), run);
+    connect(run, &MacroRun::finished, this, [this, run](MacroRun::Outcome o, const QString &seen) {
+        macroFinished(run, o, seen);
+    });
+    updateMacroActions();
+    run->start();
+    if (tab)
+        tab->focusInput();
+}
+
+void MainWindow::stopMacro()
+{
+    WorldTab *tab = currentTab();
+    if (MacroRun *run = tab ? m_runs.value(key(tab->world())) : nullptr)
+        run->stop();
+}
+
+void MainWindow::macroFinished(MacroRun *run, MacroRun::Outcome outcome, const QString &seen)
+{
+    if (m_runs.value(key(run->world())) == run)
+        m_runs.remove(key(run->world()));
+    const QString name = run->macro().name;
+    const QString count = tr("%1 of %2 commands sent").arg(run->sent()).arg(run->total());
+    QString text;
+    switch (outcome) {
+    case MacroRun::Done:
+        text = tr("% Macro %1 finished.").arg(name);
+        break;
+    case MacroRun::StopWordSeen:
+        text = tr("% Macro %1 stopped: \"%2\" appeared (%3).").arg(name, seen, count);
+        QApplication::beep();
+        break;
+    case MacroRun::Stopped:
+        text = tr("% Macro %1 stopped (%2).").arg(name, count);
+        break;
+    case MacroRun::Disconnected:
+        text = tr("% Macro %1 stopped: the world disconnected (%2).").arg(name, count);
+        break;
+    }
+    if (WorldTab *tab = tabFor(run->world(), false)) {	// not a tab closed meanwhile
+        StyledLine line;
+        line.text = text.toUtf8();
+        tab->appendLine(line, false);	// QtFugue's note: not in the saved output
+        markActivity(tab);
+    }
+    run->deleteLater();
+    updateMacroActions();
 }
 
 // ---- tf's status line ----
@@ -885,7 +1044,16 @@ void MainWindow::rebuildButtonBar()
         a->setToolTip(tr("Send: %1").arg(b.command));
         connect(a, &QAction::triggered, this, [this, b] { runButton(b); });
     }
-    if (!m_buttons.isEmpty())
+    bool macros = false;
+    for (int i = 0; i < m_macros.size(); ++i) {
+        if (!m_macros.at(i).onButtonBar)
+            continue;
+        if (!macros && !m_buttons.isEmpty())
+            m_buttonBar->addSeparator();
+        macros = true;
+        m_buttonBar->addAction(m_macroActions.at(i));
+    }
+    if (!m_buttons.isEmpty() || macros)
         m_buttonBar->addSeparator();
     QAction *edit = m_buttonBar->addAction(tr("Edit Buttons..."));
     connect(edit, &QAction::triggered, this, &MainWindow::editButtons);

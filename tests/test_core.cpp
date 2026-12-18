@@ -12,6 +12,7 @@
 #include "core/spellchecker.h"
 #include "core/tfrc.h"
 #include "core/worlddef.h"
+#include "core/commandmacro.h"
 #include "tfregex.h"
 
 #include <QDir>
@@ -22,6 +23,8 @@
 #include <QRegularExpression>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QElapsedTimer>
+#include <QSignalSpy>
 
 class TestCore : public QObject {
     Q_OBJECT
@@ -52,6 +55,10 @@ private slots:
     void worldsSaved();
     void worldProblems();
     void tfrcWorlds();
+    void stopWords_data();
+    void stopWords();
+    void macroDefinition();
+    void macroRun();
     void historySearch();
     void historySaved();
     void compose();
@@ -952,6 +959,132 @@ void TestCore::tfrcWorlds()
     const QDateTime before = QFileInfo(path).lastModified();
     QVERIFY(tfrc.saveWorlds(tfrc.worlds(), &error));
     QCOMPARE(QFileInfo(path).lastModified(), before);
+}
+
+void TestCore::stopWords_data()
+{
+    QTest::addColumn<QString>("words");
+    QTest::addColumn<bool>("regex");
+    QTest::addColumn<QString>("line");
+    QTest::addColumn<QString>("seen");	// null: no match
+
+    QTest::newRow("word") << "Bob" << false << "Bob arrives from the north." << "Bob";
+    QTest::newRow("any case") << "bob" << false << "BOB waves." << "BOB";
+    QTest::newRow("not part of a word") << "Bob" << false << "Bobby waves." << QString();
+    QTest::newRow("after punctuation") << "Bob" << false << "(Bob) waves." << "Bob";
+    QTest::newRow("second of two") << "Ann\nBob" << false << "Bob is here." << "Bob";
+    QTest::newRow("phrase") << "a dragon" << false << "You see a dragon here." << "a dragon";
+    QTest::newRow("dots are plain") << "a.b" << false << "axb" << QString();
+    QTest::newRow("accented") << "Zoë" << false << "Zoë smiles." << "Zoë";
+    QTest::newRow("regex") << "Bob+y" << true << "Bobbby is here" << "Bobbby";
+    QTest::newRow("regex ignores case") << "^ann " << true << "ANN says hi" << "ANN ";
+    QTest::newRow("regex with a capital") << "Ann" << true << "ann says hi" << QString();
+}
+
+void TestCore::stopWords()
+{
+    QFETCH(QString, words);
+    QFETCH(bool, regex);
+    QFETCH(QString, line);
+    QFETCH(QString, seen);
+    const StopWords w(words.split(QLatin1Char('\n')), regex);
+    QVERIFY(w.error().isEmpty());
+    QCOMPARE(w.match(line), seen);
+    QCOMPARE(w.match(line).isNull(), seen.isNull());
+}
+
+void TestCore::macroDefinition()
+{
+    CommandMacro m;
+    m.name = "walk";
+    m.commands = " north \n\nnorth%;east\n";
+    m.stopWords = "Bob\n\n  Ann  ";
+    QCOMPARE(m.commandList(), (QStringList{"north", "north", "east"}));
+    QCOMPARE(m.stopWordList(), (QStringList{"Bob", "Ann"}));
+    QVERIFY(CommandMacros::problem({m}, 0).isEmpty());
+    CommandMacro other = m;
+    other.name = "WALK";
+    QVERIFY(CommandMacros::problem({m, other}, 1).contains("Another macro"));
+    other.name.clear();
+    QVERIFY(!CommandMacros::problem({other}, 0).isEmpty());
+    other.name = "x";
+    other.commands = " \n%;";
+    QVERIFY(CommandMacros::problem({other}, 0).contains("no commands"));
+    other.commands = "look";
+    other.regex = true;
+    other.stopWords = "(unclosed";
+    QVERIFY(CommandMacros::problem({other}, 0).contains("(unclosed"));
+    // kept in the settings
+    QSettings s;
+    m.delay = 2.5;
+    m.onButtonBar = true;
+    CommandMacros::save(s, {m, other});
+    const QList<CommandMacro> back = CommandMacros::load(s);
+    QCOMPARE(back.size(), 2);
+    QVERIFY(back.at(0) == m);
+    QVERIFY(back.at(1) == other);
+    CommandMacros::save(s, {});
+    QVERIFY(CommandMacros::load(s).isEmpty());
+}
+
+void TestCore::macroRun()
+{
+    CommandMacro m;
+    m.name = "walk";
+    m.commands = "n\nn\ne\nlook";
+    m.delay = 0.1;
+    m.stopWords = "Bob";
+
+    // all of it, a pause apart
+    {
+        QStringList sent;
+        QElapsedTimer t;
+        MacroRun run(m, "mud", [&](const QString &c) { sent << c; });
+        QSignalSpy done(&run, &MacroRun::finished);
+        t.start();
+        run.start();
+        QCOMPARE(sent, QStringList{"n"});	// the first at once
+        QTRY_COMPARE_WITH_TIMEOUT(done.count(), 1, 3000);
+        QCOMPARE(sent, (QStringList{"n", "n", "e", "look"}));
+        QCOMPARE(done.at(0).at(0).value<MacroRun::Outcome>(), MacroRun::Done);
+        QVERIFY(t.elapsed() >= 380);	// three pauses, then one watching
+        QVERIFY(!run.isRunning());
+    }
+    // a stop word: nothing more is sent
+    {
+        QStringList sent;
+        MacroRun run(m, "mud", [&](const QString &c) { sent << c; });
+        QSignalSpy done(&run, &MacroRun::finished);
+        run.start();
+        QTRY_COMPARE(sent.size(), 2);
+        run.lineArrived("Bobby is here.");	// not the word
+        QVERIFY(done.isEmpty());
+        run.lineArrived("Bob is here.");
+        QCOMPARE(done.count(), 1);
+        QCOMPARE(done.at(0).at(0).value<MacroRun::Outcome>(), MacroRun::StopWordSeen);
+        QCOMPARE(done.at(0).at(1).toString(), QStringLiteral("Bob"));
+        QCOMPARE(run.sent(), 2);
+        QTest::qWait(300);
+        QCOMPARE(sent.size(), 2);
+    }
+    // stopped by the user, and by a disconnect
+    {
+        QStringList sent;
+        MacroRun run(m, "mud", [&](const QString &c) { sent << c; });
+        QSignalSpy done(&run, &MacroRun::finished);
+        run.start();
+        run.stop();
+        run.stop();	// once is enough
+        QCOMPARE(done.count(), 1);
+        QCOMPARE(done.at(0).at(0).value<MacroRun::Outcome>(), MacroRun::Stopped);
+        QTest::qWait(250);
+        QCOMPARE(sent, QStringList{"n"});
+        MacroRun gone(m, "mud", [](const QString &) {});
+        QSignalSpy goneDone(&gone, &MacroRun::finished);
+        gone.start();
+        gone.disconnected();
+        QCOMPARE(goneDone.at(0).at(0).value<MacroRun::Outcome>(), MacroRun::Disconnected);
+    }
 }
 
 QTEST_MAIN(TestCore)
