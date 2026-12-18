@@ -31,6 +31,9 @@ puts it in a desktop window for Linux, Windows and macOS.
   the server's certificate is verified.
 - **Logins in the system's password manager** (Secret Service, Keychain or
   Credential Manager), if you want them there.
+- **Text outside ASCII** is sent as Latin-1 by default, which Fuzzball
+  MUCK accepts, or as UTF-8 (Options › Send Text as UTF-8). Text from
+  servers is shown in either encoding.
 
 How to use it: **[docs/help.md](docs/help.md)**.
 

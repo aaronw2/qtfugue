@@ -62,6 +62,7 @@ private slots:
     void links();
     void commandHistory();
     void spelling();
+    void sendUtf8();
     void worlds();
     void statusLine();
     void macros();
@@ -628,6 +629,30 @@ void TestGui::spelling()
 
 // Options › Worlds: the .tfrc's worlds edited in place, a new one kept in
 // QtFugue's settings, SSL and certificate checking.
+void TestGui::sendUtf8()
+{
+    AppSettings().remove(QStringLiteral("text/utf8"));
+    {
+        Engine engine;	// not started: only the window is tested
+        MainWindow window(&engine);
+        auto *utf8 = window.findChild<QAction *>(QStringLiteral("sendUtf8"));
+        QVERIFY(utf8);
+        QVERIFY(utf8->isCheckable());
+        QVERIFY(!utf8->isChecked());	// off unless turned on: Fuzzball MUCK
+        QVERIFY(!engine.utf8());
+        utf8->setChecked(true);
+        QVERIFY(engine.utf8());
+        QCOMPARE(AppSettings().value(QStringLiteral("text/utf8")).toBool(), true);
+    }
+    {
+        Engine engine;	// the next run starts with it on
+        MainWindow window(&engine);
+        QVERIFY(window.findChild<QAction *>(QStringLiteral("sendUtf8"))->isChecked());
+        QVERIFY(engine.utf8());
+    }
+    AppSettings().remove(QStringLiteral("text/utf8"));
+}
+
 void TestGui::worlds()
 {
     AppSettings().remove(QStringLiteral("worlds"));

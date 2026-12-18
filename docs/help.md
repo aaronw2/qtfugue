@@ -15,6 +15,7 @@ For tf's own commands, choose **Help › tf Help** or type `/help` in the
 - [Tabs](#tabs)
 - [Typing and sending](#typing-and-sending)
 - [Sending as say, whisper, page or spoof](#sending-as-say-whisper-page-or-spoof)
+- [Characters outside ASCII](#characters-outside-ascii)
 - [The output](#the-output)
 - [The status line](#the-status-line)
 - [Highlights](#highlights)
@@ -170,6 +171,33 @@ change nothing here: the window lays itself out. `/bind` and `/dokey`
 still work from macros; the keys you press in the box are QtFugue's,
 listed under [Keyboard shortcuts](#keyboard-shortcuts). `/suspend` isn't
 available.
+
+## Characters outside ASCII
+
+**Options › Send Text as UTF-8** decides how letters outside plain ASCII
+(é, Ç, ’, 日) are sent to servers. It covers what you type, commands,
+buttons, macros, and the characters and passwords QtFugue keeps.
+
+- **Off (the default):** text goes as Latin-1, which Fuzzball MUCK and
+  other older servers accept. Fuzzball drops some bytes of UTF-8
+  characters, so capital accented letters, curly quotes and dashes sent
+  as UTF-8 come out garbled for everyone. With this off, curly quotes
+  become `'` and `"`, dashes `-`, and "…" `...`; any other character
+  outside Latin-1 (Greek, Cyrillic, CJK, emoji) is sent as `?`.
+- **On:** text goes as UTF-8, for servers that handle it.
+
+Text from servers is shown either way: as UTF-8 when it is valid UTF-8,
+and as Latin-1 otherwise.
+
+Matching such letters in text from the server:
+
+- **Highlights** match the text as it is shown, so either form.
+- **Regexp triggers** (`/def -mregexp`) also read both their pattern and
+  the text as UTF-8 when it is valid UTF-8 and as Latin-1 otherwise, so a
+  `.tfrc` saved as UTF-8 still matches a server that sends Latin-1.
+- **Glob and simple triggers** compare bytes: one written in UTF-8 won't
+  match the same word sent as Latin-1. Use a regexp trigger for those, or
+  a `?` in place of the letter.
 
 ## Sending as say, whisper, page or spoof
 

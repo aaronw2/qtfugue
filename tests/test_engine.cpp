@@ -472,6 +472,34 @@ void TestEngine::session()
     QTest::qWait(300);
     QVERIFY(!client->readAll().contains("not for the mud"));
 
+    // ---- text is sent as Latin-1 by default, as UTF-8 when asked ----
+    QVERIFY(!engine.utf8());
+    engine.sendLine(QStringLiteral("testmud"),
+                    QStringLiteral("caf\u00e9 \u00c0 it\u2019s \u201cq\u201d a\u2014b\u2026 \u65e5 end1"));
+    {
+        const QByteArray got = readFromClient(client, "end1");
+        QVERIFY2(got.contains("caf\xe9 \xc0 it's \"q\" a-b... ? end1\r\n"), got.constData());
+    }
+    engine.setUtf8(true);
+    engine.sendLine(QStringLiteral("testmud"),
+                    QStringLiteral("caf\u00e9 \u00c0 \u20ac \u65e5 end2"));
+    {
+        // U+00C0 and the euro sign contain 0x80, which must not become NUL
+        const QByteArray got = readFromClient(client, "end2");
+        QVERIFY2(got.contains(QStringLiteral("caf\u00e9 \u00c0 \u20ac \u65e5 end2\r\n").toUtf8()),
+                 got.toHex(' ').constData());
+    }
+    engine.setUtf8(false);
+
+    // a regexp trigger written in UTF-8 (as a .tfrc saved as UTF-8 has
+    // it) matches the same word sent as Latin-1
+    engine.setUtf8(true);
+    engine.runCommand(QStringLiteral("/def -F -mregexp -t\"^caf\u00e9 latin$\" u8re = /echo -wtestmud regexp matched latin-1"));
+    engine.setUtf8(false);
+    client->write("caf\xe9 latin\r\n");
+    client->flush();
+    QVERIFY(waitForLine(QStringLiteral("testmud"), QStringLiteral("regexp matched latin-1")));
+
     // ---- the server closes the connection ----
     client->disconnectFromHost();
     QTRY_VERIFY(events.contains({QStringLiteral("testmud"), Engine::Disconnected}));
