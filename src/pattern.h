@@ -10,16 +10,17 @@
 #ifndef PATTERN_H
 #define PATTERN_H
 
-#include <pcre.h>
-/*#include "pcre-2.08/pcre.h"*/
+#define PCRE2_CODE_UNIT_WIDTH 8
+#include <pcre2.h>
 
 typedef struct RegInfo {
-    pcre *re;
-    pcre_extra *extra;
+    pcre2_code *re;
+    pcre2_match_data *md;
     conString *Str;
     int links;
-    int *ovector;
-    int ovecsize;
+    int *ovector;	/* start and end of match and each subexpression;
+			 * -1 where a subexpression didn't match */
+    int ovecsize;	/* number of ints in ovector: 2 * (subexps + 1) */
 } RegInfo;
 
 struct Pattern {
@@ -35,6 +36,8 @@ extern int    tf_reg_exec(RegInfo *ri, conString *Sstr, const char *str,
 		int offset);
 extern RegInfo*new_reg_scope(RegInfo *ri, String *Str);
 extern void   tf_reg_free(RegInfo *ri);
+extern int    tf_reg_subexps(const RegInfo *ri);
+extern const char *tf_reg_version(void);
 extern int    regsubstr(struct String *dest, int n);
 extern int    init_pattern(Pattern *pat, const char *str, int mflag);
 extern int    init_pattern_str(Pattern *pat, const char *str);

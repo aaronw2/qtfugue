@@ -367,10 +367,11 @@ fi
 
 AC_CHECK_LIB(z, inflate)
 
-AC_CHECK_LIB(pcre, pcre_compile, :, [
-    AC_MSG_NOTICE([Note: will use old copy of pcre distributed with tf]);
-    PCRE=pcre; LDFLAGS="${LDFLAGS} -Lpcre-2.08"; ])
-AC_SUBST(PCRE)
+AC_CHECK_LIB(pcre2-8, pcre2_compile_8, ,
+    [AC_MSG_ERROR([[TF needs PCRE2 (libpcre2-8), from your package manager or https://github.com/PCRE2Project/pcre2.]])])
+AC_CHECK_HEADER(pcre2.h, ,
+    [AC_MSG_ERROR([[TF needs pcre2.h, from PCRE2's development package.]])],
+    [#define PCRE2_CODE_UNIT_WIDTH 8])
 
 
 dnl ########### headers ############

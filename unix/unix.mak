@@ -73,14 +73,8 @@ _failmsg:
 #	    echo '## variable CC to "cc", and run ./configure again.'; \
 #	fi
 
-pcre:
-# ranlib is required by MacOS X, maybe others
-	cd pcre-2.08 && \
-	    $(MAKE) CC='$(CC)' CFLAGS='-O' O=o libpcre.a && \
-	    $(RANLIB) libpcre.a
-
-TF tf$(X):     $(OBJS) $(BUILDERS) $(PCRE)
-	$(CC) $(LDFLAGS) -o tf$(X) $(OBJS) $(LIBS) -lpcre
+TF tf$(X):     $(OBJS) $(BUILDERS)
+	$(CC) $(LDFLAGS) -o tf$(X) $(OBJS) $(LIBS)
 #	@# Some stupid linkers return ok status even if they fail.
 	@test -f "tf$(X)"
 #	@# ULTRIX's sh errors here if strip isn't found, despite "true".
@@ -180,7 +174,6 @@ tags: *.[ch]
 
 dep: *.c
 	gcc -E -MM *.c \
-		| sed 's;pcre[^ ]*/pcre.h ;;' \
 		| sed '/[^\\]$$/s/$$/ $$(BUILDERS)/' \
 		> dep
 

@@ -1,0 +1,15 @@
+# configure's output
+/config.log
+/config.status
+/autom4te.cache/
+/configure~
+/src/Makefile
+/src/tfconfig.h
+/src/tfdefs.h
+/src/TF_LIBDIR.build
+/unix/vars.mak
+# the build's output
+*.o
+/src/tf
+/src/makehelp
+/tf-lib/tf-help.idx
