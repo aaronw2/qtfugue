@@ -709,6 +709,7 @@ void TestCore::compose()
              QStringLiteral("whisper Bob=psst"));
     QCOMPARE(f.compose(InputFormats::Page, QStringLiteral("Alice"), QStringLiteral("hi {to}")),
              QStringLiteral("page Alice=hi {to}"));
+    QCOMPARE(f.compose(InputFormats::Shout, QString(), QStringLiteral("Hi all")), QStringLiteral("@shout Hi all"));
     QCOMPARE(f.compose(InputFormats::Spoof, QString(), QStringLiteral("A wind blows.")),
              QStringLiteral("spoof A wind blows."));
     // tf commands are never wrapped

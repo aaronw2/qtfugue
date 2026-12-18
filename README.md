@@ -11,7 +11,7 @@ puts it in a desktop window for Linux, Windows and macOS.
   connecting or disconnected, and when it has new text.
 - **An input box several lines high**, with tf's history keys (Up/Down,
   Ctrl+P/N, Alt+P/N). The lines you send are kept between runs.
-- **Send as** Command, Say, Whisper, Page or Spoof (Ctrl+1 to Ctrl+5), with
+- **Send as** Command, Say, Whisper, Page, Spoof or Shout (Ctrl+1 to Ctrl+6), with
   formats you can change to fit your server, and a counter that warns
   before a line passes the server's limit.
 - **Highlights**: colour matching lines or parts of lines. QtFugue edits

@@ -14,7 +14,7 @@ For tf's own commands, choose **Help › tf Help** or type `/help` in the
 - [Worlds](#worlds)
 - [Tabs](#tabs)
 - [Typing and sending](#typing-and-sending)
-- [Sending as say, whisper, page or spoof](#sending-as-say-whisper-page-or-spoof)
+- [Sending as say, whisper, page, spoof or shout](#sending-as-say-whisper-page-spoof-or-shout)
 - [Characters outside ASCII](#characters-outside-ascii)
 - [The output](#the-output)
 - [The status line](#the-status-line)
@@ -23,6 +23,7 @@ For tf's own commands, choose **Help › tf Help** or type `/help` in the
 - [Macros](#macros)
 - [Spelling](#spelling)
 - [Fonts](#fonts)
+- [Hover text](#hover-text)
 - [Keyboard shortcuts](#keyboard-shortcuts)
 - [Starting QtFugue from a command line](#starting-qtfugue-from-a-command-line)
 - [Where QtFugue keeps things](#where-qtfugue-keeps-things)
@@ -199,9 +200,9 @@ Matching such letters in text from the server:
   match the same word sent as Latin-1. Use a regexp trigger for those, or
   a `?` in place of the letter.
 
-## Sending as say, whisper, page or spoof
+## Sending as say, whisper, page, spoof or shout
 
-The **Send as** box above the input (world tabs only) chooses what
+The buttons above the input (world tabs only) choose what
 happens to a line before the world gets it:
 
 | Mode    | Shortcut | The world receives (by default)     |
@@ -211,10 +212,15 @@ happens to a line before the world gets it:
 | Whisper | Ctrl+3   | `whisper {to}={text}`               |
 | Page    | Ctrl+4   | `page {to}={text}`                  |
 | Spoof   | Ctrl+5   | `spoof {text}`                      |
+| Shout   | Ctrl+6   | `@shout {text}`                     |
 
 For Whisper and Page, a **To** box appears: type the name there. It
 remembers the last 20 names, most recent first. A line starting with `/`
 is still a tf command in every mode.
+
+Shout goes to everyone connected who listens to shouts. `@shout` is the
+command in Fuzzball's starter database; a server may name it differently,
+not have it, charge for it, or limit how often you can use it.
 
 **Options › Input Formats...** changes what each mode sends, to fit your
 server. `{text}` is what you typed and `{to}` the name in the To box. The
@@ -419,6 +425,12 @@ first one it finds.
 **View › Font...** sets the font for the output and the input box. Only
 fixed-width fonts are offered, since tf's output lines up in columns.
 
+## Hover text
+
+**Options › Show Hover Text** turns the explanations that pop up under the
+mouse on or off, everywhere in QtFugue, including a link's address and a
+tab's state.
+
 ## Keyboard shortcuts
 
 | Keys                         | Does                                     |
@@ -428,7 +440,7 @@ fixed-width fonts are offered, since tf's output lines up in columns.
 | Up / Down, Ctrl+P / Ctrl+N   | Earlier / later lines sent               |
 | Alt+P / Alt+N                | Earlier / later lines starting with what's typed |
 | Page Up / Page Down          | Scroll the output                        |
-| Ctrl+1 to Ctrl+5             | Send as Command, Say, Whisper, Page, Spoof |
+| Ctrl+1 to Ctrl+6             | Send as Command, Say, Whisper, Page, Spoof, Shout |
 | Ctrl+F                       | Find in the output                       |
 | Ctrl+C                       | Copy                                     |
 | F7                           | Check Spelling                           |

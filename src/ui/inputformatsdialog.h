@@ -9,7 +9,7 @@
 class QLineEdit;
 class QSpinBox;
 
-// The commands a say, whisper, page or spoof is sent as, and the line limit.
+// The commands a say, whisper, page, spoof or shout is sent as, and the line limit.
 class InputFormatsDialog : public QDialog {
     Q_OBJECT
 public:
@@ -18,6 +18,6 @@ public:
 
 private:
     void load(const InputFormats &f);
-    QLineEdit *m_say, *m_whisper, *m_page, *m_spoof;
+    QLineEdit *m_say, *m_whisper, *m_page, *m_spoof, *m_shout;
     QSpinBox *m_limit;
 };

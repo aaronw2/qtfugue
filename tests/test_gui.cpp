@@ -35,8 +35,11 @@
 #include <QSettings>
 #include <QStandardPaths>
 #include <QToolBar>
+#include <QToolTip>
+#include <QHelpEvent>
 #include <QLineEdit>
 #include <QPlainTextEdit>
+#include <QRadioButton>
 #include <QTabWidget>
 #include <QTcpServer>
 #include <QTcpSocket>
@@ -63,6 +66,7 @@ private slots:
     void commandHistory();
     void spelling();
     void sendUtf8();
+    void hoverText();
     void worlds();
     void statusLine();
     void macros();
@@ -186,11 +190,10 @@ void TestGui::twoWorlds()
     QVERIFY(readUntil(a, "\n").contains("say Hello, Alpha!\r\n"));
 
     // ---- ways of sending a line ----
-    QComboBox *modeBox = nullptr;
-    for (QComboBox *c : alpha->findChildren<QComboBox *>())
-        if (!c->isEditable())
-            modeBox = c;
-    QVERIFY(modeBox && modeBox->isVisible());
+    const auto modeButtons = alpha->findChildren<QRadioButton *>();
+    QCOMPARE(modeButtons.size(), int(InputFormats::ModeCount));
+    QVERIFY(modeButtons.first()->isVisible());
+    QVERIFY(modeButtons.first()->isChecked());	// Command
     alpha->setMode(InputFormats::Say);
     typeLine(alpha, QStringLiteral("Hi there"));
     QVERIFY(readUntil(a, "\n").contains("\"Hi there\r\n"));
@@ -215,6 +218,17 @@ void TestGui::twoWorlds()
     QCOMPARE(alpha->mode(), InputFormats::Spoof);
     typeLine(alpha, QStringLiteral("Thunder rolls."));
     QVERIFY(readUntil(a, "\n").contains("spoof Thunder rolls.\r\n"));
+
+    QTest::keyClick(alpha->input(), Qt::Key_6, Qt::ControlModifier);	// Ctrl+6: shout
+    QCOMPARE(alpha->mode(), InputFormats::Shout);
+    typeLine(alpha, QStringLiteral("Hello all"));
+    QVERIFY(readUntil(a, "\n").contains("@shout Hello all\r\n"));
+
+    // a click picks one, and typing goes on in the input
+    QTest::mouseClick(modeButtons.at(InputFormats::Say), Qt::LeftButton, {}, QPoint(8, modeButtons.at(InputFormats::Say)->height() / 2));
+    QCOMPARE(alpha->mode(), InputFormats::Say);
+    QVERIFY(!modeButtons.at(InputFormats::Shout)->isChecked());
+    QVERIFY(alpha->input()->hasFocus());
 
     // several lines at once, Shift+Enter between them
     alpha->setMode(InputFormats::Command);
@@ -651,6 +665,44 @@ void TestGui::sendUtf8()
         QVERIFY(engine.utf8());
     }
     AppSettings().remove(QStringLiteral("text/utf8"));
+}
+
+void TestGui::hoverText()
+{
+    AppSettings().remove(QStringLiteral("window/hoverText"));
+    // does hovering over the first way of sending show its tip?
+    auto tipShown = [](MainWindow &window) {
+        QToolTip::hideText();
+        if (!QTest::qWaitFor([] { return !QToolTip::isVisible(); }))
+            qWarning("the last tip is still up");
+        auto *w = window.findChild<QRadioButton *>();
+        QHelpEvent e(QEvent::ToolTip, QPoint(5, 5), w->mapToGlobal(QPoint(5, 5)));
+        QApplication::sendEvent(w, &e);
+        return QToolTip::isVisible();
+    };
+    {
+        Engine engine;	// not started: only the window is tested
+        MainWindow window(&engine);
+        window.show();
+        auto *hover = window.findChild<QAction *>(QStringLiteral("showHoverText"));
+        QVERIFY(hover && hover->isChecked());	// on unless turned off
+        QVERIFY(tipShown(window));
+        hover->setChecked(false);
+        QVERIFY(!tipShown(window));
+        QCOMPARE(AppSettings().value(QStringLiteral("window/hoverText")).toBool(), false);
+    }
+    {
+        Engine engine;	// the next run starts with it off
+        MainWindow window(&engine);
+        window.show();
+        auto *hover = window.findChild<QAction *>(QStringLiteral("showHoverText"));
+        QVERIFY(!hover->isChecked());
+        QVERIFY(!tipShown(window));
+        hover->setChecked(true);
+        QVERIFY(tipShown(window));
+    }
+    QToolTip::hideText();
+    AppSettings().remove(QStringLiteral("window/hoverText"));
 }
 
 void TestGui::worlds()

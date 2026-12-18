@@ -15,6 +15,7 @@
 
 #include <QApplication>
 #include <QClipboard>
+#include <QButtonGroup>
 #include <QComboBox>
 #include <QDesktopServices>
 #include <QMenu>
@@ -29,6 +30,7 @@
 #include <QLocale>
 #include <QLabel>
 #include <QPlainTextEdit>
+#include <QRadioButton>
 #include <QScrollBar>
 #include <QTextBlock>
 #include <QTextCursor>
@@ -170,14 +172,22 @@ WorldTab::WorldTab(const QString &world, const TfStyle *style, const InputFormat
     m_prompt->setVisible(false);
 
     // how the line is sent, and to whom
-    m_mode = new QComboBox;
-    for (int m = 0; m < InputFormats::ModeCount; ++m)
-        m_mode->addItem(InputFormats::modeName(InputFormats::Mode(m)), m);
-    m_mode->setToolTip(tr("How a typed line is sent (Ctrl+1 to Ctrl+%1). "
-                          "A line starting with / is always a tf command.")
-                           .arg(int(InputFormats::ModeCount)));
-    m_mode->setAccessibleName(tr("Send as"));
-    m_mode->setFocusPolicy(Qt::ClickFocus);
+    m_modeRow = new QWidget;
+    m_modeRow->setObjectName(QStringLiteral("sendAs"));
+    m_modeRow->setAccessibleName(tr("Send as"));
+    auto *modes = new QHBoxLayout(m_modeRow);
+    modes->setContentsMargins(0, 0, 0, 0);
+    m_mode = new QButtonGroup(this);
+    for (int m = 0; m < InputFormats::ModeCount; ++m) {
+        auto *b = new QRadioButton(InputFormats::modeName(InputFormats::Mode(m)));
+        b->setToolTip(tr("Send typed lines this way (Ctrl+%1). "
+                         "A line starting with / is always a tf command.")
+                          .arg(m + 1));
+        b->setFocusPolicy(Qt::NoFocus);	// typing stays in the input box
+        m_mode->addButton(b, m);
+        modes->addWidget(b);
+    }
+    m_mode->button(InputFormats::Command)->setChecked(true);
 
     m_targetLabel = new QLabel(tr("&To:"));
     m_target = new QComboBox;
@@ -209,7 +219,7 @@ WorldTab::WorldTab(const QString &world, const TfStyle *style, const InputFormat
 
     auto *options = new QHBoxLayout;
     options->setContentsMargins(0, 0, 0, 0);
-    options->addWidget(m_mode);
+    options->addWidget(m_modeRow);
     options->addWidget(m_targetLabel);
     options->addWidget(m_target);
     options->addStretch(1);
@@ -248,19 +258,17 @@ WorldTab::WorldTab(const QString &world, const TfStyle *style, const InputFormat
     for (int m = 0; m < InputFormats::ModeCount; ++m) {
         auto *sc = new QShortcut(QKeySequence(QStringLiteral("Ctrl+%1").arg(m + 1)), this);
         sc->setContext(Qt::WidgetWithChildrenShortcut);
-        connect(sc, &QShortcut::activated, this, [this, m] {
-            setMode(InputFormats::Mode(m));
-            if (InputFormats::needsTarget(InputFormats::Mode(m)) && target().isEmpty())
-                m_target->setFocus();
-            else
-                focusInput();
-        });
+        connect(sc, &QShortcut::activated, this, [this, m] { chooseMode(InputFormats::Mode(m)); });
     }
 
     connect(m_input, &InputBox::submitted, this, &WorldTab::submit);
     connect(m_input, &InputBox::pageKey, this, &WorldTab::scrollPage);
     connect(m_input, &QPlainTextEdit::textChanged, this, &WorldTab::updateLength);
-    connect(m_mode, &QComboBox::currentIndexChanged, this, [this] {
+    connect(m_mode, &QButtonGroup::idClicked, this,
+            [this](int m) { chooseMode(InputFormats::Mode(m)); });
+    connect(m_mode, &QButtonGroup::idToggled, this, [this](int, bool on) {
+        if (!on)
+            return;	// the button it replaces
         updateTarget();
         updateLength();
     });
@@ -269,8 +277,8 @@ WorldTab::WorldTab(const QString &world, const TfStyle *style, const InputFormat
 
     // tf's own tab takes tf commands only
     if (world.isEmpty()) {
-        m_mode->setVisible(false);
-        m_mode->setEnabled(false);
+        m_modeRow->setVisible(false);
+        m_modeRow->setEnabled(false);
     }
 
     setFocusProxy(m_input);
@@ -281,12 +289,21 @@ WorldTab::WorldTab(const QString &world, const TfStyle *style, const InputFormat
 
 InputFormats::Mode WorldTab::mode() const
 {
-    return InputFormats::Mode(m_mode->currentData().toInt());
+    return InputFormats::Mode(m_mode->checkedId());
 }
 
 void WorldTab::setMode(InputFormats::Mode mode)
 {
-    m_mode->setCurrentIndex(m_mode->findData(int(mode)));
+    m_mode->button(mode)->setChecked(true);
+}
+
+void WorldTab::chooseMode(InputFormats::Mode mode)
+{
+    setMode(mode);
+    if (InputFormats::needsTarget(mode) && target().isEmpty())
+        m_target->setFocus();
+    else
+        focusInput();
 }
 
 QString WorldTab::target() const

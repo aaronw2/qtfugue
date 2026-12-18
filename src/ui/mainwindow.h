@@ -46,6 +46,7 @@ public:
 protected:
     void closeEvent(QCloseEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
+    bool eventFilter(QObject *watched, QEvent *event) override;	// hover text, when off
 
 private:
     WorldTab *tabFor(const QString &world, bool create);
@@ -83,6 +84,7 @@ private:
     void updateMacroActions();
     void saveSession();
     void restoreSession();
+    void setHoverText(bool on);
     void setSpellCheckAsYouType(bool on);
     void checkSpelling();	// the current tab's input box, word by word
     void rebuildDictionaryMenu();

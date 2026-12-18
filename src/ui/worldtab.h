@@ -12,6 +12,7 @@
 
 #include <memory>
 
+class QButtonGroup;
 class QComboBox;
 class QLabel;
 class QSplitter;
@@ -93,6 +94,7 @@ public:
 
     InputFormats::Mode mode() const;
     void setMode(InputFormats::Mode mode);
+    void chooseMode(InputFormats::Mode mode);	// and focus what's typed next
     QString target() const;
     void setTarget(const QString &target);
 
@@ -128,7 +130,8 @@ private:
     std::unique_ptr<Scrollback> m_scrollback;
     std::unique_ptr<InputHistory> m_inputHistory;
     QLabel *m_prompt;
-    QComboBox *m_mode;
+    QWidget *m_modeRow;	// the radio buttons, one per way of sending
+    QButtonGroup *m_mode;
     QLabel *m_targetLabel;
     QComboBox *m_target;
     QLabel *m_length;

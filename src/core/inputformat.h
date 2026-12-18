@@ -7,16 +7,17 @@
 
 class QSettings;
 
-// How a typed line is sent: as typed, or wrapped as a say, whisper, page or
-// spoof.  The wrappers are templates with {to} (whisper and page) and {text},
+// How a typed line is sent: as typed, or wrapped as a say, whisper, page,
+// spoof or shout.  The wrappers are templates with {to} (whisper and page) and {text},
 // set to TinyMUCK/Fuzzball's commands by default.
 struct InputFormats {
-    enum Mode { Command, Say, Whisper, Page, Spoof, ModeCount };
+    enum Mode { Command, Say, Whisper, Page, Spoof, Shout, ModeCount };
 
     QString say = QStringLiteral("\"{text}");
     QString whisper = QStringLiteral("whisper {to}={text}");
     QString page = QStringLiteral("page {to}={text}");
     QString spoof = QStringLiteral("spoof {text}");
+    QString shout = QStringLiteral("@shout {text}");	// Fuzzball's starter database
     int limit = 1024;	// the server's longest line, in bytes
 
     static bool needsTarget(Mode m) { return m == Whisper || m == Page; }

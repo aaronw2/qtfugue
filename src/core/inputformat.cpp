@@ -14,6 +14,7 @@ QString InputFormats::modeName(Mode m)
     case Whisper: return QCoreApplication::translate("InputFormats", "Whisper");
     case Page: return QCoreApplication::translate("InputFormats", "Page");
     case Spoof: return QCoreApplication::translate("InputFormats", "Spoof");
+    case Shout: return QCoreApplication::translate("InputFormats", "Shout");
     case ModeCount: break;
     }
     return QString();
@@ -26,6 +27,7 @@ QString InputFormats::format(Mode m) const
     case Whisper: return whisper;
     case Page: return page;
     case Spoof: return spoof;
+    case Shout: return shout;
     default: return QStringLiteral("{text}");
     }
 }
@@ -58,6 +60,7 @@ InputFormats InputFormats::load(QSettings &s)
     f.whisper = s.value(QStringLiteral("whisper"), f.whisper).toString();
     f.page = s.value(QStringLiteral("page"), f.page).toString();
     f.spoof = s.value(QStringLiteral("spoof"), f.spoof).toString();
+    f.shout = s.value(QStringLiteral("shout"), f.shout).toString();
     f.limit = qBound(16, s.value(QStringLiteral("limit"), f.limit).toInt(), 1 << 20);
     s.endGroup();
     return f;
@@ -70,6 +73,7 @@ void InputFormats::save(QSettings &s) const
     s.setValue(QStringLiteral("whisper"), whisper);
     s.setValue(QStringLiteral("page"), page);
     s.setValue(QStringLiteral("spoof"), spoof);
+    s.setValue(QStringLiteral("shout"), shout);
     s.setValue(QStringLiteral("limit"), limit);
     s.endGroup();
 }
@@ -77,5 +81,5 @@ void InputFormats::save(QSettings &s) const
 bool InputFormats::operator==(const InputFormats &o) const
 {
     return say == o.say && whisper == o.whisper && page == o.page && spoof == o.spoof
-        && limit == o.limit;
+        && shout == o.shout && limit == o.limit;
 }

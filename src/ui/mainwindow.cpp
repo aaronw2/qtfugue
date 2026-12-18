@@ -41,6 +41,7 @@
 #include <QTimer>
 #include <QToolBar>
 #include <QToolButton>
+#include <QToolTip>
 
 static QString key(const QString &world)
 {
@@ -268,6 +269,15 @@ void MainWindow::createMenus()
         m_engine->setUtf8(on);
         AppSettings().setValue(QStringLiteral("text/utf8"), on);
     });
+    QAction *hover = options->addAction(tr("Show Hover Te&xt"));
+    hover->setObjectName(QStringLiteral("showHoverText"));
+    hover->setCheckable(true);
+    hover->setChecked(AppSettings().value(QStringLiteral("window/hoverText"), true).toBool());
+    setHoverText(hover->isChecked());
+    connect(hover, &QAction::toggled, this, [this](bool on) {
+        setHoverText(on);
+        AppSettings().setValue(QStringLiteral("window/hoverText"), on);
+    });
     // spelling, when QtFugue was built with Hunspell
     if (SpellChecker::builtIn()) {
         options->addSeparator();
@@ -305,6 +315,27 @@ void MainWindow::createMenus()
                "version 3 or later.</p>")
                 .arg(QApplication::applicationVersion()));
     });
+}
+
+// ---- hover text ----
+
+// Off: the whole program's tool tips, dialogs' too, are dropped before any
+// widget shows them.
+void MainWindow::setHoverText(bool on)
+{
+    qApp->removeEventFilter(this);
+    if (!on) {
+        qApp->installEventFilter(this);
+        QToolTip::hideText();
+    }
+}
+
+bool MainWindow::eventFilter(QObject *watched, QEvent *event)
+{
+    // only installed while hover text is off
+    if (event->type() == QEvent::ToolTip)
+        return true;
+    return QMainWindow::eventFilter(watched, event);
 }
 
 // ---- spelling ----
