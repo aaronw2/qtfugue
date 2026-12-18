@@ -96,14 +96,8 @@ typedef struct TFILE {
 } TFILE;
 
 
-#ifndef HAVE_DRIVES
-# define is_absolute_path(path) \
+#define is_absolute_path(path) \
             ((path)[0] == '/' || (path)[0] == '~')
-#else
-# define is_absolute_path(path) \
-            ((path)[0] == '/' || (path)[0] == '~' || \
-            (is_alpha((path)[0]) && (path)[1] == ':'))
-#endif
 
 
 extern TFILE *loadfile;    /* currently /load'ing file */

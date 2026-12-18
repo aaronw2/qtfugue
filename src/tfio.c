@@ -207,16 +207,17 @@ TFILE *tfopen(const char *name, const char *mode)
     }
 
     if (*mode == 'p') {
-#ifdef __CYGWIN32__
-        eprintf("TF does not support pipes under cygwin32.");
-        errno = EPIPE;
-        return NULL;
-#else
 	if (restriction >= RESTRICT_SHELL) {
 	    errno = EPERM;
 	    return NULL;
 	}
         if (!(fp = popen(name, "r"))) return NULL;
+	if (fileno(fp) >= FD_SETSIZE) {
+	    /* select() can't watch it, and filemap has no room for it */
+	    pclose(fp);
+	    errno = EMFILE;
+	    return NULL;
+	}
         result = (TFILE *)XMALLOC(sizeof(TFILE));
         result->type = TF_PIPE;
         result->name = STRDUP(name);
@@ -230,7 +231,6 @@ TFILE *tfopen(const char *name, const char *mode)
         filemap[fileno(fp)] = result;
         selectable_tfiles++;
         return result;
-#endif
     }
 
     if ((fp = fopen(name, mode)) && fstat(fileno(fp), &buf) == 0) {
@@ -253,9 +253,7 @@ TFILE *tfopen(const char *name, const char *mode)
 
         if ((fp = fopen(newname, mode)) != NULL) {  /* test readability */
             fclose(fp);
-#ifdef PLATFORM_UNIX
             Sprintf(buffer, "%s %s 2>/dev/null", prog, newname);
-#endif
             fp = popen(buffer->data, mode);
             type = TF_PIPE;
         }
@@ -484,6 +482,7 @@ void vSprintf(String *buf, int flags, const char *fmt, va_list ap)
     char *specptr, quote;
     const conString *Sval;
     int len, min, max, leftjust, stars;
+    char lenmod;
     attr_t attrs = buf->attrs;
 
     if (!(flags & SP_APPEND) && buf->data) Stringtrunc(buf, 0);
@@ -501,7 +500,8 @@ void vSprintf(String *buf, int flags, const char *fmt, va_list ap)
             if (*fmt == '*') stars++;
             *specptr++ = *fmt;
         }
-        if (*fmt == 'h' || lcase(*fmt) == 'l') *specptr++ = *fmt++;
+        lenmod = '\0';
+        if (*fmt == 'h' || lcase(*fmt) == 'l') *specptr++ = lenmod = *fmt++;
         *specptr = *fmt;
         *++specptr = '\0';
 
@@ -510,21 +510,44 @@ void vSprintf(String *buf, int flags, const char *fmt, va_list ap)
         case 'x': case 'X': case 'u': case 'o':
         case 'f': case 'e': case 'E': case 'g': case 'G':
         case 'p':
-            vsprintf(tempbuf, spec, ap);
-            Stringcat(buf, tempbuf);
-            /* eat the arguments used by vsprintf() */
+	  {
+	    /* Format a copy of ap, so ap itself is unchanged (on some
+	     * systems, passing ap to vsnprintf() consumes its arguments),
+	     * then eat the arguments the conversion used. */
+	    va_list ap2;
+	    int n;
+	    va_copy(ap2, ap);
+	    n = vsnprintf(tempbuf, sizeof(tempbuf), spec, ap2);
+	    va_end(ap2);
+	    if (n >= (int)sizeof(tempbuf)) {
+		char *big = XMALLOC(n + 1);
+		va_copy(ap2, ap);
+		vsnprintf(big, n + 1, spec, ap2);
+		va_end(ap2);
+		Stringcat(buf, big);
+		FREE(big);
+	    } else if (n > 0) {
+		Stringcat(buf, tempbuf);
+	    }
             while (stars--) (void)va_arg(ap, int);
             switch (*fmt) {
             case 'd': case 'i':
-                (void)va_arg(ap, int); break;
+		if (lenmod == 'l') (void)va_arg(ap, long);
+		else (void)va_arg(ap, int);
+		break;
             case 'x': case 'X': case 'u': case 'o':
-                (void)va_arg(ap, unsigned int); break;
+		if (lenmod == 'l') (void)va_arg(ap, unsigned long);
+		else (void)va_arg(ap, unsigned int);
+		break;
             case 'f': case 'e': case 'E': case 'g': case 'G':
-                (void)va_arg(ap, double); break;
+		if (lenmod == 'L') (void)va_arg(ap, long double);
+		else (void)va_arg(ap, double);
+		break;
             case 'p':
                 (void)va_arg(ap, void *); break;
             }
             break;
+	  }
         case 'c':
             Stringadd(buf, (char)va_arg(ap, int));
             break;
@@ -578,10 +601,10 @@ void vSprintf(String *buf, int flags, const char *fmt, va_list ap)
             if (!(sval = va_arg(ap, char *))) break;
 	    if (flags & SP_CHECK) sval = checkstring(sval);
             for ( ; *sval; sval = q) {
-		if (*fmt == 'b' && !is_print(*q)) {
+		if (*fmt == 'b' && !is_print(*sval)) {
 		    if (max < 4) break;
 		    max -= 4;
-		    sprintf(tempbuf, "\\%03o", *sval++);
+		    sprintf(tempbuf, "\\%03o", (unsigned char)*sval++);
 		    Stringcat(buf, tempbuf);
                 } else if (*sval == quote || *sval == '\\') {
 		    if (max < 2) break;
@@ -856,7 +879,7 @@ String *tfgetS(String *str, TFILE *file)
                     file->off++;
                     Stringnadd(str, ' ', tabsize - str->len % tabsize);
                 }
-                while (is_print(file->buf[next]) && next < file->len)
+                while (next < file->len && is_print(file->buf[next]))
                     next++;
                 Stringfncat(str, file->buf + file->off,
                     next - file->off);

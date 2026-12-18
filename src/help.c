@@ -41,13 +41,16 @@ struct Value *handle_help_command(String *args, int offset)
     Stringstriptrail(args);
     Stringtrunc(indexfname, 0);
 
-    name = expand_filename(getvar("TFHELP"));
+    if (!(name = getvar("TFHELP")) || !*name) {
+	eprintf("TFHELP is not set");
+        return shareval(val_zero);
+    }
+    name = expand_filename(name);
     if ((helpfile = tfopen(name, "r")) == NULL) {
         operror(name);
         return shareval(val_zero);
     }
 
-#ifndef __CYGWIN32__
     if (helpfile->type == TF_FILE) {
         /* regular file: use index */
         Sprintf(indexfname, "%s.idx", name);
@@ -57,7 +60,6 @@ struct Value *handle_help_command(String *args, int offset)
             return shareval(val_zero);
         }
     } else
-#endif
     {
         /* use brute-force search */
         indexfile = helpfile;

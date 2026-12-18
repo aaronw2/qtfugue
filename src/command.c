@@ -520,10 +520,13 @@ int do_file_load(const char *args, int tinytalk)
 		}
 	    } while (!file && *path);
 	} else {
-	    if (!is_absolute_path(TFLIBDIR)) {
-		wprintf("invalid TFLIBDIR: %s", TFLIBDIR);
+	    const char *libdir = TFLIBDIR;
+	    if (!libdir || !*libdir) {
+		wprintf("TFLIBDIR is not set");
+	    } else if (!is_absolute_path(libdir)) {
+		wprintf("invalid TFLIBDIR: %s", libdir);
 	    } else {
-		Sprintf(libfile, "%s/%s", TFLIBDIR, args);
+		Sprintf(libfile, "%s/%s", libdir, args);
 		file = tfopen(expand_filename(libfile->data), "r");
 	    }
 	}

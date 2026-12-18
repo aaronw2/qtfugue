@@ -59,7 +59,8 @@ do { \
     (v)->ptrs[(v)->size++] = (p); \
 } while (0)
 
-#define vector_sort(v, cmp)	qsort((v)->ptrs, (v)->size, sizeof(void*), cmp)
+#define vector_sort(v, cmp) \
+    do { if ((v)->size > 1) qsort((v)->ptrs, (v)->size, sizeof(void*), cmp); } while (0)
 #define vector_free(v)		do { if ((v)->ptrs) FREE((v)->ptrs); } while (0)
 
 

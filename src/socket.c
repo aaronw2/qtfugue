@@ -322,7 +322,7 @@ static void ssl_err(const char *str)
 static void ssl_io_err(Sock *sock, int ret, int hook)
 {
     /* NB: sock->addr may have already been changed by setupnextconn() */
-    int err;
+    unsigned long err;
     const char *fmt;
 
     flushxsock();
@@ -330,14 +330,14 @@ static void ssl_io_err(Sock *sock, int ret, int hook)
     switch (hook) {
     case H_CONFAIL: fmt = CONFAIL_fmt; break;
     case H_ICONFAIL: fmt = ICONFAIL_fmt; break;
-    case H_DISCONNECT: fmt = "%% Connection to %s closed: %s: %s"; break;
+    case H_DISCONNECT:
+    default: fmt = "%% Connection to %s closed: %s: %s"; break;
     }
 
 #define ssl_io_err_hook(what, why) \
     do_hook(hook, fmt, "%s %s %s", xsock->world->name, what, why);
 
-    err = SSL_get_error(sock->ssl, ret);
-    switch (err) {
+    switch (SSL_get_error(sock->ssl, ret)) {
     case SSL_ERROR_NONE:
 	break;
     case SSL_ERROR_ZERO_RETURN:
@@ -357,34 +357,45 @@ static void ssl_io_err(Sock *sock, int ret, int hook)
 	    ssl_io_err_hook("SSL/system", "invalid EOF");
 	} else if (ret == -1) {
 	    ssl_io_err_hook("SSL/system", strerror(errno));
-	} else {
-	    while ((err = ERR_get_error())) {
-		ssl_io_err_hook("SSL/system", ERR_error_string(err, NULL));
-	    }
+	} else if ((err = ERR_get_error())) {
+	    ssl_io_err_hook("SSL/system", ERR_error_string(err, NULL));
 	}
 	break;
     case SSL_ERROR_SSL:
-	while ((err = ERR_get_error())) {
-	    ssl_io_err_hook("SSL/lib", ERR_error_string(err, NULL));
-	}
+	/* Report the first error, which is the cause, and run the hook once;
+	 * the rest are consequences. */
+	err = ERR_get_error();
+	ssl_io_err_hook("SSL/lib", err ? ERR_error_string(err, NULL) :
+	    "unknown error");
 	break;
     }
+    ERR_clear_error();
 }
 
 static void init_ssl(void)
 {
-    SSL_load_error_strings();
-    SSL_library_init();
-    /* XXX seed PRNG */
-    ssl_ctx = SSL_CTX_new(SSLv23_client_method());
+    /* OpenSSL 1.1 and later initialize themselves and seed their own
+     * PRNG.  Use OpenSSL's default protocol versions and ciphers. */
+    ssl_ctx = SSL_CTX_new(TLS_client_method());
     if (!ssl_ctx) {
 	ssl_err("SSL_CTX_new");
 	return;
     }
-    if (!SSL_CTX_set_cipher_list(ssl_ctx, "ALL")) {
-	ssl_err("SSL_CTX_set_cipher_list");
-	return;
-    }
+#ifdef SSL_OP_IGNORE_UNEXPECTED_EOF
+    /* Most servers close without a TLS close_notify.  OpenSSL 1.x reported
+     * that as a plain EOF, and tf treats it as one; OpenSSL 3 calls it an
+     * error unless told otherwise. */
+    SSL_CTX_set_options(ssl_ctx, SSL_OP_IGNORE_UNEXPECTED_EOF);
+#endif
+}
+
+/* Is host a numeric IPv4 or IPv6 address?  (SNI must not be one.) */
+static int is_numeric_host(const char *host)
+{
+    struct in_addr a4;
+    struct in6_addr a6;
+    return inet_pton(AF_INET, host, &a4) == 1 ||
+	inet_pton(AF_INET6, host, &a6) == 1;
 }
 #endif
 
@@ -1078,10 +1089,22 @@ static int opensock(World *world, int flags)
     if (flags & CONN_AUTOLOGIN) xsock->flags |= SOCKLOGIN;
     if (world->flags & WORLD_ECHO) xsock->flags |= SOCKECHO;
     if ((flags & CONN_SSL) || (world->flags & WORLD_SSL)) {
+	/* If SSL was asked for and can't be had, fail: never quietly
+	 * connect without it, and send a password in the clear. */
 #if HAVE_SSL
-	xsock->ssl = SSL_new(ssl_ctx);
+	if (!ssl_ctx || !(xsock->ssl = SSL_new(ssl_ctx))) {
+	    CONFAIL(xsock, "SSL", ssl_ctx ?
+		ERR_error_string(ERR_get_error(), NULL) : "not initialized");
+	    killsock(xsock);
+	    return 0;
+	}
+	/* Send the host name (SNI), which servers sharing an address need */
+	if (world->host && !is_numeric_host(world->host))
+	    SSL_set_tlsext_host_name(xsock->ssl, world->host);
 #else
         CONFAIL(xsock, "ssl", "not supported");
+	killsock(xsock);
+	return 0;
 #endif
     }
 
@@ -1317,12 +1340,10 @@ static int openconn(Sock *sock)
 		CONFAILHP(xsock, gai_strerror(info.err));
             close(xsock->fd);
             xsock->fd = -1;
-# ifdef PLATFORM_UNIX
 	    if (xsock->pid >= 0)
 		if (waitpid(xsock->pid, NULL, 0) < 0)
 		    tfprintf(tferr, "waitpid %ld: %s", (long)xsock->pid, strerror(errno));
 	    xsock->pid = -1;
-# endif /* PLATFORM_UNIX */
             killsock(xsock);
             return 0;
         }
@@ -1334,12 +1355,10 @@ static int openconn(Sock *sock)
 	    FREE(raw);
 	}
         close(xsock->fd);
-# ifdef PLATFORM_UNIX
         if (xsock->pid >= 0)
             if (waitpid(xsock->pid, NULL, 0) < 0)
                tfprintf(tferr, "waitpid: %ld: %s", (long)xsock->pid, strerror(errno));
         xsock->pid = -1;
-# endif /* PLATFORM_UNIX */
         xsock->constate = SS_RESOLVED;
 	xsock->addr = xsock->addrs;
     }
@@ -1360,6 +1379,12 @@ static int openconn(Sock *sock)
 
     xsock->fd = socket(xsock->addr->ai_family, xsock->addr->ai_socktype,
 	xsock->addr->ai_protocol);
+    if (xsock->fd >= FD_SETSIZE) {
+	/* select() can't watch a descriptor this high */
+	close(xsock->fd);
+	xsock->fd = -1;
+	errno = EMFILE;
+    }
     if (xsock->fd < 0) {
 	if (errno == EPROTONOSUPPORT || errno == EAFNOSUPPORT)
 	    return ICONFAIL(xsock, "socket", strerror(errno));
@@ -1559,6 +1584,13 @@ static int nonblocking_gethost(const char *name, const char *port,
 
     *what = "pipe";
     if (pipe(fds) < 0) return -1;
+    if (fds[0] >= FD_SETSIZE) {
+	/* select() can't watch a descriptor this high */
+	close(fds[0]);
+	close(fds[1]);
+	errno = EMFILE;
+	return -1;
+    }
 
     *what = "fork";
     *pidp = fork();
@@ -1745,8 +1777,12 @@ static void killsock(Sock *sock)
     }
 #if HAVE_SSL
     if (sock->ssl) {
+	/* Don't let SSL_shutdown() add errors to the queue that the caller may
+	 * be about to report.  Don't SSL_free() yet: we still need to be able
+	 * to use SSL_get_error(). */
+	ERR_set_mark();
 	SSL_shutdown(sock->ssl);
-	/* Don't SSL_free() yet: we still need to be able to use SSL_error() */
+	ERR_pop_to_mark();
     }
 #endif
     if (sock->fd >= 0) {
@@ -1762,14 +1798,12 @@ static void killsock(Sock *sock)
     }
 #endif
 #ifdef NONBLOCKING_GETHOST
-# ifdef PLATFORM_UNIX
     if (sock->pid >= 0) {
         kill(sock->pid, SIGTERM);
         if (waitpid(sock->pid, NULL, 0) < 0)
             tfprintf(tferr, "waitpid: %ld: %s", (long)sock->pid, strerror(errno));
         sock->pid = -1;
     }
-# endif /* PLATFORM_UNIX */
 #endif /* NONBLOCKING_GETHOST */
     if (sock == fsock)
 	update_status_field(NULL, STAT_WORLD);
@@ -2597,9 +2631,10 @@ static int handle_socket_input(const char *simbuffer, int simlen)
 #if HAVE_SSL
 	    if (xsock->ssl) {
 		count = SSL_read(xsock->ssl, inbuffer, sizeof(inbuffer));
-		if (count == 0 &&
-		    SSL_get_error(xsock->ssl, 0) == SSL_ERROR_SYSCALL &&
-		    ERR_peek_error() == 0)
+		if (count <= 0 &&
+		    (SSL_get_error(xsock->ssl, count) == SSL_ERROR_ZERO_RETURN ||
+		    (SSL_get_error(xsock->ssl, count) == SSL_ERROR_SYSCALL &&
+		    ERR_peek_error() == 0 && count == 0)))
 		{
 		    /* Treat a count of 0 with no errors as a normal EOF */
 		    goto eof;
@@ -2938,7 +2973,7 @@ non_telnet:
                 Stringadd(xsock->buffer, localchar);
                 end = ++place;
                 /* Quickly skip characters that can't possibly be special. */
-                while (is_print(*end) && *end != TN_IAC && end - buffer < count)
+                while (end - buffer < count && is_print(*end) && *end != TN_IAC)
                     end++;
                 Stringfncat(xsock->buffer, (char*)place, end - place);
                 place = end - 1;
@@ -2952,9 +2987,11 @@ non_telnet:
 
 #if HAVE_MCCP
 	/* If there's still un-inflated stuff, we must process it before we
-	 * exit this loop.
+	 * exit this loop.  (Not when handling simbuffer: that is the text
+	 * inflated before the end of the compressed stream, and our caller
+	 * handles what follows the end.)
 	 */
-	if (xsock->zstream && xsock->zstream->avail_in) {
+	if (!simbuffer && xsock->zstream && xsock->zstream->avail_in) {
 	    n = xsock->zstream->avail_in;
 	    continue;
 	}

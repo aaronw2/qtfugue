@@ -159,16 +159,12 @@ World *new_world(const char *name, const char *type,
     setfield(myhost);
     result->flags |= flags;
 
-#ifdef PLATFORM_UNIX
-# ifndef __CYGWIN32__
     if (pass && *pass && loadfile && (loadfile->mode & (S_IROTH | S_IRGRP)) &&
         !loadfile->warned)
     {
         wprintf("file contains passwords and is readable by others.");
         loadfile->warned++;
     }
-# endif /* __CYGWIN32__ */
-#endif /* PLATFORM_UNIX */
 
     if (is_redef)
         do_hook(H_REDEF, "!Redefined %s %s", "%s %s", "world", result->name);

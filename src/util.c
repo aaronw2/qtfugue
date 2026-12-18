@@ -1000,7 +1000,11 @@ void tftime(String *buf, const conString *fmt, const struct timeval *intv)
 	    } else {
 		SStringoncat(buf, fmt, start, i - start);
 		oldlen = buf->len;
-		++i;
+		if (++i >= fmt->len) {
+		    /* a lone '%' at the end is just a '%' */
+		    start = i - 1;
+		    break;
+		}
 		if (fmt->data[i] == '@') {
 		    tftime(buf, NULL, &tv);
 		} else if (fmt->data[i] == '.') {
@@ -1016,11 +1020,13 @@ void tftime(String *buf, const conString *fmt, const struct timeval *intv)
 		    int j = 1;
 		    tm = localtime(&adj_sec);
 		    fmtbuf[j] = fmt->data[i];
-		    if (fmtbuf[j] == 'E' || fmtbuf[j] == 'O')
+		    if ((fmtbuf[j] == 'E' || fmtbuf[j] == 'O') && i + 1 < fmt->len)
 			fmtbuf[++j] = fmt->data[++i];
 		    fmtbuf[++j] = '\0';
-		    Stringtrunc(buf, buf->len + 32);
-		    buf->len += strftime(buf->data + buf->len, 32, fmtbuf, tm);
+		    if (tm) {
+			Stringtrunc(buf, buf->len + 32);
+			buf->len += strftime(buf->data + buf->len, 32, fmtbuf, tm);
+		    }
 		}
 		if (buf->charattrs || fmt->charattrs)
 		    extend_charattrs(buf, oldlen,

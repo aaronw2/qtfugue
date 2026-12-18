@@ -840,14 +840,10 @@ static Value *function_switch(const ExprFunc *func, int n, const char *parent)
 
     int symbol = func - functab;
 
-#ifdef __CYGWIN32__
+#ifdef __CYGWIN__
     STATIC_STRING(systype, "cygwin32", 0);
 #else
-# ifdef PLATFORM_UNIX
     STATIC_STRING(systype, "unix", 0);
-# else
-    STATIC_STRING(systype, "unknown", 0);
-# endif
 #endif
 
         switch (symbol) {
@@ -995,7 +991,7 @@ static Value *function_switch(const ExprFunc *func, int n, const char *parent)
 
         case FN_tfclose:
             str = opdstd(1);
-            if (!str[1]) {
+            if (str[0] && !str[1]) {
                 switch(lcase(str[0])) {
                 case 'i':  tfin = NULL;  return shareval(val_zero);
                 case 'o':  tfout = NULL; return shareval(val_zero);

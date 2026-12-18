@@ -199,6 +199,7 @@ static struct Value *newproc(int type, int (*func)(Proc *proc), int count,
 
     if (type == P_REPEAT) {
 	if (!(proc->prog = compile_tf(CS(cmd), 0, SUB_MACRO, 0, 0))) {
+	    FREE(proc);
 	    Stringfree(cmd);
 	    return shareval(val_zero);
 	}
@@ -582,9 +583,7 @@ struct Value *handle_quote_command(String *args, int offset)
         break;
     case P_QSHELL:
         /* null input, and capture stderr */
-#ifdef PLATFORM_UNIX
         Sprintf(newcmd, "{ %s; } </dev/null 2>&1", cmd);
-#endif
 	/* RESTRICT_SHELL is checked by tfopen() */
         if ((input = tfopen(newcmd->data, "p")) == NULL) {
             operror(cmd);
