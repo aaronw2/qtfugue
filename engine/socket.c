@@ -1369,6 +1369,27 @@ static int transmit(const char *str, unsigned int numtowrite)
  * the user to know what he's doing.  Some servers accept it, some strip the
  * high bit, some ignore the characters.
  */
+/* The length of the valid UTF-8 character of two or more bytes at s, or 0.
+ * (Latin-1 text from QtFugue never has the C1 byte 0x80-0x9F that a
+ * second byte would need, so it is never taken for UTF-8 here.) */
+static int utf8_seqlen(const char *str, int avail)
+{
+    const unsigned char *s = (const unsigned char *)str;
+    int n, k;
+
+    if (s[0] >= 0xC2 && s[0] <= 0xDF) n = 2;
+    else if (s[0] >= 0xE0 && s[0] <= 0xEF) n = 3;
+    else if (s[0] >= 0xF0 && s[0] <= 0xF4) n = 4;
+    else return 0;
+    if (avail < n) return 0;
+    if ((s[0] == 0xE0 && s[1] < 0xA0) || (s[0] == 0xED && s[1] > 0x9F) ||
+        (s[0] == 0xF0 && s[1] < 0x90) || (s[0] == 0xF4 && s[1] > 0x8F))
+        return 0;	/* overlong, a surrogate, or past U+10FFFF */
+    for (k = 1; k < n; k++)
+        if ((s[k] & 0xC0) != 0x80) return 0;
+    return n;
+}
+
 int send_line(const char *src, unsigned int len, int eol_flag)
 {
     int max;
@@ -1408,6 +1429,15 @@ int send_line(const char *src, unsigned int len, int eol_flag)
         buf = XREALLOC(buf, buflen = max);
     }
     while (j < len) {
+        int n = utf8_seqlen(src + j, len - j);
+        if (n) {
+            /* A UTF-8 character goes whole: its bytes may include 0x80,
+             * which on its own stands for '\0'.  (UTF-8 has no 0xFF, so
+             * no IAC to double.) */
+            memcpy(buf + i, src + j, n);
+            i += n, j += n;
+            continue;
+        }
         if (xsock->flags & SOCKTELNET && src[j] == TN_IAC)
             buf[i++] = TN_IAC;    /* double IAC */
         buf[i] = unmapchar(src[j]);

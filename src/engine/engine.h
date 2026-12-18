@@ -48,6 +48,14 @@ public:
     // width; tf takes them on its next pass.
     void setScreenSize(int columns, int lines, int statusColumns = 0);
 
+    // Whether text typed, or sent for the user (commands, buttons, macros,
+    // stored characters and passwords), goes to servers as UTF-8.  Off
+    // (the default), it goes as Latin-1: servers such as Fuzzball MUCK drop
+    // some bytes of UTF-8 characters.  Text from servers is read as UTF-8
+    // when it is valid UTF-8, and as Latin-1 otherwise, either way.
+    void setUtf8(bool on);
+    bool utf8() const;
+
     // Worlds (lower-case names) whose server certificate must be valid for
     // an SSL connection; others are connected to whatever the certificate.
     void setCertificateChecks(const QSet<QString> &worlds);

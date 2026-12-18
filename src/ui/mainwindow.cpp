@@ -82,6 +82,8 @@ MainWindow::MainWindow(Engine *engine, QWidget *parent)
         m_spellAsYouType = s.value(QStringLiteral("spelling/asYouType"), true).toBool();
         m_ownWorlds = Worlds::load(s);
         m_macros = CommandMacros::load(s);
+        // off by default: Fuzzball MUCK drops bytes of UTF-8 characters
+        m_engine->setUtf8(s.value(QStringLiteral("text/utf8"), false).toBool());
     }
     startWorlds();
     applyStatusStyle();
@@ -257,6 +259,15 @@ void MainWindow::createMenus()
     QAction *mac = options->addAction(tr("&Macros..."));
     mac->setObjectName(QStringLiteral("editMacros"));
     connect(mac, &QAction::triggered, this, &MainWindow::editMacros);
+    options->addSeparator();
+    QAction *utf8 = options->addAction(tr("Send Text as &UTF-8"));
+    utf8->setObjectName(QStringLiteral("sendUtf8"));
+    utf8->setCheckable(true);
+    utf8->setChecked(m_engine->utf8());
+    connect(utf8, &QAction::toggled, this, [this](bool on) {
+        m_engine->setUtf8(on);
+        AppSettings().setValue(QStringLiteral("text/utf8"), on);
+    });
     // spelling, when QtFugue was built with Hunspell
     if (SpellChecker::builtIn()) {
         options->addSeparator();
@@ -414,7 +425,7 @@ void MainWindow::onLine(const QString &world, const StyledLine &line)
     tab->appendLine(line);
     markActivity(tab);
     if (MacroRun *run = m_runs.value(key(world)))
-        run->lineArrived(QString::fromUtf8(line.text));
+        run->lineArrived(TfStyle::decode(line.text));	// as the output shows it
 }
 
 void MainWindow::onPrompt(const QString &world, const StyledLine &prompt)

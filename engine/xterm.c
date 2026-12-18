@@ -172,7 +172,7 @@ attr_t xterm_decode(const char *s, int len, attr_t attrs, int colors,
     const XtermSink *sink)
 {
     enum state state = GROUND;
-    Csi csi;
+    Csi csi = {0};
     const char *run = NULL;	/* start of the text not yet sent */
     int i;
 

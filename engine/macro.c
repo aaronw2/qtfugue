@@ -1881,7 +1881,7 @@ static int run_match(
 {
     int ran = 0;
     struct Sock *callingsock = xsock;
-    RegInfo *old;
+    RegInfo *old = NULL;
 
     if (hooknum < 0) { /* trigger */
 	if (!borg) return 0;

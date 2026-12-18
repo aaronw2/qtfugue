@@ -184,6 +184,7 @@ int tf_reg_exec(RegInfo *ri,
 	str = Sstr->data;
 	len = Sstr->len;
     } else {
+	if (!str) str = "";
 	len = strlen(str);
     }
     /* from startoffset, ^ can't match: as PCRE2_NOTBOL did */

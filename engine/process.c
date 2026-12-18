@@ -68,7 +68,7 @@ typedef struct Proc {
 
 static struct Value *killproc(Proc *proc, int needresult);
 
-static void format_approx_interval(char *buf, struct timeval *tv);
+static void format_approx_interval(char *buf, size_t size, struct timeval *tv);
 static void nukeproc(Proc *proc);
 static int  runproc(Proc *proc);
 static int  do_repeat(Proc *proc);
@@ -81,22 +81,23 @@ static Proc *proclist = NULL;		/* head of process list */
 static Proc *proctail = NULL;		/* tail of process list */
 
 
-static void format_approx_interval(char *buf, struct timeval *tvp)
+/* size: room in buf; a very long interval is cut short, not overrun */
+static void format_approx_interval(char *buf, size_t size, struct timeval *tvp)
 {
     if (tvp->tv_sec >= 60*60*100)
-        sprintf(buf, "%6ld h", (long)tvp->tv_sec/3600);
+        snprintf(buf, size, "%6ld h", (long)tvp->tv_sec/3600);
     else if (tvp->tv_sec >= 60)
-        sprintf(buf, "%2ld:%02ld:%02ld", (long)tvp->tv_sec/3600,
+        snprintf(buf, size, "%2ld:%02ld:%02ld", (long)tvp->tv_sec/3600,
             (long)(tvp->tv_sec/60) % 60, (long)tvp->tv_sec % 60);
     else
-        sprintf(buf, "%4ld.%03ld",
+        snprintf(buf, size, "%4ld.%03ld",
             (long)tvp->tv_sec, (long)tvp->tv_usec / 1000);
 }
 
 struct Value *handle_ps_command(String *args, int offset)
 {
     Proc *p;
-    char obuf[18], nbuf[10];
+    char obuf[9 + 48], nbuf[48];	/* room for any long */
     const char *ptr;
     struct timeval now, next;
     int opt, pid = 0, shortflag = FALSE, repeatflag = FALSE, quoteflag = FALSE;
@@ -147,7 +148,7 @@ struct Value *handle_ps_command(String *args, int offset)
             if (next.tv_sec < 0 || next.tv_usec < 0)
                 sprintf(nbuf, "%8s", "pending");
             else if (next.tv_sec >= 0)
-                format_approx_interval(nbuf, &next);
+                format_approx_interval(nbuf, sizeof(nbuf), &next);
         }
         sprintf(obuf, "%-8.8s ", p->world ? p->world->name : "");
         if (p->ptime.tv_sec == PTIME_SYNC) {
@@ -157,7 +158,7 @@ struct Value *handle_ps_command(String *args, int offset)
         } else if (p->ptime.tv_sec < 0) {
             strcpy(obuf+9, "        ");
         } else {
-            format_approx_interval(obuf+9, &p->ptime);
+            format_approx_interval(obuf+9, sizeof(obuf) - 9, &p->ptime);
         }
         if (p->type == P_REPEAT) {
             char cbuf[32];
@@ -173,6 +174,7 @@ struct Value *handle_ps_command(String *args, int offset)
 	    case DISP_ECHO: disp = 'e'; break;
 	    case DISP_SEND: disp = 's'; break;
 	    case DISP_EXEC: disp = 'x'; break;
+	    default:        disp = '?'; break;
 	    }
             oprintf("%5d %s q %c %s       %s%c\"%S\"%s",
                 p->pid, nbuf, disp, obuf, p->pre, p->type,

@@ -53,6 +53,36 @@ struct PendingInput {
     int kind = TFQ_INPUT_TYPED;
 };
 
+// Text for a server that is not UTF-8 clean, as Latin-1.  Typographic
+// punctuation (which editors and phones put in for you) becomes its ASCII
+// form; anything else outside Latin-1, or a C1 control, becomes '?'.
+QByteArray toLatin1Text(const QString &text)
+{
+    QByteArray out;
+    out.reserve(text.size());
+    for (const char32_t c : text.toUcs4()) {
+        switch (c) {
+        case 0x2018: case 0x2019: case 0x201A: case 0x201B: case 0x2032:
+            out += '\'';
+            break;
+        case 0x201C: case 0x201D: case 0x201E: case 0x201F: case 0x2033:
+            out += '"';
+            break;
+        case 0x2010: case 0x2011: case 0x2012: case 0x2013: case 0x2014:
+        case 0x2015: case 0x2212:
+            out += '-';
+            break;
+        case 0x2026:
+            out += "...";
+            break;
+        default:
+            out += (c < 0x80 || (c >= 0xA0 && c <= 0xFF)) ? char(c) : '?';
+            break;
+        }
+    }
+    return out;
+}
+
 } // namespace
 
 class EngineWorker : public QObject {
@@ -65,10 +95,19 @@ public:
     {
         {
             QMutexLocker lock(&m_inputMutex);
-            m_input.enqueue({world.toUtf8(), line.toUtf8(), kind});
+            m_input.enqueue({world.toUtf8(), encode(line), kind});
             m_inputCount = m_input.size();
         }
         QMetaObject::invokeMethod(this, &EngineWorker::wake, Qt::QueuedConnection);
+    }
+
+    // What the user types (and QtFugue keeps for them) as the bytes sent:
+    // UTF-8, or Latin-1 for servers that mangle UTF-8.  World names are
+    // always UTF-8, as tf has them.
+    std::atomic<bool> utf8{false};
+    QByteArray encode(const QString &text) const
+    {
+        return utf8 ? text.toUtf8() : toLatin1Text(text);
     }
 
     // set from the GUI thread, read on the engine thread
@@ -389,6 +428,16 @@ void Engine::setScreenSize(int columns, int lines, int statusColumns)
     QMetaObject::invokeMethod(m_worker, &EngineWorker::wake, Qt::QueuedConnection);
 }
 
+void Engine::setUtf8(bool on)
+{
+    m_worker->utf8 = on;
+}
+
+bool Engine::utf8() const
+{
+    return m_worker->utf8;
+}
+
 void Engine::setCertificateChecks(const QSet<QString> &worlds)
 {
     QSet<QString> lower;
@@ -459,8 +508,8 @@ int tfq_credentials(const char *world, const char **character, const char **pass
     Engine::Credentials c;
     if (!world || !g_worker->credentials(QString::fromUtf8(world), &c))
         return 0;
-    g_worker->m_character = c.character.toUtf8();
-    g_worker->m_password = c.password.toUtf8();
+    g_worker->m_character = g_worker->encode(c.character);
+    g_worker->m_password = g_worker->encode(c.password);
     *character = g_worker->m_character.constData();
     *pass = g_worker->m_password.constData();
     return 1;
