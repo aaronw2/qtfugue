@@ -10,20 +10,6 @@
 #ifndef PORT_H
 #define PORT_H
 
-#ifdef __hpux__
-# ifndef _HPUX_SOURCE
-#  define _HPUX_SOURCE    /* Enables some "extensions" on HPUX. */
-# endif
-#endif
-
-#if _AIX - 0
-# ifndef _ALL_SOURCE
-#  define _ALL_SOURCE     /* Enables some "extensions" on AIX. */
-# endif
-/* # define _BSD 44 */    /* Needed for nonblocking connect on AIX. */
-#endif
-
-
 #ifndef INLINE
 # define INLINE
 #endif
@@ -40,9 +26,6 @@
 /* standard stuff */
 
 #include <errno.h>
-#ifndef errno
-extern int errno;  /* Some systems don't declare errno in errno.h. Duh. */
-#endif
 
 #include <stdio.h>
 
@@ -65,7 +48,7 @@ extern int errno;  /* Some systems don't declare errno in errno.h. Duh. */
 # include <string.h>
 
 
-/* Try the common case insensitive strcmp's before falling back to our own */
+/* Case-insensitive strcmp: the system's (strcasecmp, or Windows' stricmp) */
 #if HAVE_STRCASECMP
 # define cstrcmp   strcasecmp
 #else
@@ -107,12 +90,8 @@ extern int    cstrcmp(const char *s, const char *t);
 /* RRAND(lo,hi) returns a random integer in the range [lo,hi].
  * RAND() returns a random integer in the range [0,TF_RAND_MAX].
  * SRAND() seeds the generator.
- * If random() exists, use it, because it is better than rand().
- * If not, we'll have to use rand(); if RAND_MAX isn't defined,
- * we'll have to use the modulus method instead of the division method.
+ * random() is better than rand(), where it exists (not on Windows).
  * Warning: RRAND() is undefined if hi < lo.
- * Warning: on Solaris 2.x, libucb contains a nonstandard rand() that does
- * not agree with RAND_MAX.  We must not link with -lucb.
  */
 
 #if HAVE_SRANDOM
@@ -123,12 +102,8 @@ extern int    cstrcmp(const char *s, const char *t);
 #else
 #  define RAND()         rand()
 #  define SRAND(seed)    srand(seed)
-#  if RAND_MAX
-#   define RRAND(lo,hi)  ((hi)==(lo)) ? (hi) : \
+#  define RRAND(lo,hi)  ((hi)==(lo)) ? (hi) : \
                              ((RAND() / (RAND_MAX / ((hi)-(lo)+1) + 1)) + (lo))
-#  else
-#   define RRAND(lo,hi)  (RAND() % ((hi)-(lo)+1) + (lo))
-#  endif
 #endif
 
 
@@ -140,16 +115,6 @@ extern int    cstrcmp(const char *s, const char *t);
 # endif
 #endif
 
-
-/* These just prevent warnings during development.  They should not be
- * used in production, since they might conflict with system headers.
- */
-#ifdef TF_IRIX_DECLS
-extern int  kill(pid_t, int);
-extern int  ioctl(int, int, ...);
-extern long random(void);
-extern int  srandom(unsigned);
-#endif
 
 #ifndef TRUE
 #define TRUE 1

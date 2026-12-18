@@ -5,7 +5,6 @@
  *  TinyFugue (aka "tf") is protected under the terms of the GNU
  *  General Public License.  See the file "COPYING" for details.
  ************************************************************************/
-static const char RCSid[] = "$Id: tfio.c,v 35004.114 2007/01/13 23:12:39 kkeys Exp $";
 
 
 /***********************************
@@ -761,12 +760,6 @@ void internal_error2(const char *file, int line, const char *file2, int line2,
 /*********
  * Input *
  *********/
-
-/* read one char from keyboard, with blocking */
-char igetchar(void)
-{
-    return '\n';	/* no terminal: nothing to read (answers "no") */
-}
 
 int tfreadable(TFILE *file)
 {

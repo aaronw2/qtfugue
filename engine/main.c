@@ -5,7 +5,6 @@
  *  TinyFugue (aka "tf") is protected under the terms of the GNU
  *  General Public License.  See the file "COPYING" for details.
  ************************************************************************/
-static const char RCSid[] = "$Id: main.c,v 35004.115 2007/01/13 23:12:39 kkeys Exp $";
 
 
 /***********************************************
@@ -34,7 +33,6 @@ static const char RCSid[] = "$Id: main.c,v 35004.115 2007/01/13 23:12:39 kkeys E
 #include "command.h"
 #include "keyboard.h"
 #include "variable.h"
-#include "tty.h"	/* no_tty */
 # include "tfqt.h"
 /* The Qt side calls tf_main() on the engine thread (tfqt.h). */
 # define main tf_main
@@ -70,7 +68,7 @@ int main(int argc, char *argv[])
     char *opt, *argv0 = argv[0];
     char *configfile = NULL, *command = NULL, *libdir = NULL;
     int worldflag = TRUE;
-    int autologin = -1, quietlogin = -1, autovisual = TRUE;
+    int autologin = -1, quietlogin = -1;
     String *scratch;
 
     puts("");
@@ -93,8 +91,7 @@ int main(int argc, char *argv[])
             case 'n':
                 worldflag = FALSE;
                 break;
-            case 'v':
-                autovisual = FALSE;
+            case 'v':	/* tf's "no visual mode": there is none */
                 break;
             case 'f':
                 configfile = opt;
@@ -124,7 +121,6 @@ int main(int argc, char *argv[])
         fputs("  -n        no automatic first connection\n", stderr);
         fputs("  -l        no automatic login/password\n", stderr);
         fputs("  -q        quiet login\n", stderr);
-        fputs("  -v        no automatic visual mode\n", stderr);
         fputs("Arguments:\n", stderr);
         fputs("  <host>    hostname or IP address\n", stderr);
         fputs("  <port>    port number or name\n", stderr);
@@ -133,7 +129,6 @@ int main(int argc, char *argv[])
         exit(1);
     }
 
-    init_exename(argv0);
 
     SRAND(getpid() + time(NULL));	/* seed random generator */
     init_malloc();			/* malloc.c   */
@@ -184,10 +179,6 @@ int main(int argc, char *argv[])
 	Stringfree(scmd);
     }
 
-    /* If %visual was not explicitly set, set it now. */
-    if (getintvar(VAR_visual) < 0 && !no_tty)
-        set_var_by_id(VAR_visual, autovisual);
-
     /* If %interactive was not explicitly set, set it now. */
     if (getintvar(VAR_interactive) < 0)
         set_var_by_id(VAR_interactive, 1);	/* a person is at the GUI */
@@ -212,8 +203,6 @@ int main(int argc, char *argv[])
 
     kill_procs();
     minimal_fix_screen();
-    reset_tty();
-
 
     return 0;
 }

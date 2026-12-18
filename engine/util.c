@@ -5,7 +5,6 @@
  *  TinyFugue (aka "tf") is protected under the terms of the GNU
  *  General Public License.  See the file "COPYING" for details.
  ************************************************************************/
-static const char RCSid[] = "$Id: util.c,v 35004.150 2007/01/13 23:12:39 kkeys Exp $";
 
 
 /*
@@ -28,7 +27,6 @@ static const char RCSid[] = "$Id: util.c,v 35004.150 2007/01/13 23:12:39 kkeys E
 #include "search.h"	/* for tfio.h */
 #include "tfio.h"
 #include "output.h"	/* fix_screen() */
-#include "tty.h"	/* reset_tty() */
 #include "signals.h"	/* core() */
 #include "variable.h"
 #include "parse.h"	/* for expression in nextopt() numeric option */
@@ -803,7 +801,6 @@ void tftime(String *buf, const conString *fmt, const struct timeval *intv)
 void die(const char *why, int err)
 {
     fix_screen();
-    reset_tty();
     if ((errno = err)) perror(why);
     else {
         fputs(why, stderr);

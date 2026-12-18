@@ -144,6 +144,13 @@ the next time you start QtFugue:
 
 **Page Up** and **Page Down** in the box scroll the output above it.
 
+Terminal tf's screen settings (`visual`, `isize`, `scroll`, `keypad`,
+`expnonvis`) are still accepted, so your `.tfrc` loads unchanged, but they
+change nothing here: the window lays itself out. `/bind` and `/dokey`
+still work from macros; the keys you press in the box are QtFugue's,
+listed under [Keyboard shortcuts](#keyboard-shortcuts). `/suspend` isn't
+available.
+
 ## Sending as say, whisper, page or spoof
 
 The **Send as** box above the input (world tabs only) chooses what

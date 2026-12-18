@@ -11,8 +11,6 @@
 #define SIGNALS_H
 
 extern void init_signals(void);
-extern void init_exename(char *name);
-extern void process_signals(void);
 extern int  shell_status(int result);
 extern int  shell(const char *cmd);
 extern int  suspend(void);

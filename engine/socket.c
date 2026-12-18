@@ -5,7 +5,6 @@
  *  TinyFugue (aka "tf") is protected under the terms of the GNU
  *  General Public License.  See the file "COPYING" for details.
  ************************************************************************/
-static const char RCSid[] = "$Id: socket.c,v 35004.288 2007/01/13 23:12:39 kkeys Exp $";
 
 
 /***************************************************************
@@ -34,7 +33,6 @@ static const char RCSid[] = "$Id: socket.c,v 35004.288 2007/01/13 23:12:39 kkeys
 #include "world.h"
 #include "socket.h"
 #include "output.h"
-#include "tty.h"		/* get_window_size() */
 #include "attr.h"
 #include "process.h"
 #include "macro.h"
@@ -117,7 +115,7 @@ static void  nuke_dead_socks(void);
 static void  nukesock(Sock *sock);
 static void  handle_prompt(String *str, int offset, int confirmed);
 static void  handle_implicit_prompt(void);
-static void  unprompt(Sock *sock, int update);
+static void  unprompt(Sock *sock);
 static void  test_prompt(void);
 static void  schedule_prompt(Sock *sock);
 static void  handle_socket_lines(void);
@@ -390,7 +388,6 @@ void main_loop(void)
     while (!quit_flag) {
         if (depth > 1 && interrupted()) break;
 
-        process_signals();
 
         gettime(&now);
         if (proctime.tv_sec && tvcmp(&proctime, &now) <= 0)
@@ -671,7 +668,6 @@ static int fg_sock(Sock *sock, int quiet)
     depth++;
 
     if (!virtscreen) update_status_field(NULL, STAT_WORLD);
-    hide_screen(NULL);
 
     if (sock) {
 	if (sock->alert_id == alert_id) {
@@ -684,21 +680,17 @@ static int fg_sock(Sock *sock, int quiet)
             update_status_field(NULL, STAT_ACTIVE);
         }
         fg_screen = sock->world->screen;
-	unhide_screen(fg_screen); /* must do before hook which might oflush */
 	tfq_world_event(sock->world->name, TFQ_WORLD_FOREGROUND);
         world_hook((sock->constate >= SS_ZOMBIE) ?
             "---- World %s (dead) ----" : "---- World %s ----",
            sock->world->name);
 	switch_screen(quiet || !bg_output);
         tog_lp(NULL);
-        update_prompt(sock->prompt, 1);
         if (sockmload) wload(sock->world);
     } else {
         fg_screen = default_screen;
-	unhide_screen(fg_screen);
         world_hook("---- No world ----", NULL);
 	switch_screen(quiet || !bg_output);
-        update_prompt(NULL, 1);
     }
     depth--;
     return 1;
@@ -788,9 +780,6 @@ int openworld(const char *name, const char *port, int flags)
 
 static int opensock(World *world, int flags)
 {
-    int gai_err;
-    const char *what;
-
     {
 	/* QtFugue may keep the character and password (its settings, or the
 	 * system's password manager): they replace the world's own */
@@ -976,7 +965,7 @@ static void killsock(Sock *sock)
     Stringfree(sock->buffer);
     Stringfree(sock->subbuffer);
 
-    unprompt(sock, sock==fsock);
+    unprompt(sock);
 
     if (sock->host) FREE(sock->host);
     if (sock->port) FREE(sock->port);
@@ -1422,7 +1411,6 @@ int send_line(const char *src, unsigned int len, int eol_flag)
         conStringfree(xsock->prompt);
         xsock->prompt = NULL;
         xsock->prepromptattrs = 0;
-        if (xsock == fsock) update_prompt(xsock->prompt, 1);
     }
 
     if (secho) {
@@ -1580,7 +1568,7 @@ int tog_lp(Var *var)
         }
     } else {
         if (fsock->prompt && !(fsock->flags & SOCKPROMPT)) {
-            unprompt(fsock, 1);
+            unprompt(fsock);
             set_refresh_pending(REF_PHYSICAL);
         }
     }
@@ -1598,7 +1586,7 @@ static void handle_prompt(String *str, int offset, int confirmed)
 {
     runall(1, xsock->world);	/* run prompted processes */
     if (xsock->prompt) {
-        unprompt(xsock, 0);
+        unprompt(xsock);
     }
     assert(str->links == 1);
     xsock->prompt = CS(str);
@@ -1606,7 +1594,6 @@ static void handle_prompt(String *str, int offset, int confirmed)
      * compatibility, but I doubt many users will care.  Leaving
      * it in would not be right for /prompt.
      */
-    if (xsock == fsock) update_prompt(xsock->prompt, 1);
     tfq_emit(xsock->world->name, xsock->prompt, 1);
     if (confirmed) xsock->flags |= SOCKPROMPT;
     else xsock->flags &= ~SOCKPROMPT;
@@ -1628,14 +1615,13 @@ static void handle_implicit_prompt(void)
 }
 
 /* undo the effects of a false prompt */
-static void unprompt(Sock *sock, int update)
+static void unprompt(Sock *sock)
 {
     if (!sock || !sock->prompt || !(sock->flags & SOCKPROMPT)) return;
     sock->attrs = sock->prepromptattrs;  /* restore original attrs */
     conStringfree(sock->prompt);
     sock->prompt = NULL;
     sock->prepromptattrs = 0;
-    if (update) update_prompt(sock->prompt, 1);
     tfq_emit(sock->world->name, NULL, 1);
 }
 
@@ -1763,7 +1749,7 @@ static int handle_socket_input(const char *simbuffer, int simlen)
 	 * when new text arrives (it will only be cleared when there is a new
 	 * prompt).
          */
-        unprompt(xsock, xsock==fsock);
+        unprompt(xsock);
     }
     xsock->prompt_timeout = tvzero;
 
@@ -1801,7 +1787,6 @@ static int handle_socket_input(const char *simbuffer, int simlen)
 			    "%s", xsock->world->name);
 		    return received;
 		}
-		eof:
 		if (count <= 0) {
 		    int err = errno;
 		    constate_t state = xsock->constate;

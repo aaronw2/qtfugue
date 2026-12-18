@@ -5,7 +5,6 @@
  *  TinyFugue (aka "tf") is protected under the terms of the GNU
  *  General Public License.  See the file "COPYING" for details.
  ************************************************************************/
-static const char RCSid[] = "$Id: expr.c,v 35004.179 2007/01/13 23:12:39 kkeys Exp $";
 
 
 /********************************************************************
@@ -36,7 +35,6 @@ static const char RCSid[] = "$Id: expr.c,v 35004.179 2007/01/13 23:12:39 kkeys E
 #include "cmdlist.h"
 #include "command.h"
 #include "variable.h"
-#include "tty.h"	/* no_tty */
 #include "history.h"	/* log_count */
 #include "world.h"	/* new_world() */
 
@@ -1130,7 +1128,7 @@ static Value *function_switch(const ExprFunc *func, int n, const char *parent)
             return newint((j > i) ? RRAND(i, j) : i);
 
         case FN_isatty:
-            return newint(!no_tty);
+            return newint(0);	/* there is no terminal */
 
         case FN_ftime:
             Sstr = Stringnew(NULL, 0, 0);

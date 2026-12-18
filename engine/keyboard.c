@@ -5,7 +5,6 @@
  *  TinyFugue (aka "tf") is protected under the terms of the GNU
  *  General Public License.  See the file "COPYING" for details.
  ************************************************************************/
-static const char RCSid[] = "$Id: keyboard.c,v 35004.88 2007/01/13 23:12:39 kkeys Exp $";
 
 /**************************************************
  * Fugue keyboard handling.
@@ -232,13 +231,12 @@ end:
 /* Update the input window and keyboard buffer. */
 static void handle_input_string(const char *input, unsigned int len)
 {
-    int putlen = len, extra = 0;
+    int extra = 0;
 
     if (len == 0) return;
     if (kbnum) {
 	if (kbnumval > 1) {
 	    extra = kbnumval - 1;
-	    putlen = len + extra;
 	}
 	reset_kbnum();
     }
@@ -279,7 +277,6 @@ static void handle_input_string(const char *input, unsigned int len)
         Stringncat(keybuf, input, len);
     }                      
     keyboard_pos += len;
-    iput(putlen);
 }
 
 
@@ -345,7 +342,6 @@ struct Value *handle_dokey_command(String *args, int offset)
 static int dokey_newline(void)
 {
     reset_outcount(NULL);
-    inewline();
     /* We might be in the middle of a macro (^M -> /dokey newline) now,
      * so we can't process the input now, or weird things will happen with
      * current_command and mecho.  So we just set a flag and wait until
@@ -374,11 +370,10 @@ int do_kbdel(int place)
     if (place >= 0 && place < keyboard_pos) {
         Stringcpy(scratch, keybuf->data + keyboard_pos);
         SStringcat(Stringtrunc(keybuf, place), CS(scratch));
-        idel(place);
+        keyboard_pos = place;
     } else if (place > keyboard_pos && place <= keybuf->len) {
         Stringcpy(scratch, keybuf->data + place);
         SStringcat(Stringtrunc(keybuf, keyboard_pos), CS(scratch));
-        idel(place);
     } else {
         dobell(1);
     }
@@ -445,10 +440,6 @@ int handle_input_line(void)
             oputs("% No match.");
             return 0;
         }
-        SStringcpy(keybuf, CS(line));
-        iput(keyboard_pos = keybuf->len);
-        inewline();
-        Stringtrunc(keybuf, keyboard_pos = 0);
     } else
         line = scratch;
 
