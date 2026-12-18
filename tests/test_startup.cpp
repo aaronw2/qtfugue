@@ -4,6 +4,7 @@
 // The window as tf starts with a .tfrc.  A program of its own: tf's engine
 // runs once per process, and test_gui runs it already.
 
+#include "core/paths.h"
 #include "engine/engine.h"
 #include "ui/mainwindow.h"
 
@@ -32,7 +33,7 @@ void TestStartup::initTestCase()
     QStandardPaths::setTestModeEnabled(true);
     QCoreApplication::setOrganizationName(QStringLiteral("QtFugueTest"));
     QCoreApplication::setApplicationName(QStringLiteral("QtFugueStartupTest"));
-    QSettings().clear();
+    AppSettings().clear();
 }
 
 // The status line shows the world tf connects to from the .tfrc at startup,

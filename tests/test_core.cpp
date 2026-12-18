@@ -4,6 +4,7 @@
 // The parts with no window: highlight rules as tf commands, input formats,
 // the saved output history.
 
+#include "core/paths.h"
 #include "core/highlightrule.h"
 #include "core/inputformat.h"
 #include "core/inputhistory.h"
@@ -42,6 +43,7 @@ private slots:
     void parseNotHighlights();
     void rewriteTfrcLine();
     void tfrcFileSave();
+    void configFolder();
     void tfrcFileRefusesChanged();
     void rulesSaved();
     void links_data();
@@ -89,7 +91,7 @@ void TestCore::initTestCase()
     QDir(Scrollback::directory()).removeRecursively();
     // test_gui shares these folders, and types into tf's own tab
     QDir(InputHistory::directory()).removeRecursively();
-    QSettings().clear();
+    AppSettings().clear();
 }
 
 void TestCore::colorNames()
@@ -292,6 +294,77 @@ static QByteArray readAll(const QString &path)
     return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
 }
 
+// QtFugue's configuration folder: its settings file, settings copied from
+// Qt's own place once, its tfrc read before ~/.tfrc, and a ~/.tfrc copied
+// there by the first save.
+void TestCore::configFolder()
+{
+#ifndef Q_OS_WIN
+    QVERIFY2(Paths::configDir().endsWith(QLatin1String("/qtfuguetest")), qPrintable(Paths::configDir()));
+#endif
+    QCOMPARE(AppSettings().fileName(), Paths::settingsFile());
+    QVERIFY(Paths::tfrc().startsWith(Paths::configDir()));
+
+    // settings Qt kept in its own place are copied, once
+    QFile::remove(Paths::settingsFile());
+    {
+        QSettings old;
+        old.setValue(QStringLiteral("migrate/x"), 5);
+    }
+    Paths::migrateSettings();
+    QCOMPARE(AppSettings().value(QStringLiteral("migrate/x")).toInt(), 5);
+    AppSettings().setValue(QStringLiteral("migrate/x"), 6);
+    QSettings().setValue(QStringLiteral("migrate/x"), 7);
+    Paths::migrateSettings();
+    QCOMPARE(AppSettings().value(QStringLiteral("migrate/x")).toInt(), 6);
+    QSettings().clear();
+    AppSettings().remove(QStringLiteral("migrate"));
+
+    // QtFugue's tfrc comes before ~/.tfrc
+    QDir().mkpath(Paths::configDir());
+    {
+        QFile f(Paths::tfrc());
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("; QtFugue's\n");
+    }
+    QCOMPARE(TfrcFile::defaultPath(), Paths::tfrc());
+    QFile::remove(Paths::tfrc());
+    QVERIFY(TfrcFile::defaultPath() != Paths::tfrc());
+
+    // the first save puts the file, changed, in QtFugue's folder
+    QTemporaryDir dir;
+    const QString home = dir.filePath(QStringLiteral(".tfrc"));
+    const QString mine = dir.filePath(QStringLiteral("config/qtfugue/tfrc"));
+    const QByteArray original = "/def -p1 -F -aCred -mregexp -t'^\\[OOC\\]'\n";
+    {
+        QFile f(home);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(original);
+    }
+    QFile::setPermissions(home, QFile::ReadOwner | QFile::WriteOwner);
+    TfrcFile tfrc;
+    QVERIFY(tfrc.load(home));
+    tfrc.setSaveTo(mine);
+    QCOMPARE(tfrc.savePath(), mine);
+    QList<HighlightRule> rules = tfrc.highlights();
+    QCOMPARE(rules.size(), 1);
+    rules[0].foreground = 2;
+    QStringList cmds;
+    QString error;
+    QVERIFY2(tfrc.save(rules, &cmds, &error), qPrintable(error));
+    QCOMPARE(tfrc.path(), mine);
+    {
+        QFile f(home);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QCOMPARE(f.readAll(), original);	// left to terminal tf
+    }
+    QVERIFY(!QFile::exists(home + QStringLiteral(".qtfugue-backup")));
+    QCOMPARE(QFileInfo(mine).permissions() & (QFile::ReadGroup | QFile::ReadOther), QFile::Permissions());
+    TfrcFile again;
+    QVERIFY(again.load(mine));
+    QCOMPARE(again.highlights().value(0).foreground, 2);
+}
+
 void TestCore::tfrcFileSave()
 {
     QTemporaryDir dir;
@@ -399,10 +472,10 @@ void TestCore::rulesSaved()
     r.part = 3;
     r.world = QStringLiteral("beta");
     {
-        QSettings s;
+        AppSettings s;
         Highlights::save(s, {r, r});
     }
-    QSettings s;
+    AppSettings s;
     const auto back = Highlights::load(s);
     QCOMPARE(back.size(), 2);
     QVERIFY(back.at(1) == r);
@@ -546,7 +619,7 @@ void TestCore::compose()
     f.spoof = QStringLiteral("@emit {text}");
     QCOMPARE(f.compose(InputFormats::Spoof, QString(), QStringLiteral("x")), QStringLiteral("@emit x"));
 
-    QSettings s;
+    AppSettings s;
     f.limit = 2000;
     f.save(s);
     QVERIFY(InputFormats::load(s) == f);
@@ -1054,7 +1127,7 @@ void TestCore::addworldWrite()
 
 void TestCore::worldsSaved()
 {
-    QSettings s;
+    AppSettings s;
     WorldDef mine;
     mine.name = "Mine";
     mine.host = "h";
@@ -1212,7 +1285,7 @@ void TestCore::macroDefinition()
     other.stopWords = "(unclosed";
     QVERIFY(CommandMacros::problem({other}, 0).contains("(unclosed"));
     // kept in the settings
-    QSettings s;
+    AppSettings s;
     m.delay = 2.5;
     m.onButtonBar = true;
     CommandMacros::save(s, {m, other});

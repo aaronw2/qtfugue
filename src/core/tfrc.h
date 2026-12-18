@@ -27,12 +27,18 @@ QString purgeCommand(const QString &line);
 
 class TfrcFile {
 public:
-    // The file tf reads at startup: ~/.tfrc, ~/tfrc, ./.tfrc or ./tfrc,
-    // the first that exists; empty when none does.
+    // The file QtFugue has tf read at startup: QtFugue's own tfrc
+    // (Paths::tfrc()), else ~/.tfrc, ~/tfrc, ./.tfrc or ./tfrc, the first
+    // that exists; empty when none does.
     static QString defaultPath();
 
     bool load(const QString &path);
     QString path() const { return m_path; }
+    // Where saves go, when not to the file read: the first save writes the
+    // file, changed, there (the one read is left as it is), and from then
+    // on path() is that one.
+    void setSaveTo(const QString &path) { m_saveTo = path; }
+    QString savePath() const { return m_saveTo.isEmpty() ? m_path : m_saveTo; }
     bool exists() const { return m_loaded; }
 
     // the highlights in the file, with inTfrc and tfrcLine set
@@ -59,6 +65,7 @@ private:
                QString *error);
 
     QString m_path;
+    QString m_saveTo;
     bool m_loaded = false;
     QByteArray m_original;	// the file as read
     QStringList m_lines;	// without line ends

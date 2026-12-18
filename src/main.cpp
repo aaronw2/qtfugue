@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "engine/engine.h"
+#include "core/paths.h"
 #include "core/tfrc.h"
 #include "ui/mainwindow.h"
 
@@ -35,6 +36,7 @@ int main(int argc, char *argv[])
     QApplication::setApplicationName(QStringLiteral("QtFugue"));
     QApplication::setOrganizationName(QStringLiteral("QtFugue"));
     QApplication::setApplicationVersion(QStringLiteral(QTFUGUE_VERSION));
+    Paths::migrateSettings();
 
     QCommandLineParser parser;
     parser.setApplicationDescription(QStringLiteral("TinyFugue with a Qt interface"));
@@ -44,7 +46,8 @@ int main(int argc, char *argv[])
                               QStringLiteral("Use <dir> as tf's library directory."),
                               QStringLiteral("dir"));
     QCommandLineOption fileOpt(QStringList{QStringLiteral("f"), QStringLiteral("config")},
-                               QStringLiteral("Load <file> instead of ~/.tfrc (\"\" for none)."),
+                               QStringLiteral("Load <file> instead of QtFugue's tfrc or ~/.tfrc "
+                                              "(\"\" for none)."),
                                QStringLiteral("file"));
     QCommandLineOption noConnectOpt(QStringList{QStringLiteral("n"), QStringLiteral("no-connect")},
                                     QStringLiteral("Don't connect to the first world at startup."));
@@ -63,13 +66,22 @@ int main(int argc, char *argv[])
 
     Engine engine;
     MainWindow window(&engine);
-    // the .tfrc tf will load (none with --config "")
-    if (!parser.isSet(fileOpt))
-        window.setTfrcPath(TfrcFile::defaultPath());
-    else if (!parser.value(fileOpt).isEmpty())
-        window.setTfrcPath(QFileInfo(parser.value(fileOpt)).absoluteFilePath());
+    // The tfrc tf will load: QtFugue's own (in its configuration folder),
+    // else ~/.tfrc as terminal tf reads it; the first save from the Worlds
+    // or Highlights dialog puts a ~/.tfrc, changed, in QtFugue's folder, and
+    // leaves ~/.tfrc to terminal tf.  --config names one to use in place
+    // (none with --config "").
+    QString config;
+    if (!parser.isSet(fileOpt)) {
+        config = TfrcFile::defaultPath();
+        window.setTfrcPath(config, Paths::tfrc());
+    } else {
+        config = parser.value(fileOpt);
+        if (!config.isEmpty())
+            window.setTfrcPath(QFileInfo(config).absoluteFilePath());
+    }
     window.show();
-    engine.start(libDir, parser.isSet(fileOpt) ? parser.value(fileOpt) : QString(),
+    engine.start(libDir, parser.isSet(fileOpt) || !config.isEmpty() ? config : QString(),
                  !parser.isSet(noConnectOpt));
     return app.exec();
 }

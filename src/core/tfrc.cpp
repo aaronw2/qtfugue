@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "tfrc.h"
+#include "paths.h"
 
 #include <QDir>
 #include <QFile>
@@ -322,7 +323,7 @@ QString TfDef::purgeCommand(const QString &line)
 QString TfrcFile::defaultPath()
 {
     const QString home = QDir::homePath();
-    for (const QString &p : {home + QStringLiteral("/.tfrc"), home + QStringLiteral("/tfrc"),
+    for (const QString &p : {Paths::tfrc(), home + QStringLiteral("/.tfrc"), home + QStringLiteral("/tfrc"),
                              QStringLiteral("./.tfrc"), QStringLiteral("./tfrc")}) {
         if (QFileInfo(p).isFile())
             return QFileInfo(p).absoluteFilePath();
@@ -450,6 +451,24 @@ bool TfrcFile::write(const QStringList &lines, const QList<bool> &removed, const
     const QByteArray bytes = text.toUtf8();
 
     const QFile::Permissions perms = QFileInfo(m_path).permissions();
+    const QString target = savePath();
+    if (target != m_path) {
+        // a copy elsewhere: the file read stays as it is, so needs no backup
+        if (!QDir().mkpath(QFileInfo(target).absolutePath())) {
+            *error = QObject::tr("Couldn't make the folder %1.")
+                         .arg(QDir::toNativeSeparators(QFileInfo(target).absolutePath()));
+            return false;
+        }
+        QSaveFile f(target);
+        // with the permissions of the file read (it may hold passwords)
+        if (!f.open(QIODevice::WriteOnly) || !f.setPermissions(perms)
+            || f.write(bytes) != bytes.size() || !f.commit()) {
+            *error = QObject::tr("Couldn't write %1: %2").arg(QDir::toNativeSeparators(target), f.errorString());
+            return false;
+        }
+        load(target);
+        return true;
+    }
     // the file as it was, with its permissions (it may hold passwords)
     const QString backup = m_path + QStringLiteral(".qtfugue-backup");
     {

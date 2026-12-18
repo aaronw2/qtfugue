@@ -28,8 +28,13 @@ class MainWindow : public QMainWindow {
     Q_OBJECT
 public:
     explicit MainWindow(Engine *engine, QWidget *parent = nullptr);
-    // the .tfrc tf loaded, whose highlights the Highlights dialog shows
-    void setTfrcPath(const QString &path) { m_tfrcPath = path; }
+    // the .tfrc tf loaded, whose highlights the Highlights dialog shows;
+    // saveTo: where saves to it go, when not back into it (TfrcFile::setSaveTo)
+    void setTfrcPath(const QString &path, const QString &saveTo = QString())
+    {
+        m_tfrcPath = path;
+        m_tfrcSaveTo = saveTo;
+    }
     void editHighlights();
     void editWorlds();
     void setStatusLine(int row, int rows, const StyledLine &line);
@@ -88,6 +93,7 @@ private:
     InputFormats m_formats;
     QList<HighlightRule> m_rules;	// QtFugue's own; the .tfrc's are read when needed
     QString m_tfrcPath;
+    QString m_tfrcSaveTo;
     QList<CommandButton> m_buttons;
     QToolBar *m_buttonBar = nullptr;
     QList<CommandMacro> m_macros;

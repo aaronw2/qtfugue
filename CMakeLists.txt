@@ -72,6 +72,7 @@ qt_add_library(qtfugue_app STATIC
     src/core/inputhistory.cpp src/core/inputhistory.h
     src/core/links.cpp src/core/links.h
     src/core/passwordstore.cpp src/core/passwordstore.h
+    src/core/paths.cpp src/core/paths.h
     src/core/scrollback.cpp src/core/scrollback.h
     src/core/spellchecker.cpp src/core/spellchecker.h
     src/core/tfrc.cpp src/core/tfrc.h

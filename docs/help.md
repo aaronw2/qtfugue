@@ -29,11 +29,19 @@ For tf's own commands, choose **Help › tf Help** or type `/help` in the
 ## Getting started
 
 When it starts, QtFugue loads tf's macro library, then your `.tfrc`, if
-you have one. It looks for one in this order: `~/.tfrc`, `~/tfrc`, then
-`.tfrc` or `tfrc` in the current folder. On Windows, `~` is your user
-folder, for example `C:\Users\you`. Like terminal tf, QtFugue connects to
-the first world your `.tfrc` defines, unless you start it with
-`--no-connect`.
+you have one. It looks first for its own, `tfrc` in its configuration
+folder (see [Where QtFugue keeps things](#where-qtfugue-keeps-things)).
+Without one, it reads the one terminal tf reads: `~/.tfrc`, `~/tfrc`,
+then `.tfrc` or `tfrc` in the current folder. On Windows, `~` is your
+user folder, for example `C:\Users\you`. Like terminal tf, QtFugue
+connects to the first world your `.tfrc` defines, unless you start it
+with `--no-connect`.
+
+The first time you save a world or highlight in a `~/.tfrc`, QtFugue
+saves the changed file as its own `tfrc` and uses that from then on. Your
+`~/.tfrc` stays as it was, for terminal tf. To share one file with
+terminal tf instead, put `/load ~/.tfrc` in QtFugue's `tfrc` (the worlds
+and highlights in it can then only be changed by hand).
 
 To add a world, choose **Options › Worlds...** (see [Worlds](#worlds)).
 
@@ -397,19 +405,26 @@ qtfugue [--libdir DIR] [--config FILE] [--no-connect]
 | Option                | Does                                                  |
 |-----------------------|-------------------------------------------------------|
 | `-L`, `--libdir DIR`  | Use DIR as tf's library folder (where `stdlib.tf` is) |
-| `-f`, `--config FILE` | Load FILE instead of `~/.tfrc`; `""` for none         |
+| `-f`, `--config FILE` | Load FILE instead of the `tfrc`; `""` for none        |
 | `-n`, `--no-connect`  | Don't connect to the first world at startup           |
 | `-h`, `--help`        | List the options                                      |
 | `-v`, `--version`     | Show the version                                      |
 
 ## Where QtFugue keeps things
 
-**Settings** (worlds, highlights, buttons, macros, input formats,
-spelling, open tabs):
+**Configuration folder**: QtFugue's settings (worlds, highlights,
+buttons, macros, input formats, spelling, open tabs), and its own `tfrc`
+if it has one.
 
-- Linux: `~/.config/QtFugue/QtFugue.conf`
-- Windows: the registry, under `HKEY_CURRENT_USER\Software\QtFugue\QtFugue`
-- macOS: `~/Library/Preferences/com.qtfugue.QtFugue.plist`
+| System  | Folder                                         | Settings file  |
+|---------|------------------------------------------------|----------------|
+| Linux   | `~/.config/qtfugue` (or `$XDG_CONFIG_HOME/qtfugue`) | `qtfugue.conf` |
+| Windows | `%APPDATA%\QtFugue\QtFugue`                     | `qtfugue.ini`  |
+| macOS   | `~/Library/Preferences/qtfugue`                | `qtfugue.conf` |
+
+Earlier versions kept settings in `~/.config/QtFugue/QtFugue.conf` (in
+the registry on Windows). The first time this version starts, it copies
+them into its settings file, and leaves the old ones where they were.
 
 **Data folder**:
 
@@ -426,7 +441,8 @@ The data folder holds:
 | `dictionary.txt`   | words you added to the dictionary, one per line       |
 | `dictionaries/`    | Hunspell dictionaries you installed yourself          |
 
-Your `.tfrc` is never changed except when you save a highlight in it.
+A `.tfrc` is only changed when you save a world or highlight in it, and
+a `~/.tfrc` not even then (see [Getting started](#getting-started)).
 
 ## Quitting
 

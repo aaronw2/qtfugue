@@ -10,6 +10,7 @@
 #include "worldsdialog.h"
 #include "macrosdialog.h"
 #include "core/passwordstore.h"
+#include "core/paths.h"
 #include "core/spellchecker.h"
 #include "core/tfrc.h"
 #include "worldtab.h"
@@ -71,7 +72,7 @@ MainWindow::MainWindow(Engine *engine, QWidget *parent)
     connect(m_engine, &Engine::statusChanged, this, &MainWindow::setStatusLine);
 
     {
-        QSettings s;
+        AppSettings s;
         m_formats = InputFormats::load(s);
         m_rules = Highlights::load(s);
         m_buttons = CommandButtons::load(s);
@@ -83,7 +84,7 @@ MainWindow::MainWindow(Engine *engine, QWidget *parent)
     applyStatusStyle();
     m_spell = new SpellChecker(this);
     if (SpellChecker::builtIn())
-        m_spell->load(QSettings().value(QStringLiteral("spelling/language")).toString());
+        m_spell->load(AppSettings().value(QStringLiteral("spelling/language")).toString());
 
     m_console = new WorldTab(QString(), &m_style, &m_formats, m_tabs);
     if (SpellChecker::builtIn())
@@ -290,7 +291,7 @@ void MainWindow::createMenus()
 void MainWindow::setSpellCheckAsYouType(bool on)
 {
     m_spellAsYouType = on;
-    QSettings().setValue(QStringLiteral("spelling/asYouType"), on);
+    AppSettings().setValue(QStringLiteral("spelling/asYouType"), on);
     m_console->setSpellCheckAsYouType(on);
     for (WorldTab *tab : std::as_const(m_worldTabs))
         tab->setSpellCheckAsYouType(on);
@@ -364,7 +365,7 @@ void MainWindow::chooseDictionary(const QString &language)
             m_spell->load(before);
         return;
     }
-    QSettings().setValue(QStringLiteral("spelling/language"), language);
+    AppSettings().setValue(QStringLiteral("spelling/language"), language);
 }
 
 void MainWindow::runCommand(const QString &command)
@@ -612,7 +613,7 @@ void MainWindow::saveSession()
         if (tab && tab != m_console)
             worlds << tab->world();
     }
-    QSettings s;
+    AppSettings s;
     s.setValue(QStringLiteral("session/worlds"), worlds);
     const auto *cur = currentTab();
     s.setValue(QStringLiteral("session/current"), cur ? cur->world() : QString());
@@ -620,7 +621,7 @@ void MainWindow::saveSession()
 
 void MainWindow::restoreSession()
 {
-    QSettings s;
+    AppSettings s;
     const QStringList worlds = s.value(QStringLiteral("session/worlds")).toStringList();
     const QString current = s.value(QStringLiteral("session/current")).toString();
     for (const QString &w : worlds)
@@ -641,8 +642,9 @@ void MainWindow::editHighlights()
 {
     TfrcFile tfrc;
     tfrc.load(m_tfrcPath);
+    tfrc.setSaveTo(m_tfrcSaveTo);
     HighlightDialog dlg(tfrc.highlights() + m_rules, m_worlds, &m_style,
-                        tfrc.exists() ? tfrc.path() : QString(), this);
+                        tfrc.exists() ? tfrc.savePath() : QString(), this);
     dlg.setApplier([this, &dlg, &tfrc](const QList<HighlightRule> &rules) {
         QList<HighlightRule> saved;
         if (!saveHighlights(&tfrc, rules, &saved))
@@ -669,6 +671,7 @@ bool MainWindow::saveHighlights(TfrcFile *tfrc, const QList<HighlightRule> &rule
             QMessageBox::warning(this, tr("Highlights"), error);
             return false;
         }
+        m_tfrcPath = tfrc->path();	// moved, if this was the first save
     } else if (!theirs.isEmpty()) {
         QMessageBox::warning(this, tr("Highlights"), tr("There is no .tfrc to save rules in."));
         return false;
@@ -676,7 +679,7 @@ bool MainWindow::saveHighlights(TfrcFile *tfrc, const QList<HighlightRule> &rule
     for (const QString &c : std::as_const(tfCommands))
         runCommand(c);
     m_rules = mine;
-    QSettings s;
+    AppSettings s;
     Highlights::save(s, m_rules);
     applyHighlights();
     *saved = tfrc->highlights() + m_rules;
@@ -693,7 +696,7 @@ void MainWindow::editMacros()
     m_macros = dlg.macros();
     for (CommandMacro &m : m_macros)
         m.name = m.name.trimmed();
-    QSettings s;
+    AppSettings s;
     CommandMacros::save(s, m_macros);
     rebuildMacros();
     for (const CommandMacro &m : std::as_const(m_macros))
@@ -867,7 +870,7 @@ void MainWindow::applyStatusStyle()
 
 void MainWindow::startWorlds()
 {
-    QSettings s;
+    AppSettings s;
     const QHash<QString, Worlds::Options> options = Worlds::allOptions(s);
     QSet<QString> verify;
     for (auto it = options.constBegin(); it != options.constEnd(); ++it) {
@@ -903,7 +906,7 @@ void MainWindow::startWorlds()
 QList<WorldDef> MainWindow::worldsToEdit(const TfrcFile &tfrc) const
 {
     QList<WorldDef> theirs = tfrc.worlds();
-    QSettings s;
+    AppSettings s;
     Worlds::loadOptions(s, &theirs);
     QList<WorldDef> all = theirs + m_ownWorlds;
     for (WorldDef &w : all) {
@@ -922,8 +925,9 @@ void MainWindow::editWorlds()
 {
     TfrcFile tfrc;
     tfrc.load(m_tfrcPath);
+    tfrc.setSaveTo(m_tfrcSaveTo);
     QList<WorldDef> shown = worldsToEdit(tfrc);
-    WorldsDialog dlg(shown, &m_style, tfrc.exists() ? tfrc.path() : QString(), this);
+    WorldsDialog dlg(shown, &m_style, tfrc.exists() ? tfrc.savePath() : QString(), this);
     dlg.setApplier([this, &dlg, &tfrc, &shown](const QList<WorldDef> &worlds) {
         if (!saveWorlds(&tfrc, shown, worlds))
             return false;
@@ -974,7 +978,9 @@ bool MainWindow::saveWorlds(TfrcFile *tfrc, const QList<WorldDef> &before, const
         QMessageBox::warning(this, tr("Worlds"), error);
         return false;
     }
-    QSettings s;
+    if (tfrc->exists())
+        m_tfrcPath = tfrc->path();	// moved, if this was the first save
+    AppSettings s;
     Worlds::save(s, worlds);
     m_ownWorlds = mine;
     for (WorldDef &w : m_ownWorlds)
@@ -1023,7 +1029,7 @@ void MainWindow::editInputFormats()
     if (dlg.exec() != QDialog::Accepted)
         return;
     m_formats = dlg.formats();
-    QSettings s;
+    AppSettings s;
     m_formats.save(s);
     m_console->formatsChanged();
     for (WorldTab *tab : std::as_const(m_worldTabs))
@@ -1036,7 +1042,7 @@ void MainWindow::editButtons()
     if (dlg.exec() != QDialog::Accepted)
         return;
     m_buttons = dlg.buttons();
-    QSettings s;
+    AppSettings s;
     CommandButtons::save(s, m_buttons);
     rebuildButtonBar();
     m_buttonBar->setVisible(true);

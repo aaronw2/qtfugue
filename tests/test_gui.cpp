@@ -5,6 +5,7 @@
 // tab, highlights from a config file, the new-text marker.  Set
 // QTFUGUE_SCREENSHOT=<file.png> to save a picture of the window.
 
+#include "core/paths.h"
 #include "engine/engine.h"
 #include "core/scrollback.h"
 #include "core/spellchecker.h"
@@ -85,7 +86,7 @@ void TestGui::initTestCase()
     QCoreApplication::setOrganizationName(QStringLiteral("QtFugueTest"));
     QCoreApplication::setApplicationName(QStringLiteral("QtFugueTest"));
     QDir(Scrollback::directory()).removeRecursively();
-    QSettings().clear();
+    AppSettings().clear();
 }
 
 static void typeLine(WorldTab *tab, const QString &text)
@@ -400,7 +401,7 @@ void TestGui::tfrcHighlights()
                                      "/load stdlib.tf\n"));
     QVERIFY(QFile::exists(path + QStringLiteral(".qtfugue-backup")));
     // and QtFugue's own settings didn't get a copy
-    QSettings s;
+    AppSettings s;
     QCOMPARE(Highlights::load(s).size(), 0);
 }
 
@@ -565,8 +566,8 @@ void TestGui::spelling()
         dic.write(words);
     }
     qputenv("DICPATH", QFile::encodeName(dir.path()));
-    QSettings().setValue(QStringLiteral("spelling/language"), QStringLiteral("tt_TT"));
-    QSettings().remove(QStringLiteral("spelling/asYouType"));
+    AppSettings().setValue(QStringLiteral("spelling/language"), QStringLiteral("tt_TT"));
+    AppSettings().remove(QStringLiteral("spelling/asYouType"));
 
     Engine engine;	// not started: only the window is tested
     MainWindow window(&engine);
@@ -604,7 +605,7 @@ void TestGui::spelling()
     asYouType->setChecked(false);
     QVERIFY(marked(tab).isEmpty());
     QVERIFY(!tab->spellCheckAsYouType());
-    QCOMPARE(QSettings().value(QStringLiteral("spelling/asYouType")).toBool(), false);
+    QCOMPARE(AppSettings().value(QStringLiteral("spelling/asYouType")).toBool(), false);
     asYouType->setChecked(true);
     QCOMPARE(marked(tab).size(), 1);
 
@@ -613,7 +614,7 @@ void TestGui::spelling()
         if (a->data().toString() == QStringLiteral("uu_UU"))
             a->trigger();
     QVERIFY(marked(tab).isEmpty());
-    QCOMPARE(QSettings().value(QStringLiteral("spelling/language")).toString(), QStringLiteral("uu_UU"));
+    QCOMPARE(AppSettings().value(QStringLiteral("spelling/language")).toString(), QStringLiteral("uu_UU"));
     qunsetenv("DICPATH");
 }
 
@@ -621,8 +622,8 @@ void TestGui::spelling()
 // QtFugue's settings, SSL and certificate checking.
 void TestGui::worlds()
 {
-    QSettings().remove(QStringLiteral("worlds"));
-    QSettings().remove(QStringLiteral("worldOptions"));
+    AppSettings().remove(QStringLiteral("worlds"));
+    AppSettings().remove(QStringLiteral("worldOptions"));
     QTemporaryDir dir;
     const QString path = dir.filePath(QStringLiteral(".tfrc"));
     {
@@ -678,7 +679,7 @@ void TestGui::worlds()
     QFile f(path);
     QVERIFY(f.open(QIODevice::ReadOnly));
     QCOMPARE(f.readAll(), QByteArray("/addworld -x taps example.org 2069\n"));
-    QSettings s;
+    AppSettings s;
     const QList<WorldDef> mine = Worlds::load(s);
     QCOMPARE(mine.size(), 1);
     QCOMPARE(mine.at(0).name, QStringLiteral("newmud"));
@@ -696,8 +697,8 @@ void TestGui::worlds()
     });
     window.editWorlds();
     QCOMPARE(count, 2);
-    QSettings().remove(QStringLiteral("worlds"));
-    QSettings().remove(QStringLiteral("worldOptions"));
+    AppSettings().remove(QStringLiteral("worlds"));
+    AppSettings().remove(QStringLiteral("worldOptions"));
 }
 
 // tf's status line shows under the tabs, a row for each of tf's.
@@ -734,7 +735,7 @@ void TestGui::statusLine()
 // on the button bar, runs in the current tab, and stops at a stop word.
 void TestGui::macros()
 {
-    QSettings().remove(QStringLiteral("macros"));
+    AppSettings().remove(QStringLiteral("macros"));
     Engine engine;	// not started: lines come from the signal
     MainWindow window(&engine);
     window.show();
@@ -757,7 +758,7 @@ void TestGui::macros()
     window.findChild<QAction *>(QStringLiteral("editMacros"))->trigger();
     QVERIFY(!delayUsable);	// nothing selected
     QVERIFY(!problem.isEmpty());
-    QSettings s;
+    AppSettings s;
     QCOMPARE(CommandMacros::load(s).size(), 1);
 
     auto *menu = window.findChild<QMenu *>(QStringLiteral("macroMenu"));
@@ -801,7 +802,7 @@ void TestGui::macros()
     for (int i = 0; i < tabs->count(); ++i)
         QVERIFY(qobject_cast<WorldTab *>(tabs->widget(i))->world() != QStringLiteral("mud"));
     QVERIFY(!stop->isEnabled());
-    QSettings().remove(QStringLiteral("macros"));
+    AppSettings().remove(QStringLiteral("macros"));
 }
 
 QTEST_MAIN(TestGui)
