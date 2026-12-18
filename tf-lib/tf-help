@@ -1481,8 +1481,8 @@ ftime()
   commands begin with "/", and functions end with "()".  A name with omitted 
   punctuation will usually match the same topic (e.g., "[1m/def[22;0m" and "[1mdef[22;0m" both 
   match the /def command topic), but sometime will match a different topic 
-  (e.g., "[1m%MAIL[22;0m" matches the MAIL variable topic, but "[1mMAIL[22;0m" matches the MAIL 
-  hook topic).  There are also (sub)topics for various tf syntax constructions 
+  (e.g., "[1m%SHELL[22;0m" matches the SHELL variable topic, but "[1mSHELL[22;0m" matches the 
+  SHELL hook topic).  There are also (sub)topics for various tf syntax constructions 
   such as "[1m%{}[22;0m" and "[1m$()[22;0m".  
 
   For [1m/help[22;0m to work, the [1mvariable[22;0m [1m%TFHELP[22;0m must contain the name of the 
@@ -1610,12 +1610,6 @@ ftime()
   [1m/hook[22;0m <[4mevent[24m>[ <[4mpattern[24m>] [=<[4mresponse[24m>]
   is equivalent to
   [1m/def[22;0m [1m-h[22;0m"<[4mevent[24m>[ <[4mpattern[24m>]" [=<[4mresponse[24m>]. 
-
-  Example: 
-
-    [1m/hook[22;0m MAIL = [1m/sh[22;0m mutt
-
-  will automatically invoke "mutt" to read mail when it arrives.  
 
   See: [1mhooks[22;0m, [1mmacros[22;0m, [1mevaluation[22;0m, [1mpatterns[22;0m, [1m/def[22;0m, [1m/unhook[22;0m 
 
@@ -5449,11 +5443,6 @@ Information functions
 #nlog
 #nlog()
   [1mnlog[22m()  (int) Number of open log files.  
-#nmail
-#nmail()
-  [1mnmail[22m() 
-          (int) Number of monitored mail files containing unread mail.  See 
-          [1mmail[22;0m.  
 #nread
 #nread()
   [1mnread[22m() 
@@ -5829,9 +5818,6 @@ hooks
     LOG         file              '% [1mLogging[22;0m to file <[4mfile[24m>'
 #LOGIN
     LOGIN       world             ([1mautomatic login[22;0m)
-#MAIL
-    MAIL        file            A '% You have new mail in <[4mfile[24m>.'
-                                  (See: [1mmail[22;0m).
 #MORE
     MORE                          '[1m--More--[22;0m' (reverse bold)
 #NOMACRO
@@ -5980,7 +5966,6 @@ topics
     [1mexpressions[22;0m   math and string operations
     [1mtriggers[22;0m      automatic command execution based on incoming text
    *[1mhooks[22;0m         automatic command execution based on tf events
-   +[1mmail[22;0m          mail checking
     [1mlibrary[22;0m       macros and variables in stdlib.tf
    *[1mtools[22;0m         extra commands in tools.tf
     [1mutilities[22;0m     useful extra command files
@@ -6906,45 +6891,6 @@ macros
 
   See also: [1mtriggers[22;0m, [1mgags[22;0m, [1mhilites[22;0m, [1mhooks[22;0m 
 
-&mail
-&mail check
-&mail checking
-
-mail checking
-
-  If [1m%{maildelay}[22;0m is nonzero, TF will check for mail every [1m%{maildelay}[22;0m 
-  seconds.  TF checks for mail in each file in the space-separated list of 
-  files in the [1m%{TFMAILPATH}[22;0m [1mvariable[22;0m (literal spaces in TFMAILPATH may be 
-  quoted by preceeding them with a backslash).  If [1m%{TFMAILPATH}[22;0m is not set, 
-  TF will check in the single file named by the [1m%{MAIL}[22;0m [1mvariable[22;0m.  
-
-  TF considers a mailfile to have unread mail if the file has been written 
-  more recently than it has been read.  When this changes for any of the 
-  monitored files, TF updates the mail indicator on the [1mstatus line[22;0m (actually, 
-  the "@mail" [1mstatus[22;0m).  When TF determines that a mailfile contains new mail, 
-  it calls the [1mMAIL hook[22;0m, which by default prints "You have new mail".  If a 
-  mailfile is not empty the [4mfirst[24m time TF checks it, TF just prints "You have 
-  mail" without calling the [1mMAIL hook[22;0m.  
-
-  If an error occurs while checking any file, an error message will be 
-  displayed only once, until that error clears up (or changes to a different 
-  error), but TF will continue to check that file.  To disable checking, even 
-  after an error, you must remove the file from [1m%{TFMAILPATH}[22;0m or [1m%{MAIL}[22;0m.  
-
-  The [1mnmail()[22;0m [1mfunction[22;0m returns the number of monitored mail files containing 
-  unread mail.  
-
-  MAIL and/or MAILPATH variables are usually set in the environment before [1mTF[22;0m 
-  starts.  If [1m%{MAIL}[22;0m is not set when TF starts, TF will try to set it to the 
-  name of the system mail directory plus your user name (if the system mail 
-  directory was defined when TF was installed).  If MAILPATH (which uses ":" 
-  as a delimiter) is set when TF starts, it is transferred to [1m%{TFMAILPATH}[22;0m 
-  (which uses space as a delimiter).  
-
-  See: [1mnmail()[22;0m, [1mvariables[22;0m, [1mspecial variables[22;0m, [1m/set[22;0m, [1mmailing list[22;0m.  
-
-&majordomo
-&listserv
 &mail list
 &mailing list
 
@@ -8850,9 +8796,6 @@ Special global variables
           use its value instead of the value from the terminal driver.  See 
           [1m%COLUMNS[22;0m, [1mlines()[22;0m.  
 
-#%MAIL
-  [1mMAIL[22m    The name of a file which TF may check for mail.  See: [1mmail[22;0m.  
-
 #SHELL
 #%SHELL
   [1mSHELL[22m   Shell used by [1m/sh[22;0m and [1m/quote[22;0m !.  This is usually inherited from the 
@@ -8892,13 +8835,6 @@ Special global variables
           The name of the library file loaded at [1mstartup[22;0m.  This can be set in 
           the environment before starting TF, to load from an alternate 
           library file.  
-
-#MAILPATH
-#TFMAILPATH
-#%TFMAILPATH
-  [1mTFMAILPATH[22m 
-          A space-separated list of files which TF may check for mail.  
-          Literal spaces in a filename must be preceded by "\".  See: [1mmail[22;0m.  
 
 #TFPATH
 #%TFPATH
@@ -9212,12 +9148,6 @@ Special global variables
           is received instead of when a timer expires.  The -P option of 
           [1m/quote[22;0m and [1m/repeat[22;0m provides the same feature on a per-process basis. 
           (See: [1mprocesses[22;0m) 
-
-#maildelay
-#%maildelay
-  [1mmaildelay[22m=0:01:00.0 (60 seconds) 
-          (dtime) Delay between mail checks.  Setting this to 0 disables mail 
-          checking.  The file to be checked is named by the [1m%{MAIL}[22;0m [1mvariable[22;0m.  
 
 #matching
 #%matching
@@ -9699,7 +9629,7 @@ status line
   In [1mvisual[22;0m mode, the input and output windows are separated by a status line, 
   which by default looks something like this: 
 
-    [1;7mMore 156[22;27m_[4mWorldName[24m____________(Read)_(Active: [4mn[24m)_(Log)_(Mail)_(Over)_12:34
+    [1;7mMore 156[22;27m_[4mWorldName[24m____________(Read)_(Active: [4mn[24m)_(Log)_(Over)_12:34
 
     * "[1mMore[22;0m" indicates how many [1mmore[22;0m lines of text are waiting to be seen. 
     * "<[4mWorldName[24m>" is the name of the [1mforeground[22;0m [1msocket[22;0m's world.  
@@ -9707,8 +9637,6 @@ status line
     * The "(Active: [4mn[24m)" indicator shows the number of [1msockets[22;0m with unseen 
       text.  
     * "(Log)" indicates that there is one or more [1mlog[22;0m file open.  
-    * "(Mail)" or "Mail [4mn[24m" indicates the number of files named by [1m%MAIL[22;0m or 
-      [1m%MAILPATH[22;0m that contain unread mail.  
     * "(Over)" indicates that typed characters will overstrike instead of 
       insert (that is, [1m%insert[22;0m is off).  
     * The current time is displayed at the right end of the status line.  
@@ -9784,8 +9712,8 @@ Configuring the status area
           field is at the beginning or end of a row, the neighboring pad field 
           (if any) is removed.  
 
-          Example: Remove the @mail field from the status bar: 
-                  /status_rm @mail 
+          Example: Remove the @log field from the status bar: 
+                  /status_rm @log 
 
   /status_add [<[4moptions[24m>] <[4mname[24m>[:<[4mwidth[24m>[:<[4mattributes[24m>]] ...  
           Add status field <[4mname[24m> to the status bar with optional <[4mwidth[24m> and 
@@ -9834,7 +9762,7 @@ Configuring the status area
 
   The default list of status fields is: 
 
-      @more:8:Br :1 @world :1 @read:6 :1 @active:11 :1 @log:5 :1 @mail:6 :1 insert:6 :1 kbnum:4 :1 @clock:5
+      @more:8:Br :1 @world :1 @read:6 :1 @active:11 :1 @log:5 :1 insert:6 :1 kbnum:4 :1 @clock:5
     
 
   There are several types of fields: 
@@ -9869,7 +9797,6 @@ Configuring the status area
           evaluation of the format expression, the [1mcurrent socket[22;0m is the 
           [1msocket[22;0m that became active.  
   @log    Updated when the number of open [1mlog[22;0m files changes.  
-  @mail   Updated when mail arrives (See "[1mmail[22;0m").  
   @clock  Updated every minute, on the minute.  
 
   A field's width determines how many columns it will take up on the screen.  
@@ -9906,7 +9833,7 @@ Configuring the status area
   All this may sound rather complex, so an example might help.  The default 
   value of [1mstatus_fields[22;0m is: 
 
-    @more:8:Br :1 @world :1 @read:6 :1 @active:11 :1 @log:5 :1 @mail:6 :1 insert:6 :1 kbnum:4 :1 @clock:5
+    @more:8:Br :1 @world :1 @read:6 :1 @active:11 :1 @log:5 :1 insert:6 :1 kbnum:4 :1 @clock:5
     
 
   and the corresponding format [1mvariables[22;0m are: 
@@ -9920,10 +9847,6 @@ Configuring the status area
     [1m/set[22;0m status_int_read    [1mnread()[22;0m ? "(Read)" : ""
     [1m/set[22;0m status_int_active  [1mnactive()[22;0m ? [1mpad[22;0m("(Active:",0,[1mnactive()[22;0m,2,")") : ""
     [1m/set[22;0m status_int_log     [1mnlog()[22;0m ? "(Log)" : ""
-    [1m/set[22;0m status_int_mail \
-         ![1mnmail[22;0m() ? "" : \
-         [1mnmail[22;0m()==1 ? "(Mail)" : \
-         [1mpad[22;0m("Mail", 0, [1mnmail[22;0m(), 2)
     [1m/set[22;0m status_var_insert  [1minsert[22;0m ? "" : "(Over)"
     [1m/set[22;0m status_int_clock   [1mftime[22;0m([1mclock_format[22;0m)
     

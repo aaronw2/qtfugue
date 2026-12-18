@@ -35,16 +35,12 @@
 /set status_std_int_read    nread() ? "(Read)" : ""
 /set status_std_int_active  nactive() ? pad("(Active:", 0, nactive(), 2, ")") : ""
 /set status_std_int_log     nlog() ? "(Log)" : ""
-/set status_std_int_mail \
-    !nmail() ? "" : \
-    nmail()==1 ? "(Mail)" : \
-    pad("Mail", 0, nmail(), 2)
 /set status_std_var_insert  insert ? "" : "(Over)"
 /set status_std_int_clock   ftime(clock_format)
 
 /set status_field_defaults \
     @more:8:Br :1 @world :1 \
-    @read:6 :1 @active:11 :1 @log:5 :1 @mail:6 :1 insert:6 :1 \
+    @read:6 :1 @active:11 :1 @log:5 :1 insert:6 :1 \
     kbnum:4 :1 @clock:5
 
 /def -i status_defaults = \
@@ -56,7 +52,6 @@
     /set status_int_read=%status_std_int_read%; \
     /set status_int_active=%status_std_int_active%; \
     /set status_int_log=%status_std_int_log%; \
-    /set status_int_mail=%status_std_int_mail%; \
     /set status_var_insert=%status_std_var_insert%; \
     /set status_int_clock=%status_std_int_clock%; \
     /status_add -c - %status_field_defaults%; \

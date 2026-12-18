@@ -750,21 +750,6 @@
 /test e:=exp(1)
 
 
-;;; Copy shell's MAILPATH to tf's TFMAILPATH
-; MAILPATH is a colon-separated list of fields; each field is a filename and
-; an optional '?' or '%' followed by a message.
-
-/eval /if (MAILPATH !~ "") \
-    /let _head=%; \
-    /let _tail=%{MAILPATH}%; \
-    /while (regmatch("^([^?%%:]+)([?%%][^:]+)?:?", {_tail})) \
-	/test _head := strcat(_head, " ", escape(" ", {P1}))%; \
-        /let _tail=%{PR}%; \
-    /done%; \
-    /set TFMAILPATH=%{_head}%; \
-/endif
-
-
 ;;; Help for newbies
 /def -i -h'SEND help' -Fq send_help = \
     /if (${world_name} =~ "") \

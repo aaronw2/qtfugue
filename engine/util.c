@@ -621,6 +621,10 @@ int ch_mailfile(Var *var)
     char *name, *p;
     mail_info_t *newlist = NULL;
 
+#if TF_QT
+    (void)path; (void)end; (void)name; (void)p;
+    return 1;	/* no mail checking: MAIL and TFMAILPATH are plain variables */
+#endif
     if (TFMAILPATH && *TFMAILPATH) {
 	path = TFMAILPATH;
 	while (*path) {
@@ -663,6 +667,12 @@ void init_util2(void)
 
     ch_locale(NULL);
 
+#if TF_QT
+    /* QtFugue leaves out mail checking: local mail spools are a thing of
+     * the past, and the missing file only drew a warning. */
+    (void)path; (void)name;
+    return;
+#endif
     if (MAIL || TFMAILPATH) {  /* was imported from environment */
         ch_mailfile(NULL);
 #ifdef MAILDIR
@@ -721,6 +731,9 @@ void check_mail(void)
     int old_mail_count = mail_count;
     mail_info_t *info;
 
+#if TF_QT
+    return;	/* no mail checking (init_util2): nmail() stays 0 */
+#endif
     if (depth) return;                         /* don't allow recursion */
     depth++;
 

@@ -749,13 +749,6 @@ void main_loop(void)
         earliest = proctime;
 	if (socks_with_lines)
 	    earliest = now;
-        if (maillist && tvcmp(&maildelay, &tvzero) > 0) {
-            if (tvcmp(&now, &mail_update) >= 0) {
-                check_mail();
-                tvadd(&mail_update, &now, &maildelay);
-            }
-	    set_min_earliest(mail_update);
-        }
         if (prompt_timeout.tv_sec > 0) {
 	    set_min_earliest(prompt_timeout);
 	}

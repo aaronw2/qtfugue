@@ -193,9 +193,9 @@ The row under the tabs is tf's status line, as under the output in
 terminal tf. The standard one shows, from the left: how many lines are
 waiting (when output is paused), the world in the current tab, whether a
 tf `read()` is waiting for input, how many other worlds have new text,
-whether it is logging, whether there is new mail, and the time, updated
-each minute. (Its insert and keypad fields are about terminal tf's input
-line, and stay empty here.)
+whether it is logging, and the time, updated each minute. (Its insert
+and keypad fields are about terminal tf's input line, and stay empty
+here.)
 
 It is tf's own, so tf's commands change it:
 

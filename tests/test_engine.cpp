@@ -11,6 +11,8 @@
 
 #include <QElapsedTimer>
 #include <QSignalSpy>
+#include <QFile>
+#include <QTemporaryDir>
 #include <QTime>
 #include <QSslCertificate>
 #include <QSslConfiguration>
@@ -391,6 +393,34 @@ void TestEngine::session()
         engine.sendLine(QString(), QStringLiteral("/set status_height=1"));
         QTRY_COMPARE(rows.last().first, 1);
     }
+
+    // ---- no mail checking: a mailbox with mail in it goes unremarked ----
+    {
+        QTemporaryDir dir;
+        const QString box = dir.filePath(QStringLiteral("mbox"));
+        QFile f(box);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("From someone\nSubject: hi\n\nhello\n");
+        f.close();
+        const int before = int(m_lines.size());
+        engine.sendLine(QString(), QStringLiteral("/set maildelay=1"));
+        engine.sendLine(QString(), QStringLiteral("/set MAIL=") + box);
+        QTest::qWait(1500);	// terminal tf would check at once, and again a second later
+        engine.sendLine(QString(), QStringLiteral("/test echo(strcat(\"nmail=\", nmail()))"));
+        QVERIFY(waitForLine(QString(), QStringLiteral("nmail=0")));
+        for (int i = before; i < m_lines.size(); ++i)
+            QVERIFY2(!m_lines.at(i).line.text.contains("have mail")
+                         && !m_lines.at(i).line.text.contains("new mail"),
+                     m_lines.at(i).line.text.constData());
+    }
+
+    // ---- tf's help: its index still finds topics, and mail's are gone ----
+    engine.sendLine(QString(), QStringLiteral("/help %maildelay"));
+    QVERIFY(waitForLine(QString(), QStringLiteral("Help on subject %maildelay not found")));
+    engine.sendLine(QString(), QStringLiteral("/help %SHELL"));	// after the removed %MAIL
+    QVERIFY(waitForLine(QString(), QStringLiteral("Shell used by /sh")));
+    engine.sendLine(QString(), QStringLiteral("/help matching"));	// after the removed maildelay
+    QVERIFY(waitForLine(QString(), QStringLiteral("Determines the default pattern matching")));
 
     // ---- quit ----
     engine.quit();

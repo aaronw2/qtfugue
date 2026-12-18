@@ -22,16 +22,6 @@
 
 ; /set TFHELP=/usr/local/lib/tf-lib/help
 
-;;; Mail location
-;; If your system keeps incoming mail in the recipient's home, instead of
-;; in a central spool directory, uncomment the lines below, and edit the
-;; "/set MAIL" line if needed.
-
-; /eval \
-;     /if ( MAIL !~ "" ) \
-;         /set MAIL=%{HOME}/.mailbox%;\
-;     /endif
-
 ;;; file compression
 ;; COMPRESS_READ should contain a command that take a filename as an
 ;; argument, and prints its output on stdout.  By default, these macros
