@@ -71,6 +71,9 @@ extern void logical_refresh(void);
 extern void physical_refresh(void);
 extern void reset_outcount(Screen *screen);
 extern void enscreen(Screen *screen, conString *line);
+#if TF_QT
+extern void tfq_emit(const char *world, conString *line, int prompt);
+#endif
 extern void screenout(conString *line);
 extern void update_prompt(conString *newprompt, int display);
 extern int  wraplen(const char *str, int len, int indent);

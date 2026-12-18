@@ -216,6 +216,11 @@ struct Value *handle_quit_command(String *args, int offset)
         else return shareval(val_zero);
     }
 
+#if TF_QT
+    /* No terminal to ask on: the window asks before closing, and every
+     * world's text is already in its tab. */
+    (void)yes;
+#else
     if (interactive && have_active_socks() && !yes) {
 	fix_screen();
 	puts("There are sockets with unseen text.  Really quit tf? (y/N)\r");
@@ -226,6 +231,7 @@ struct Value *handle_quit_command(String *args, int offset)
 	    return shareval(val_zero);
 	}
     }
+#endif
     quit_flag = 1;
     return shareval(val_one);
 }

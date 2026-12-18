@@ -1,0 +1,102 @@
+/*************************************************************************
+ *  QtFugue - TinyFugue's engine with a Qt user interface
+ *
+ *  SPDX-License-Identifier: GPL-3.0-or-later
+ *  This program is free software: you can redistribute it and/or modify
+ *  it under the terms of the GNU General Public License as published by
+ *  the Free Software Foundation, either version 3 of the License, or
+ *  (at your option) any later version.  See the file "COPYING".
+ ************************************************************************/
+
+/* tfqt.h - the interface between TinyFugue's C engine and the Qt side.
+ *
+ * The engine runs in a thread of its own.  Every function here is called on
+ * that thread, and is implemented in C++ (src/engine/bridge.cpp).  The Qt
+ * side owns the sockets (QTcpSocket/QSslSocket), so the engine needs no
+ * system socket API and builds the same on Linux, macOS and Windows.
+ */
+
+#ifndef TFQT_H
+#define TFQT_H
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* ---- engine entry point (main.c) ---- */
+int tf_main(int argc, char **argv);
+
+/* ---- connections ----
+ * A connection is named by a small integer id >= 0.  tfq_open() starts
+ * resolving and connecting in the background; the engine learns the outcome
+ * from tfq_conn_state() after tfq_wait() returns.
+ */
+enum tfq_state {
+    TFQ_CONNECTING = 0,	/* name lookup or connect in progress */
+    TFQ_CONNECTED  = 1,	/* open (and, for SSL, handshake done) */
+    TFQ_FAILED     = 2,	/* connect failed; tfq_conn_error() says why */
+    TFQ_CLOSED     = 3	/* open connection closed by the peer or an error */
+};
+
+int  tfq_open(const char *host, const char *port, int ssl);
+void tfq_close(int id);
+int  tfq_conn_state(int id);
+const char *tfq_conn_error(int id);	/* valid until the next call */
+const char *tfq_conn_cipher(int id);	/* SSL cipher name, or NULL */
+int  tfq_bytes_available(int id);	/* buffered, unread bytes */
+int  tfq_read(int id, char *buf, int size);	/* returns bytes read, >= 0 */
+int  tfq_write(int id, const char *buf, int len); /* bytes queued, or -1 */
+int  tfq_conn_port(int id);		/* numeric peer port, or 0 */
+void tfq_set_keepalive(int id, int on);
+
+/* ---- waiting ----
+ * Run the engine thread's Qt event loop until something the engine cares
+ * about happens (socket activity, user input) or the timeout passes.
+ * timeout_us < 0 means no timeout.  Returns nonzero if woken by an event.
+ */
+int  tfq_wait(long timeout_us);
+
+/* ---- user input ----
+ * Lines typed in the GUI.  tfq_next_input() hands over the oldest one:
+ * *world is the tab's world name ("" for tf's own tab).  Returns 0 if none.
+ * The strings stay valid until the next call.
+ */
+int  tfq_next_input(const char **world, const char **line);
+int  tfq_input_pending(void);
+/* keyboard.c: put a GUI line into tf's input buffer, as if typed + Enter */
+void tfq_submit_line(const char *line, int len);
+/* socket.c: make <world> the foreground world ("" = no world) */
+void tfq_set_fg(const char *world);
+
+/* ---- output ----
+ * One logical line for <world> ("" = tf's own screen).  text is len bytes,
+ * not NUL-terminated; attrs[i] is the effective attribute of text[i], or
+ * attrs is NULL and lineattr applies to every byte.  Attributes use tf's
+ * attr_t bits (tf.h), with F_HILITE already resolved.
+ */
+void tfq_line(const char *world, const char *text, int len,
+    const unsigned long *attrs, unsigned long lineattr);
+void tfq_prompt(const char *world, const char *text, int len,
+    const unsigned long *attrs, unsigned long lineattr);
+void tfq_bell(void);
+
+/* world events */
+enum tfq_world_event {
+    TFQ_WORLD_CONNECTING   = 0,
+    TFQ_WORLD_CONNECTED    = 1,
+    TFQ_WORLD_DISCONNECTED = 2,
+    TFQ_WORLD_FOREGROUND   = 3,	/* tf made this world the foreground */
+    TFQ_WORLD_DEFINED      = 4,	/* /addworld added or changed it */
+    TFQ_WORLD_UNDEFINED    = 5	/* /unworld removed it */
+};
+void tfq_world_event(const char *world, int event);
+
+/* screen width in columns, for wrapping hints and NAWS */
+int  tfq_columns(void);
+int  tfq_lines(void);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* TFQT_H */

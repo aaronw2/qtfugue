@@ -230,6 +230,15 @@ void init_signals(void)
     VEC_ZERO(&pending_signals);
     have_pending_signals = 0;
 
+#if TF_QT
+    /* The engine is a thread in a Qt application: signals are the
+     * application's, not tf's.  Only a write to a closed pipe (/quote !)
+     * must not kill the program. */
+# ifdef SIGPIPE
+    setsighandler(SIGPIPE , SIG_IGN);
+# endif
+    return;
+#endif
     old_sighup_handler = setsighandler(SIGHUP  , signal_scheduler);
     setsighandler(SIGINT  , signal_scheduler);
     setsighandler(SIGQUIT , core_handler);
@@ -290,6 +299,10 @@ static void handle_interrupt(void)
 
 int suspend(void)
 {
+#if TF_QT
+    oputs("% Suspending isn't available in QtFugue.");
+    return 0;
+#endif
 #if SIGTSTP
     if (argv0[0] != '-' &&              /* not a login shell */
 	parent_tstp_handler == SIG_DFL) /* parent process does job-control */

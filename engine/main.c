@@ -35,6 +35,11 @@ static const char RCSid[] = "$Id: main.c,v 35004.115 2007/01/13 23:12:39 kkeys E
 #include "keyboard.h"
 #include "variable.h"
 #include "tty.h"	/* no_tty */
+#if TF_QT
+# include "tfqt.h"
+/* The Qt side calls tf_main() on the engine thread (tfqt.h). */
+# define main tf_main
+#endif
 #include "expand.h"
 #include "expr.h"
 #include "process.h"
@@ -202,7 +207,11 @@ int main(int argc, char *argv[])
 
     /* If %interactive was not explicitly set, set it now. */
     if (getintvar(VAR_interactive) < 0)
+#if TF_QT
+        set_var_by_id(VAR_interactive, 1);	/* a person is at the GUI */
+#else
         set_var_by_id(VAR_interactive, !no_tty);
+#endif
 
     if (argc > 0 || worldflag) {
 	int flags = 0;

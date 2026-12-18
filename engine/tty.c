@@ -12,6 +12,31 @@ static const char RCSid[] = "$Id: tty.c,v 35004.38 2007/01/13 23:12:39 kkeys Exp
  */
 
 #include "tfconfig.h"
+
+#if TF_QT
+/* There is no terminal: the GUI draws everything (tfqt.h). */
+#include "port.h"
+#include "tf.h"
+#include "util.h"
+#include "tty.h"
+#include "output.h"	/* columns, lines */
+#include "tfqt.h"
+
+int no_tty = 1;		/* keeps tf out of visual mode */
+
+void init_tty(void) {}
+void cbreak_noecho_mode(void) {}
+void reset_tty(void) {}
+
+int get_window_size(void)
+{
+    int c = tfq_columns(), l = tfq_lines();
+    if (c > 0) columns = c;
+    if (l > 0) lines = l;
+    return 1;
+}
+
+#else /* !TF_QT */
 #include "port.h"
 
 #ifdef EMXANSI
@@ -272,3 +297,5 @@ void reset_tty(void)
         else is_custom_tty = 0;
     }
 }
+
+#endif /* !TF_QT */

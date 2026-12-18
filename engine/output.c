@@ -36,6 +36,10 @@ static const char RCSid[] = "$Id: output.c,v 35004.242 2007/01/14 00:44:19 kkeys
 #include "parse.h"	/* expr_value_safe() */
 #include "keyboard.h"	/* keyboard_pos */
 #include "cmdlist.h"
+#if TF_QT
+# include "world.h"	/* find_world() */
+# include "tfqt.h"
+#endif
 
 #ifdef EMXANSI
 # define INCL_VIO
@@ -337,6 +341,11 @@ static int   func_putchar(int c);
 
 static void bufflush(void)
 {
+#if TF_QT
+    /* There is no terminal: lines reach the GUI through enscreen(). */
+    Stringtrunc(outbuf, 0);
+    return;
+#else
     int written = 0, result, n;
     while (written < outbuf->len) {
 	n = outbuf->len - written;
@@ -347,6 +356,7 @@ static void bufflush(void)
 	written += result;
     }
     Stringtrunc(outbuf, 0);
+#endif
 }
 
 static int fbufputc(int c)
@@ -371,6 +381,10 @@ void crnl(int n)
 
 void dobell(int n)
 {
+#if TF_QT
+    if (beep && n > 0) tfq_bell();
+    return;
+#endif
     if (beep) {
         while (n--) bufputs(bell);
         bufflush();
@@ -410,9 +424,15 @@ void init_output(void)
     /* Window size: clear defaults, then try:
      * environment, ioctl TIOCGWINSZ, termcap, defaults.
      */
+#if TF_QT
+    lines = tfq_lines();
+    columns = tfq_columns();
+    (void)str;
+#else
     lines = ((str = getvar("LINES"))) ? atoi(str) : 0;
     columns = ((str = getvar("COLUMNS"))) ? atoi(str) : 0;
     if (lines <= 0 || columns <= 0) get_window_size();
+#endif
     init_line_numbers();
     top_margin = 1;
     bottom_margin = lines;
@@ -3110,6 +3130,56 @@ void screenout(conString *line)
     oflush();
 }
 
+#if TF_QT
+/* Send one logical line (or a prompt; NULL clears it) to the GUI, with each
+ * byte's effective attributes, the way hwrite() would draw them. */
+void tfq_emit(const char *world, conString *line, int prompt)
+{
+    static unsigned long *attrs = NULL;
+    static int attrs_size = 0;
+    attr_t base, a;
+    int i, any = 0;
+
+    if (!line) {
+	tfq_prompt(world ? world : "", "", 0, NULL, 0);
+	return;
+    }
+    base = line->attrs & F_HWRITE;
+    if (!hilite) base = 0;
+    if (line->charattrs && hilite) {
+	if (attrs_size < line->len + 1) {
+	    attrs_size = line->len + 64;
+	    attrs = (unsigned long *)XREALLOC(attrs,
+		attrs_size * sizeof(unsigned long));
+	}
+	for (i = 0; i < line->len; i++) {
+	    a = adj_attr(base, line->charattrs[i]);
+	    if (a & F_HILITE) a = (a & ~F_HILITE) | hiliteattr;
+	    attrs[i] = a;
+	    any |= (a != 0);
+	}
+    }
+    if (base & F_HILITE) base = (base & ~F_HILITE) | hiliteattr;
+    if (line->attrs & F_BELL) base |= F_BELL;
+    if (prompt)
+	tfq_prompt(world ? world : "", line->data, line->len,
+	    any ? attrs : NULL, base);
+    else
+	tfq_line(world ? world : "", line->data, line->len,
+	    any ? attrs : NULL, base);
+}
+
+/* The world a screen belongs to, or "" for tf's own screen. */
+static const char *screen_world(Screen *screen)
+{
+    World *w;
+    if (screen == default_screen) return "";
+    for (w = find_world(NULL); w; w = w->next)
+	if (w->screen == screen) return w->name;
+    return "";
+}
+#endif
+
 void enscreen(Screen *screen, conString *line)
 {
     int wrapped, visible;
@@ -3118,6 +3188,9 @@ void enscreen(Screen *screen, conString *line)
         line->attrs &= ~F_HWRITE;
     if (line->attrs & F_GAG && gag)
         return;
+#if TF_QT
+    tfq_emit(screen_world(screen), line, 0);
+#endif
 
     if (!screen->pline.head) { /* initialize wrap state */
 	screen->scr_wrapflag = wrapflag;

@@ -26,6 +26,9 @@ static const char RCSid[] = "$Id: world.c,v 35004.77 2007/01/13 23:12:39 kkeys E
 #include "cmdlist.h"
 #include "socket.h"
 #include "output.h"	/* columns */
+#if TF_QT
+# include "tfqt.h"
+#endif
 
 #define LW_TABLE	001
 #define LW_UNNAMED	002
@@ -174,6 +177,10 @@ World *new_world(const char *name, const char *type,
 
     if (is_redef)
         do_hook(H_REDEF, "!Redefined %s %s", "%s %s", "world", result->name);
+#if TF_QT
+    if (result->name && result != defaultworld)
+	tfq_world_event(result->name, TFQ_WORLD_DEFINED);
+#endif
     return result;
 }
 
@@ -191,6 +198,10 @@ int nuke_world(World *w)
     *pp = w->next;
     remove_world_macros(w);
     kill_procs_by_world(w);
+#if TF_QT
+    if (w->name && w != defaultworld)
+	tfq_world_event(w->name, TFQ_WORLD_UNDEFINED);
+#endif
     free_world(w);
     return 1;
 }

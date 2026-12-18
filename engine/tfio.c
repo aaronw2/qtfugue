@@ -774,6 +774,9 @@ void internal_error2(const char *file, int line, const char *file2, int line2,
 /* read one char from keyboard, with blocking */
 char igetchar(void)
 {
+#if TF_QT
+    return '\n';	/* no terminal: nothing to read (answers "no") */
+#else
     char c;
     fd_set readers;
 
@@ -782,6 +785,7 @@ char igetchar(void)
     while(select(1, &readers, NULL, NULL, NULL) <= 0);
     read(STDIN_FILENO, &c, 1);
     return c;
+#endif
 }
 
 int tfreadable(TFILE *file)
