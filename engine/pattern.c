@@ -19,10 +19,6 @@ static const char RCSid[] = "$Id: pattern.c,v 35004.4 2007/01/13 23:12:39 kkeys 
 #include <sys/stat.h>
 #include <limits.h>
 #include <stdint.h>
-#ifndef PCRE2_CODE_UNIT_WIDTH
-# define PCRE2_CODE_UNIT_WIDTH 8
-#endif
-#include <pcre2.h>
 #include "port.h"
 #include "tf.h"
 #include "util.h"
@@ -31,8 +27,6 @@ static const char RCSid[] = "$Id: pattern.c,v 35004.4 2007/01/13 23:12:39 kkeys 
 #include "tfio.h"
 
 static RegInfo *reginfo = NULL;
-static const uint8_t *re_tables = NULL;
-static pcre2_compile_context *ccontext = NULL;
 
 static const char *cmatch(const char *pat, int ch);
 static RegInfo *tf_reg_compile_fl(const char *pattern, int optimize,
@@ -44,13 +38,7 @@ static RegInfo *tf_reg_compile_fl(const char *pattern, int optimize,
 
 void reset_pattern_locale(void)
 {
-    if (re_tables)
-        free((void *)re_tables);	/* pcre2_maketables() used malloc() */
-    re_tables = pcre2_maketables(NULL);
-    if (ccontext)
-        pcre2_compile_context_free(ccontext);
-    ccontext = pcre2_compile_context_create(NULL);
-    pcre2_set_character_tables(ccontext, re_tables);
+    /* QtFugue: Qt matches Unicode text, whatever the C locale is */
 }
 
 int regmatch_in_scope(Value *val, const char *pattern, String *str)
@@ -102,14 +90,14 @@ int regsubstr(String *dest, int n)
     int idx;
     idx = (n < 0) ? 0 : n * 2;
 
-    /* ovecsize is the number of pairs pcre2_match() set; unset ones are
-     * PCRE2_UNSET (PCRE2_SIZE is unsigned, so they're never < 0) */
+    /* ovecsize is the number of pairs tf_regex_match() set; unset ones are
+     * TF_RE_UNSET (size_t is unsigned, so they're never < 0) */
     if (!(reginfo && reginfo->Str && reginfo->ovector && reginfo->re &&
-	n < reginfo->ovecsize && reginfo->ovector[idx] != PCRE2_UNSET))
+	n < reginfo->ovecsize && reginfo->ovector[idx] != TF_RE_UNSET))
     {
         return -1;
     }
-    if (n < -2 || reginfo->ovector[idx+1] == PCRE2_UNSET) {
+    if (n < -2 || reginfo->ovector[idx+1] == TF_RE_UNSET) {
         internal_error(__FILE__, __LINE__, "invalid subexp %d", n);
         return -1;
     }
@@ -130,14 +118,11 @@ static RegInfo *tf_reg_compile_fl(const char *pattern, int optimize,
     const char *file, int line)
 {
     RegInfo *ri;
-    PCRE2_UCHAR emsg[128];
+    char emsg[128];
     const char *s;
-    PCRE2_SIZE eoffset;
-    int n;
-    int errcode;
-    /* PCRE_DOTALL optimizes patterns starting with ".*" */
-    uint32_t options = PCRE2_DOLLAR_ENDONLY | PCRE2_DOTALL | PCRE2_CASELESS;
-    int count = 0;
+    size_t eoffset = 0;
+    /* tfregex.c always adds DOTALL and DOLLAR_ENDONLY, as tf did */
+    int caseless = 1;
 
     ri = dmalloc(NULL, sizeof(RegInfo), file, line);
     if (!ri) return NULL;
@@ -158,29 +143,19 @@ static RegInfo *tf_reg_compile_fl(const char *pattern, int optimize,
 	if (*s == '\\') {
 	    if (s[1]) s++;
 	} else if (is_upper(*s)) {
-	    options &= ~PCRE2_CASELESS;
+	    caseless = 0;
 	    break;
 	}
     }
 
-    ri->re = pcre2_compile((PCRE2_SPTR)pattern, PCRE2_ZERO_TERMINATED, options, &errcode, &eoffset, ccontext);
+    ri->re = tf_regex_compile(pattern, caseless, emsg, sizeof(emsg), &eoffset);
     if (!ri->re) {
-	/* errcode is only meaningful on failure (it is 100 on success) */
-        pcre2_get_error_message(errcode, emsg, sizeof(emsg));
 	eprintf("regexp error: character %lu: %.128s",
-	    (unsigned long)eoffset, (char *)emsg);
+	    (unsigned long)eoffset, emsg);
 	goto tf_reg_compile_error;
     }
-    n = pcre2_pattern_info(ri->re, PCRE2_INFO_CAPTURECOUNT, &count);
-    if (n < 0)
-        goto tf_reg_compile_error;
-    else
-        n = count;
-    if (optimize) {
-	/* JIT is only a speedup: if it's unavailable (not built in, or the
-	 * system forbids executable memory), pcre2_match() interprets. */
-	(void)pcre2_jit_compile(ri->re, PCRE2_JIT_COMPLETE);
-    }
+    if (optimize)
+	tf_regex_optimize(ri->re);	/* only a speedup */
     return ri;
 
 tf_reg_compile_error:
@@ -197,7 +172,7 @@ int tf_reg_exec(RegInfo *ri,
 
     /* If match_data was borrowed by find_and_run_matches(), make a new one. */
     if (!ri->match_data) {
-        ri->match_data = pcre2_match_data_create_from_pattern(ri->re, NULL);
+        ri->match_data = tf_match_create(ri->re);
 	if (!ri->match_data) return 0;
     }
 
@@ -213,15 +188,11 @@ int tf_reg_exec(RegInfo *ri,
     } else {
 	len = strlen(str);
     }
-    result = pcre2_match(ri->re, (PCRE2_SPTR)str, len, startoffset,
-                         startoffset ? PCRE2_NOTBOL : 0, ri->match_data,
-                         NULL);
-    if (result < 0) {
-	result = 0;
-    } else {
-        ri->ovector = pcre2_get_ovector_pointer(ri->match_data);
+    /* from startoffset, ^ can't match: as PCRE2_NOTBOL did */
+    result = tf_regex_match(ri->re, str, len, startoffset, ri->match_data);
+    if (result > 0) {
+        ri->ovector = tf_match_ovector(ri->match_data);
         ri->ovecsize = result;
-        if (result == 0) result = 1; /* shouldn't happen, with ovector */
 	if (Sstr) (ri->Str = Sstr)->links++;	/* save, for regsubstr() */
     }
     return result;
@@ -230,9 +201,9 @@ int tf_reg_exec(RegInfo *ri,
 void tf_reg_free(RegInfo *ri)
 {
     if (--ri->links > 0) return;
-    /* ovector points into match_data, which PCRE2 owns */
-    if (ri->match_data) pcre2_match_data_free(ri->match_data);
-    if (ri->re) pcre2_code_free(ri->re);
+    /* ovector points into match_data */
+    if (ri->match_data) tf_match_free(ri->match_data);
+    if (ri->re) tf_regex_free(ri->re);
     if (ri->Str) conStringfree(ri->Str);
     FREE(ri);
 }

@@ -5,6 +5,7 @@
 #include "core/commandbutton.h"
 #include "core/highlightrule.h"
 #include "core/inputformat.h"
+#include "core/worlddef.h"
 #include "engine/engine.h"
 #include "tfstyle.h"
 
@@ -28,6 +29,7 @@ public:
     // the .tfrc tf loaded, whose highlights the Highlights dialog shows
     void setTfrcPath(const QString &path) { m_tfrcPath = path; }
     void editHighlights();
+    void editWorlds();
 
 protected:
     void closeEvent(QCloseEvent *event) override;
@@ -61,6 +63,13 @@ private:
     void checkSpelling();	// the current tab's input box, word by word
     void rebuildDictionaryMenu();
     void chooseDictionary(const QString &language);
+    // worlds: QtFugue's own defined in tf, and what tf can't hold (whether
+    // certificates are checked, logins in the password manager) handed to
+    // the engine
+    void startWorlds();
+    QList<WorldDef> worldsToEdit(const TfrcFile &tfrc) const;
+    bool saveWorlds(TfrcFile *tfrc, const QList<WorldDef> &before, const QList<WorldDef> &worlds);
+    void updateEngineWorlds(const QList<WorldDef> &worlds);
 
     Engine *m_engine;
     TfStyle m_style;
@@ -79,6 +88,9 @@ private:
     bool m_spellAsYouType = true;
     QAction *m_spellAsYouTypeAction = nullptr;
     QMenu *m_dictionaryMenu = nullptr;
+    QList<WorldDef> m_ownWorlds;	// QtFugue's (not the .tfrc's)
+    QHash<QString, Engine::Credentials> m_credentials;	// by lower-case world name
+    QStringList m_worldProblems;	// from startup, shown once the window is up
     QTimer *m_resizeTimer;
     bool m_closing = false;
     bool m_engineDone = false;

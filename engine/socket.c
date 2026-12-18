@@ -1432,6 +1432,20 @@ static int opensock(World *world, int flags)
     int gai_err;
     const char *what;
 
+#if TF_QT
+    {
+	/* QtFugue may keep the character and password (its settings, or the
+	 * system's password manager): they replace the world's own */
+	const char *character, *pass;
+	if (tfq_credentials(world->name, &character, &pass)) {
+	    if (world->character) FREE(world->character);
+	    if (world->pass) FREE(world->pass);
+	    world->character = *character ? STRDUP(character) : NULL;
+	    world->pass = *pass ? STRDUP(pass) : NULL;
+	}
+    }
+#endif
+
     if (world->sock) {
         if (world->sock->constate < SS_ZOMBIE) {
             eprintf("socket to %s already exists", world->name);
@@ -1549,7 +1563,7 @@ static int opensock(World *world, int flags)
 	    world->name);
     xsock->constate = SS_CONNECTING;
     xsock->fd = tfq_open(xsock->host, xsock->port,
-	(flags & CONN_SSL) || (world->flags & WORLD_SSL));
+	(flags & CONN_SSL) || (world->flags & WORLD_SSL), world->name);
     if (xsock->fd < 0) {
 	CONFAILHP(xsock, tfq_conn_error(-1));
 	killsock(xsock);  /* can't nukesock(), this Sock may be recycled. */

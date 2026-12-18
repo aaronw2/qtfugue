@@ -896,7 +896,7 @@ static int complete_macro(Macro *spec, unsigned int hash, int num,
         int count = 0;
 	int n = 0;
 
-        pcre2_pattern_info(spec->trig.ri->re, PCRE2_INFO_CAPTURECOUNT, &n);
+        n = tf_regex_capture_count(spec->trig.ri->re);
 	for (i = 0; i < spec->nsubattr; i++) {
 	    spec->subattr[i].attr &= ~F_NONE;
 	    if (spec->subattr[i].subexp > n) {
@@ -1808,7 +1808,7 @@ static void apply_attrs_of_match(
     {
 	int i, x, offset = 0;
 	int start, end;
-	pcre2_match_data *saved_match = NULL;	/* the trigger's own match */
+	tf_match *saved_match = NULL;	/* the trigger's own match */
 	int saved_ovecsize = 0;
 
 	if (text)
@@ -1844,9 +1844,9 @@ static void apply_attrs_of_match(
 	    tf_reg_exec(ri, CS(text), NULL, offset) > 0);
 	/* restore original startp/endp */
 	if (saved_match) {
-	    if (ri->match_data) pcre2_match_data_free(ri->match_data);
+	    if (ri->match_data) tf_match_free(ri->match_data);
 	    ri->match_data = saved_match;
-	    ri->ovector = pcre2_get_ovector_pointer(saved_match);
+	    ri->ovector = tf_match_ovector(saved_match);
 	    ri->ovecsize = saved_ovecsize;
 	}
 	(ri->Str = CS(line))->links++;

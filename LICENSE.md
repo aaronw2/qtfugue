@@ -18,5 +18,11 @@ copyright notices are kept in every file.
 ## Libraries
 
 - Qt 6 (LGPL-3.0 or GPL), used through dynamic linking.
-- PCRE2 (BSD-3-Clause with the PCRE2 exception).
+- PCRE2 (BSD-3-Clause with the PCRE2 exception), as part of Qt: tf's regular
+  expressions are Qt's QRegularExpression.
 - zlib (zlib licence), if found at build time, for MCCP compression.
+- QtKeychain (BSD-3-Clause), if found at build time, for logins in the
+  system's password manager.
+- Hunspell (MPL-1.1, GPL-2.0 or LGPL-2.1, at the user's choice), if found at
+  build time, for spell checking. Dictionaries are not part of QtFugue; each
+  carries its own licence.

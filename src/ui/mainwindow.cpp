@@ -7,6 +7,8 @@
 #include "highlightdialog.h"
 #include "inputformatsdialog.h"
 #include "spelling.h"
+#include "worldsdialog.h"
+#include "core/passwordstore.h"
 #include "core/spellchecker.h"
 #include "core/tfrc.h"
 #include "worldtab.h"
@@ -27,6 +29,7 @@
 #include <QStatusBar>
 #include <QTabBar>
 #include <QTabWidget>
+#include <QSet>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QTimer>
@@ -54,7 +57,9 @@ MainWindow::MainWindow(Engine *engine, QWidget *parent)
         m_rules = Highlights::load(s);
         m_buttons = CommandButtons::load(s);
         m_spellAsYouType = s.value(QStringLiteral("spelling/asYouType"), true).toBool();
+        m_ownWorlds = Worlds::load(s);
     }
+    startWorlds();
     m_spell = new SpellChecker(this);
     if (SpellChecker::builtIn())
         m_spell->load(QSettings().value(QStringLiteral("spelling/language")).toString());
@@ -196,6 +201,9 @@ void MainWindow::createMenus()
     view->addAction(m_buttonBar->toggleViewAction());
 
     QMenu *options = menuBar()->addMenu(tr("&Options"));
+    QAction *worlds = options->addAction(tr("&Worlds..."));
+    worlds->setObjectName(QStringLiteral("editWorlds"));
+    connect(worlds, &QAction::triggered, this, &MainWindow::editWorlds);
     QAction *hl = options->addAction(tr("&Highlights..."));
     connect(hl, &QAction::triggered, this, &MainWindow::editHighlights);
     QAction *fmt = options->addAction(tr("&Input Formats..."));
@@ -452,7 +460,7 @@ void MainWindow::rebuildConnectMenu()
 {
     m_connectMenu->clear();
     if (m_worlds.isEmpty()) {
-        QAction *none = m_connectMenu->addAction(tr("No worlds defined (use /addworld)"));
+        QAction *none = m_connectMenu->addAction(tr("No worlds defined (Options › Worlds...)"));
         none->setEnabled(false);
         return;
     }
@@ -627,6 +635,160 @@ bool MainWindow::saveHighlights(TfrcFile *tfrc, const QList<HighlightRule> &rule
     applyHighlights();
     *saved = tfrc->highlights() + m_rules;
     return true;
+}
+
+// ---- worlds ----
+
+void MainWindow::startWorlds()
+{
+    QSettings s;
+    const QHash<QString, Worlds::Options> options = Worlds::allOptions(s);
+    QSet<QString> verify;
+    for (auto it = options.constBegin(); it != options.constEnd(); ++it) {
+        if (it->verifyCertificate)
+            verify.insert(it.key());
+        if (it->inPasswordManager && PasswordStore::available()) {
+            PasswordStore::Credentials c;
+            QString error;
+            if (PasswordStore::read(it.key(), &c, &error))
+                m_credentials.insert(it.key().toLower(), {c.character, c.password});
+            else if (!error.isEmpty())
+                m_worldProblems << tr("%1: %2").arg(it.key(), error);
+        }
+    }
+    for (const WorldDef &w : std::as_const(m_ownWorlds))
+        if (!w.inPasswordManager)
+            m_credentials.insert(w.name.toLower(), {w.character, w.password});
+    m_engine->setCertificateChecks(verify);
+    m_engine->setCredentials(m_credentials);
+    // QtFugue's own worlds, after the .tfrc's (tf reads input once started)
+    for (const WorldDef &w : std::as_const(m_ownWorlds))
+        runCommand(Worlds::defineCommand(w));
+    if (!m_worldProblems.isEmpty()) {
+        QTimer::singleShot(0, this, [this] {
+            QMessageBox::warning(this, tr("Worlds"),
+                                 tr("Couldn't read the characters and passwords of these worlds "
+                                    "from %1, so they won't log in by themselves:\n\n%2")
+                                     .arg(PasswordStore::name(), m_worldProblems.join(QLatin1Char('\n'))));
+        });
+    }
+}
+
+QList<WorldDef> MainWindow::worldsToEdit(const TfrcFile &tfrc) const
+{
+    QList<WorldDef> theirs = tfrc.worlds();
+    QSettings s;
+    Worlds::loadOptions(s, &theirs);
+    QList<WorldDef> all = theirs + m_ownWorlds;
+    for (WorldDef &w : all) {
+        w.originalName = w.name;
+        // the login as QtFugue hands it to tf, where it keeps one
+        if (w.inPasswordManager) {
+            const Engine::Credentials c = m_credentials.value(w.name.toLower());
+            w.character = c.character;
+            w.password = c.password;
+        }
+    }
+    return all;
+}
+
+void MainWindow::editWorlds()
+{
+    TfrcFile tfrc;
+    tfrc.load(m_tfrcPath);
+    QList<WorldDef> shown = worldsToEdit(tfrc);
+    WorldsDialog dlg(shown, &m_style, tfrc.exists() ? tfrc.path() : QString(), this);
+    dlg.setApplier([this, &dlg, &tfrc, &shown](const QList<WorldDef> &worlds) {
+        if (!saveWorlds(&tfrc, shown, worlds))
+            return false;
+        shown = worldsToEdit(tfrc);
+        dlg.setWorlds(shown);
+        return true;
+    });
+    dlg.exec();
+}
+
+// The .tfrc's worlds go back into the .tfrc, the others into QtFugue's
+// settings, logins into the password manager where asked; then the running
+// tf is brought in line.
+bool MainWindow::saveWorlds(TfrcFile *tfrc, const QList<WorldDef> &before, const QList<WorldDef> &worlds)
+{
+    QList<WorldDef> theirs, mine;
+    for (const WorldDef &w : worlds)
+        (w.inTfrc ? theirs : mine) << w;
+    if (!theirs.isEmpty() && !tfrc->exists()) {
+        QMessageBox::warning(this, tr("Worlds"), tr("There is no .tfrc to save worlds in."));
+        return false;
+    }
+    auto find = [](const QList<WorldDef> &list, const QString &name) -> const WorldDef * {
+        for (const WorldDef &w : list)
+            if (!name.isEmpty() && w.originalName.compare(name, Qt::CaseInsensitive) == 0)
+                return &w;
+        return nullptr;
+    };
+
+    // the password manager first: if it refuses, nothing else has changed
+    QString error;
+    // (built without one, a world set to use it by a build with one keeps
+    // that setting, and its login stays where it is)
+    for (const WorldDef &w : worlds) {
+        if (!w.inPasswordManager || !PasswordStore::available())
+            continue;
+        const WorldDef *old = find(before, w.originalName);
+        if (old && old->inPasswordManager && old->name == w.name && old->sameCredentials(w))
+            continue;
+        if (!PasswordStore::write(w.name, {w.character, w.password}, &error)) {
+            QMessageBox::warning(this, tr("Worlds"),
+                                 tr("Couldn't save %1's character and password in %2: %3")
+                                     .arg(w.name, PasswordStore::name(), error));
+            return false;
+        }
+    }
+    if (tfrc->exists() && !tfrc->saveWorlds(theirs, &error)) {
+        QMessageBox::warning(this, tr("Worlds"), error);
+        return false;
+    }
+    QSettings s;
+    Worlds::save(s, worlds);
+    m_ownWorlds = mine;
+    for (WorldDef &w : m_ownWorlds)
+        w.tfrcLine = -1;
+    // characters and passwords no longer kept where they were
+    for (const WorldDef &old : before) {
+        if (!old.inPasswordManager || !PasswordStore::available())
+            continue;
+        const WorldDef *now = find(worlds, old.originalName);
+        if (!now || !now->inPasswordManager || now->name != old.name)
+            PasswordStore::remove(old.name, &error);	// a stale entry does no harm
+    }
+
+    // the running tf
+    for (const WorldDef &old : before) {
+        const WorldDef *now = find(worlds, old.originalName);
+        if (!now || now->name.compare(old.name, Qt::CaseInsensitive) != 0)
+            runCommand(Worlds::undefineCommand(old.name));
+    }
+    for (const WorldDef &w : worlds) {
+        const WorldDef *old = find(before, w.originalName);
+        if (!old || !old->sameForTf(w))
+            runCommand(Worlds::defineCommand(w));
+    }
+    updateEngineWorlds(worlds);
+    return true;
+}
+
+void MainWindow::updateEngineWorlds(const QList<WorldDef> &worlds)
+{
+    QSet<QString> verify;
+    m_credentials.clear();
+    for (const WorldDef &w : worlds) {
+        if (w.verifyCertificate)
+            verify.insert(w.name);
+        // every listed world's login, as shown: an edit reaches tf at once
+        m_credentials.insert(w.name.toLower(), {w.character, w.password});
+    }
+    m_engine->setCertificateChecks(verify);
+    m_engine->setCredentials(m_credentials);
 }
 
 void MainWindow::editInputFormats()

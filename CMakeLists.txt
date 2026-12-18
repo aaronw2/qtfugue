@@ -13,23 +13,19 @@ set(CMAKE_C_EXTENSIONS ON)
 find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Widgets Network)
 qt_standard_project_setup()
 
-# ---- PCRE2 (8-bit): system package, CMake package, or pkg-config ----
-find_package(PCRE2 CONFIG QUIET COMPONENTS 8BIT)
-if(TARGET PCRE2::8BIT)
-    set(QTFUGUE_PCRE2 PCRE2::8BIT)
-else()
-    find_package(PkgConfig QUIET)
-    if(PkgConfig_FOUND)
-        pkg_check_modules(PCRE2 IMPORTED_TARGET libpcre2-8)
-    endif()
-    if(TARGET PkgConfig::PCRE2)
-        set(QTFUGUE_PCRE2 PkgConfig::PCRE2)
+# ---- QtKeychain, optional: logins in the system's password manager ----
+option(QTFUGUE_PASSWORD_MANAGER "Keep logins in the system's password manager (QtKeychain), when it is found" ON)
+set(QTFUGUE_KEYCHAIN 0)
+if(QTFUGUE_PASSWORD_MANAGER)
+    find_package(Qt6Keychain CONFIG QUIET)
+    if(TARGET Qt6Keychain::Qt6Keychain)
+        set(QTFUGUE_KEYCHAIN 1)
     else()
-        message(FATAL_ERROR "PCRE2 (libpcre2-8) not found: install its development package "
-            "(Linux: pcre2-devel / libpcre2-dev; macOS: brew install pcre2; "
-            "Windows: vcpkg install pcre2)")
+        message(STATUS "QtKeychain (Qt 6) not found: building without the password manager")
     endif()
 endif()
+
+# Regular expressions are Qt's (engine/qt/tfregex.cpp): no PCRE2 needed.
 
 # ---- zlib, optional: MCCP compression ----
 find_package(ZLIB QUIET)
@@ -43,6 +39,20 @@ if(QTFUGUE_SPELLING)
         pkg_check_modules(HUNSPELL IMPORTED_TARGET hunspell)
     endif()
     if(TARGET PkgConfig::HUNSPELL)
+        set(QTFUGUE_HUNSPELL_TARGET PkgConfig::HUNSPELL)
+    else()
+        # no pkg-config (Windows, vcpkg): look for the header and library
+        find_path(HUNSPELL_INCLUDE_DIR hunspell/hunspell.h)
+        find_library(HUNSPELL_LIBRARY NAMES hunspell-1.7 libhunspell-1.7 hunspell libhunspell)
+        if(HUNSPELL_INCLUDE_DIR AND HUNSPELL_LIBRARY)
+            add_library(qtfugue_hunspell UNKNOWN IMPORTED)
+            set_target_properties(qtfugue_hunspell PROPERTIES
+                IMPORTED_LOCATION "${HUNSPELL_LIBRARY}"
+                INTERFACE_INCLUDE_DIRECTORIES "${HUNSPELL_INCLUDE_DIR}")
+            set(QTFUGUE_HUNSPELL_TARGET qtfugue_hunspell)
+        endif()
+    endif()
+    if(QTFUGUE_HUNSPELL_TARGET)
         set(QTFUGUE_HUNSPELL 1)
     else()
         message(STATUS "Hunspell not found: building without spell checking")
@@ -60,9 +70,11 @@ qt_add_library(qtfugue_app STATIC
     src/core/inputformat.cpp src/core/inputformat.h
     src/core/inputhistory.cpp src/core/inputhistory.h
     src/core/links.cpp src/core/links.h
+    src/core/passwordstore.cpp src/core/passwordstore.h
     src/core/scrollback.cpp src/core/scrollback.h
     src/core/spellchecker.cpp src/core/spellchecker.h
     src/core/tfrc.cpp src/core/tfrc.h
+    src/core/worlddef.cpp src/core/worlddef.h
     src/ui/buttonsdialog.cpp src/ui/buttonsdialog.h
     src/ui/colorbutton.cpp src/ui/colorbutton.h
     src/ui/highlightdialog.cpp src/ui/highlightdialog.h
@@ -71,13 +83,17 @@ qt_add_library(qtfugue_app STATIC
     src/ui/searchbar.cpp src/ui/searchbar.h
     src/ui/spelling.cpp src/ui/spelling.h
     src/ui/tfstyle.cpp src/ui/tfstyle.h
+    src/ui/worldsdialog.cpp src/ui/worldsdialog.h
     src/ui/worldtab.cpp src/ui/worldtab.h)
 target_include_directories(qtfugue_app PUBLIC src)
 target_compile_definitions(qtfugue_app PUBLIC QTFUGUE_VERSION="${PROJECT_VERSION}"
-    QTFUGUE_HUNSPELL=${QTFUGUE_HUNSPELL})
+    QTFUGUE_HUNSPELL=${QTFUGUE_HUNSPELL} QTFUGUE_KEYCHAIN=${QTFUGUE_KEYCHAIN})
 target_link_libraries(qtfugue_app PUBLIC tfengine Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Network)
 if(QTFUGUE_HUNSPELL)
-    target_link_libraries(qtfugue_app PRIVATE PkgConfig::HUNSPELL)
+    target_link_libraries(qtfugue_app PRIVATE ${QTFUGUE_HUNSPELL_TARGET})
+endif()
+if(QTFUGUE_KEYCHAIN)
+    target_link_libraries(qtfugue_app PRIVATE Qt6Keychain::Qt6Keychain)
 endif()
 
 qt_add_executable(qtfugue src/main.cpp)
@@ -100,9 +116,19 @@ add_custom_command(TARGET qtfugue POST_BUILD
     COMMENT "Copying tf-lib next to qtfugue")
 
 include(GNUInstallDirs)
-install(TARGETS qtfugue BUNDLE DESTINATION . RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
-if(NOT APPLE)
-    install(DIRECTORY tf-lib DESTINATION ${CMAKE_INSTALL_DATADIR}/qtfugue)
+if(WIN32)
+    # one folder: qtfugue.exe with tf-lib beside it (build.ps1 -Deploy adds
+    # Qt's and the libraries' DLLs)
+    install(TARGETS qtfugue RUNTIME DESTINATION .)
+    install(DIRECTORY tf-lib DESTINATION .)
+    install(FILES COPYING COPYING.tf LICENSE.md README.md DESTINATION .)
+    install(DIRECTORY docs/ DESTINATION docs)
+else()
+    install(TARGETS qtfugue BUNDLE DESTINATION . RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+    if(NOT APPLE)
+        install(DIRECTORY tf-lib DESTINATION ${CMAKE_INSTALL_DATADIR}/qtfugue)
+        install(FILES README.md docs/help.md DESTINATION ${CMAKE_INSTALL_DOCDIR})
+    endif()
 endif()
 
 # ---- tests ----

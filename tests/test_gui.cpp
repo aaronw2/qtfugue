@@ -13,6 +13,8 @@
 #include "ui/searchbar.h"
 #include "ui/tfstyle.h"
 #include "ui/worldtab.h"
+#include "ui/worldsdialog.h"
+#include "core/worlddef.h"
 
 #include <QAction>
 #include <QComboBox>
@@ -50,6 +52,7 @@ private slots:
     void links();
     void commandHistory();
     void spelling();
+    void worlds();
 
 public slots:
     void openedUrl(const QUrl &url) { m_opened << url; }
@@ -607,6 +610,89 @@ void TestGui::spelling()
     QVERIFY(marked(tab).isEmpty());
     QCOMPARE(QSettings().value(QStringLiteral("spelling/language")).toString(), QStringLiteral("uu_UU"));
     qunsetenv("DICPATH");
+}
+
+// Options › Worlds: the .tfrc's worlds edited in place, a new one kept in
+// QtFugue's settings, SSL and certificate checking.
+void TestGui::worlds()
+{
+    QSettings().remove(QStringLiteral("worlds"));
+    QSettings().remove(QStringLiteral("worldOptions"));
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral(".tfrc"));
+    {
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("/addworld taps example.org 2069\n");
+    }
+    Engine engine;	// not started: the files and settings are what's tested
+    MainWindow window(&engine);
+    window.setTfrcPath(path);
+    window.show();
+
+    QString listed, problem;
+    bool verifyUsableWithoutSsl = true, verifyUsableWithSsl = false, newVerify = false, newInTfrc = false;
+    QTimer::singleShot(0, this, [&] {
+        auto *dlg = qobject_cast<WorldsDialog *>(QApplication::activeModalWidget());
+        QVERIFY(dlg);
+        auto *list = dlg->findChild<QListWidget *>();
+        QCOMPARE(list->count(), 1);
+        listed = list->item(0)->text();
+        list->setCurrentRow(0);
+        auto *ssl = dlg->findChild<QCheckBox *>(QStringLiteral("ssl"));
+        auto *verify = dlg->findChild<QCheckBox *>(QStringLiteral("verify"));
+        verifyUsableWithoutSsl = verify->isEnabled();
+        ssl->setChecked(true);
+        verifyUsableWithSsl = verify->isEnabled();
+        verify->setChecked(true);
+
+        // a new world
+        dlg->findChild<QPushButton *>(QStringLiteral("add"))->click();
+        newVerify = verify->isChecked();	// checked once it is secure
+        newInTfrc = dlg->findChild<QCheckBox *>(QStringLiteral("inTfrc"))->isChecked();
+        dlg->findChild<QCheckBox *>(QStringLiteral("inTfrc"))->setChecked(false);
+        dlg->findChild<QCheckBox *>(QStringLiteral("passwordManager"))->setChecked(false);
+        dlg->findChild<QLineEdit *>(QStringLiteral("name"))->setText(QStringLiteral("TAPS"));
+        problem = dlg->findChild<QLabel *>(QStringLiteral("problem"))->text();
+        dlg->findChild<QLineEdit *>(QStringLiteral("name"))->setText(QStringLiteral("newmud"));
+        dlg->findChild<QLineEdit *>(QStringLiteral("host"))->setText(QStringLiteral("new.example.org"));
+        dlg->findChild<QLineEdit *>(QStringLiteral("port"))->setText(QStringLiteral("4242"));
+        dlg->findChild<QLineEdit *>(QStringLiteral("character"))->setText(QStringLiteral("bob"));
+        dlg->findChild<QLineEdit *>(QStringLiteral("password"))->setText(QStringLiteral("pw"));
+        ssl->setChecked(true);
+        dlg->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();
+    });
+    window.editWorlds();
+    QCOMPARE(listed, QStringLiteral("taps   (.tfrc)"));
+    QVERIFY(!verifyUsableWithoutSsl);
+    QVERIFY(verifyUsableWithSsl);
+    QVERIFY(newVerify);
+    QVERIFY(newInTfrc);	// as for highlights, when there is a .tfrc
+    QVERIFY(problem.contains(QStringLiteral("Another world")));
+
+    QFile f(path);
+    QVERIFY(f.open(QIODevice::ReadOnly));
+    QCOMPARE(f.readAll(), QByteArray("/addworld -x taps example.org 2069\n"));
+    QSettings s;
+    const QList<WorldDef> mine = Worlds::load(s);
+    QCOMPARE(mine.size(), 1);
+    QCOMPARE(mine.at(0).name, QStringLiteral("newmud"));
+    QVERIFY(mine.at(0).ssl && mine.at(0).verifyCertificate);
+    QCOMPARE(mine.at(0).password, QStringLiteral("pw"));
+    QVERIFY(Worlds::allOptions(s).value(QStringLiteral("taps")).verifyCertificate);
+
+    // open again: both listed, as saved
+    int count = 0;
+    QTimer::singleShot(0, this, [&] {
+        auto *dlg = qobject_cast<WorldsDialog *>(QApplication::activeModalWidget());
+        QVERIFY(dlg);
+        count = dlg->findChild<QListWidget *>()->count();
+        dlg->reject();
+    });
+    window.editWorlds();
+    QCOMPARE(count, 2);
+    QSettings().remove(QStringLiteral("worlds"));
+    QSettings().remove(QStringLiteral("worldOptions"));
 }
 
 QTEST_MAIN(TestGui)

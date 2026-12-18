@@ -376,15 +376,8 @@ bool TfrcFile::save(const QList<HighlightRule> &rules, QStringList *tfCommands, 
         *error = QObject::tr("There is no .tfrc to write to.");
         return false;
     }
-    {
-        QFile f(m_path);
-        if (!f.open(QIODevice::ReadOnly) || f.readAll() != m_original) {
-            *error = QObject::tr("%1 was changed by something else since it was read. "
-                                 "Open the Highlights again to see its rules.")
-                         .arg(QDir::toNativeSeparators(m_path));
-            return false;
-        }
-    }
+    if (!unchanged(QObject::tr("Highlights"), error))
+        return false;
 
     QStringList lines = m_lines;
     QList<bool> removed(lines.size(), false);
@@ -424,6 +417,28 @@ bool TfrcFile::save(const QList<HighlightRule> &rules, QStringList *tfCommands, 
     if (!changed)
         return true;
 
+    if (!write(lines, removed, added, error)) {
+        tfCommands->clear();
+        return false;
+    }
+    return true;
+}
+
+bool TfrcFile::unchanged(const QString &dialog, QString *error) const
+{
+    QFile f(m_path);
+    if (!f.open(QIODevice::ReadOnly) || f.readAll() != m_original) {
+        *error = QObject::tr("%1 was changed by something else since it was read. "
+                             "Open the %2 again to see what it holds now.")
+                     .arg(QDir::toNativeSeparators(m_path), dialog);
+        return false;
+    }
+    return true;
+}
+
+bool TfrcFile::write(const QStringList &lines, const QList<bool> &removed, const QStringList &added,
+                     QString *error)
+{
     QStringList out;
     for (int i = 0; i < lines.size(); ++i)
         if (!removed.at(i))
@@ -442,7 +457,6 @@ bool TfrcFile::save(const QList<HighlightRule> &rules, QStringList *tfCommands, 
         if (!b.open(QIODevice::WriteOnly) || !b.setPermissions(perms)
             || b.write(m_original) != m_original.size() || !b.commit()) {
             *error = QObject::tr("Couldn't write the backup %1.").arg(QDir::toNativeSeparators(backup));
-            tfCommands->clear();
             return false;
         }
     }
@@ -450,9 +464,68 @@ bool TfrcFile::save(const QList<HighlightRule> &rules, QStringList *tfCommands, 
     if (!f.open(QIODevice::WriteOnly) || !f.setPermissions(perms)
         || f.write(bytes) != bytes.size() || !f.commit()) {
         *error = QObject::tr("Couldn't write %1: %2").arg(QDir::toNativeSeparators(m_path), f.errorString());
-        tfCommands->clear();
         return false;
     }
     load(m_path);
     return true;
+}
+
+QList<WorldDef> TfrcFile::worlds() const
+{
+    QList<WorldDef> out;
+    for (int i = 0; i < m_lines.size(); ++i) {
+        if (m_lines.at(i).endsWith(QLatin1Char('\\'))
+            || (i > 0 && m_lines.at(i - 1).endsWith(QLatin1Char('\\'))))
+            continue;
+        WorldDef w;
+        if (TfAddworld::parse(m_lines.at(i), &w)) {
+            w.inTfrc = true;
+            w.tfrcLine = i;
+            out << w;
+        }
+    }
+    return out;
+}
+
+bool TfrcFile::saveWorlds(const QList<WorldDef> &worlds, QString *error)
+{
+    if (!m_loaded) {
+        *error = QObject::tr("There is no .tfrc to write to.");
+        return false;
+    }
+    if (!unchanged(QObject::tr("Worlds"), error))
+        return false;
+    QStringList lines = m_lines;
+    QList<bool> removed(lines.size(), false);
+    QStringList added;
+    bool changed = false;
+    const QList<WorldDef> before = this->worlds();
+    for (const WorldDef &old : before) {
+        const WorldDef *now = nullptr;
+        for (const WorldDef &w : worlds)
+            if (w.inTfrc && w.tfrcLine == old.tfrcLine)
+                now = &w;
+        if (!now) {
+            removed[old.tfrcLine] = true;
+            changed = true;
+        } else {
+            // the same world, written again: unchanged unless it differs
+            WorldDef wanted = *now;
+            if (wanted.inPasswordManager)
+                wanted.character = wanted.password = QString();
+            if (!wanted.sameForTf(old)) {
+                lines[old.tfrcLine] = TfAddworld::write(*now, lines.at(old.tfrcLine));
+                changed = true;
+            }
+        }
+    }
+    for (const WorldDef &w : worlds) {
+        if (w.inTfrc && w.tfrcLine < 0) {
+            added << TfAddworld::write(w);
+            changed = true;
+        }
+    }
+    if (!changed)
+        return true;
+    return write(lines, removed, added, error);
 }

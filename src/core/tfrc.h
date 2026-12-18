@@ -3,6 +3,7 @@
 #pragma once
 
 #include "highlightrule.h"
+#include "worlddef.h"
 
 #include <QByteArray>
 #include <QString>
@@ -44,7 +45,19 @@ public:
     // the file changed since load().
     bool save(const QList<HighlightRule> &rules, QStringList *tfCommands, QString *error);
 
+    // the /addworld lines QtFugue can edit, with inTfrc and tfrcLine set
+    QList<WorldDef> worlds() const;
+    // Writes the worlds with inTfrc set, as save() writes highlights (and
+    // with the same backup and check).  The running tf is the caller's.
+    bool saveWorlds(const QList<WorldDef> &worlds, QString *error);
+
 private:
+    // the file unchanged since load()?  error says which dialog to reopen
+    bool unchanged(const QString &dialog, QString *error) const;
+    // lines, without those removed, then those added; backup, then write
+    bool write(const QStringList &lines, const QList<bool> &removed, const QStringList &added,
+               QString *error);
+
     QString m_path;
     bool m_loaded = false;
     QByteArray m_original;	// the file as read

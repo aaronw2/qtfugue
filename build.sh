@@ -85,12 +85,12 @@ if ! cmake "${args[@]}" "${extra[@]}"; then
     cat >&2 <<'EOF'
 
 build.sh: CMake couldn't configure QtFugue. It needs Qt 6.4 or later
-(Core, Gui, Widgets, Network, and Test for the tests), PCRE2 and,
-optionally, zlib and Hunspell (spell checking):
-  openSUSE:      sudo zypper install qt6-base-devel pcre2-devel zlib-devel hunspell-devel
-  Debian/Ubuntu: sudo apt install qt6-base-dev libpcre2-dev zlib1g-dev libhunspell-dev
-  Fedora:        sudo dnf install qt6-qtbase-devel pcre2-devel zlib-devel hunspell-devel
-  macOS:         brew install qt pcre2 hunspell
+(Core, Gui, Widgets, Network, and Test for the tests) and, optionally,
+zlib, Hunspell (spell checking) and QtKeychain (password manager):
+  openSUSE:      sudo zypper install qt6-base-devel zlib-devel hunspell-devel qtkeychain-qt6-devel
+  Debian/Ubuntu: sudo apt install qt6-base-dev zlib1g-dev libhunspell-dev qt6keychain-dev
+  Fedora:        sudo dnf install qt6-qtbase-devel zlib-devel hunspell-devel qtkeychain-qt6-devel
+  macOS:         brew install qt hunspell qtkeychain
 A Qt from the Qt installer: ./build.sh --qt ~/Qt/<version>/<compiler>
 EOF
     exit 1

@@ -166,12 +166,7 @@ int main(int argc, char *argv[])
     oputs("Type `/help copyright' for more information.");
     if (*contrib) oputs(contrib);
     if (*mods) oputs(mods);
-    {
-	char pcre_version[64];
-	if (pcre2_config(PCRE2_CONFIG_VERSION, pcre_version) < 0)
-	    strcpy(pcre_version, "unknown");
-	oprintf("Using PCRE2 version %s", pcre_version);
-    }
+    oprintf("Using %s's regular expressions", tf_regex_version());
     oputs("Type `/help', `/help topics', or `/help intro' for help.");
     oputs("Type `/quit' to quit tf.");
     oputs("");

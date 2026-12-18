@@ -4,7 +4,9 @@
 
 #include "styledline.h"
 
+#include <QHash>
 #include <QObject>
+#include <QSet>
 #include <QString>
 #include <QStringList>
 
@@ -37,6 +39,18 @@ public:
 
     // Window size in character cells, for wrapping and NAWS.
     void setScreenSize(int columns, int lines);
+
+    // Worlds (lower-case names) whose server certificate must be valid for
+    // an SSL connection; others are connected to whatever the certificate.
+    void setCertificateChecks(const QSet<QString> &worlds);
+
+    // Characters and passwords QtFugue keeps, by lower-case world name: tf
+    // uses them in place of the world's own when it connects.  Kept in
+    // memory only, and never typed into tf (whose history would keep them).
+    struct Credentials {
+        QString character, password;
+    };
+    void setCredentials(const QHash<QString, Credentials> &credentials);
 
     // Ask tf to quit (/quit -y); finished() follows.
     void quit();

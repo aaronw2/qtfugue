@@ -10,18 +10,14 @@
 #ifndef PATTERN_H
 #define PATTERN_H
 
-#ifndef PCRE2_CODE_UNIT_WIDTH
-# define PCRE2_CODE_UNIT_WIDTH 8
-#endif
-#include <pcre2.h>
-/*#include "pcre-2.08/pcre.h"*/
+#include "tfregex.h"	/* QtFugue: Qt's regular expressions, not PCRE2's */
 
 typedef struct RegInfo {
-    pcre2_code *re;
+    tf_regex *re;
     conString *Str;
     int links;
-    pcre2_match_data *match_data;
-    PCRE2_SIZE *ovector;
+    tf_match *match_data;
+    size_t *ovector;
     int ovecsize;
 } RegInfo;
 

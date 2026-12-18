@@ -23,6 +23,8 @@
 #include <QMutexLocker>
 #include <QPointer>
 #include <QQueue>
+#include <QSet>
+#include <QSslError>
 #include <QSslCipher>
 #include <QSslSocket>
 #include <QThread>
@@ -63,6 +65,33 @@ public:
         }
         QMetaObject::invokeMethod(this, &EngineWorker::wake, Qt::QueuedConnection);
     }
+
+    // set from the GUI thread, read on the engine thread
+    void setCertificateChecks(const QSet<QString> &worlds)
+    {
+        QMutexLocker lock(&m_worldMutex);
+        m_verify = worlds;
+    }
+    void setCredentials(const QHash<QString, Engine::Credentials> &c)
+    {
+        QMutexLocker lock(&m_worldMutex);
+        m_credentials = c;
+    }
+    bool verifies(const QString &world)
+    {
+        QMutexLocker lock(&m_worldMutex);
+        return m_verify.contains(world.toLower());
+    }
+    bool credentials(const QString &world, Engine::Credentials *out)
+    {
+        QMutexLocker lock(&m_worldMutex);
+        auto it = m_credentials.constFind(world.toLower());
+        if (it == m_credentials.constEnd())
+            return false;
+        *out = *it;
+        return true;
+    }
+    QByteArray m_character, m_password;	// for tfq_credentials()
 
     std::atomic<int> columns{80};
     std::atomic<int> lines{24};
@@ -149,7 +178,7 @@ public:
         return true;
     }
 
-    int open(const char *host, const char *port, bool ssl)
+    int open(const char *host, const char *port, bool ssl, const QString &world)
     {
         bool ok = false;
         int portNum = QByteArray(port).toInt(&ok);
@@ -187,10 +216,27 @@ public:
         };
         if (ssl) {
             connect(socket, &QSslSocket::encrypted, this, setConnected);
-            // tf's OpenSSL build never verified certificates, and many MUDs
-            // use self-signed ones; keep that behaviour.
-            connect(socket, &QSslSocket::sslErrors, socket,
-                    [socket](const QList<QSslError> &) { socket->ignoreSslErrors(); });
+            if (verifies(world)) {
+                // a certificate that isn't valid for the host ends the
+                // handshake; say why, rather than Qt's general message
+                connect(socket, &QSslSocket::sslErrors, this,
+                        [this, id](const QList<QSslError> &errors) {
+                            auto it = m_connections.find(id);
+                            if (it == m_connections.end())
+                                return;
+                            QStringList why;
+                            for (const QSslError &e : errors)
+                                why << e.errorString();
+                            it->error = ("the server's certificate isn't trusted: "
+                                         + why.join(QStringLiteral("; ")))
+                                            .toUtf8();
+                        });
+            } else {
+                // tf's OpenSSL build never verified certificates, and many
+                // MUDs use self-signed ones: unless the world asks for it
+                connect(socket, &QSslSocket::sslErrors, socket,
+                        [socket](const QList<QSslError> &) { socket->ignoreSslErrors(); });
+            }
         } else {
             connect(socket, &QAbstractSocket::connected, this, setConnected);
         }
@@ -202,7 +248,8 @@ public:
                         return;
                     if (it->state == TFQ_CONNECTING) {
                         it->state = TFQ_FAILED;
-                        it->error = it->socket->errorString().toUtf8();
+                        if (it->error.isEmpty())	// not already the certificate's
+                            it->error = it->socket->errorString().toUtf8();
                     } else if (it->state == TFQ_CONNECTED) {
                         it->state = TFQ_CLOSED;
                         // a peer closing is an ordinary end, not an error
@@ -247,6 +294,9 @@ public:
     Engine *m_engine;
 
 private:
+    QMutex m_worldMutex;
+    QSet<QString> m_verify;
+    QHash<QString, Engine::Credentials> m_credentials;
     QMutex m_inputMutex;
     QQueue<PendingInput> m_input;
     PendingInput m_current;
@@ -318,6 +368,22 @@ void Engine::setScreenSize(int columns, int lines)
         m_worker->lines = lines;
 }
 
+void Engine::setCertificateChecks(const QSet<QString> &worlds)
+{
+    QSet<QString> lower;
+    for (const QString &w : worlds)
+        lower.insert(w.toLower());
+    m_worker->setCertificateChecks(lower);
+}
+
+void Engine::setCredentials(const QHash<QString, Credentials> &credentials)
+{
+    QHash<QString, Credentials> lower;
+    for (auto it = credentials.constBegin(); it != credentials.constEnd(); ++it)
+        lower.insert(it.key().toLower(), it.value());
+    m_worker->setCredentials(lower);
+}
+
 void Engine::quit()
 {
     sendLine(QString(), QStringLiteral("/quit -y"));
@@ -342,9 +408,21 @@ static StyledLine makeLine(const char *text, int len, const unsigned long *attrs
 
 extern "C" {
 
-int tfq_open(const char *host, const char *port, int ssl)
+int tfq_open(const char *host, const char *port, int ssl, const char *world)
 {
-    return g_worker->open(host, port, ssl != 0);
+    return g_worker->open(host, port, ssl != 0, QString::fromUtf8(world ? world : ""));
+}
+
+int tfq_credentials(const char *world, const char **character, const char **pass)
+{
+    Engine::Credentials c;
+    if (!world || !g_worker->credentials(QString::fromUtf8(world), &c))
+        return 0;
+    g_worker->m_character = c.character.toUtf8();
+    g_worker->m_password = c.password.toUtf8();
+    *character = g_worker->m_character.constData();
+    *pass = g_worker->m_password.constData();
+    return 1;
 }
 
 void tfq_close(int id)

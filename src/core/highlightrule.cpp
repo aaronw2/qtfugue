@@ -101,9 +101,10 @@ bool Highlights::tfCaseSensitive(const QString &pattern)
 
 QRegularExpression Highlights::tfRegex(const QString &effective)
 {
-    // tf compiles with PCRE2_CASELESS (unless a capital letter), DOTALL and
-    // DOLLAR_ENDONLY; Qt has no option for the last, which only matters
-    // for a $ before a final newline, and tf's lines have none.
+    // as tf compiles them (engine/qt/tfregex.cpp): caseless unless there's a
+    // capital letter, DOTALL, and $ only at the very end; that last one is
+    // left out here, since it only matters before a final newline and the
+    // lines tried here have none.
     QRegularExpression::PatternOptions o = QRegularExpression::DotMatchesEverythingOption;
     if (!tfCaseSensitive(effective))
         o |= QRegularExpression::CaseInsensitiveOption;

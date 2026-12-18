@@ -1,0 +1,330 @@
+# QtFugue help
+
+QtFugue is TinyFugue (tf) with a window around it. Everything tf does
+still works the way it does in a terminal (worlds, triggers, macros,
+`/commands`, your `.tfrc`). QtFugue adds tabs, menus, highlighting,
+buttons, spell checking and saved output on top.
+
+For tf's own commands, choose **Help › tf Help** or type `/help` in the
+**tf** tab.
+
+## Contents
+
+- [Getting started](#getting-started)
+- [Worlds](#worlds)
+- [Tabs](#tabs)
+- [Typing and sending](#typing-and-sending)
+- [Sending as say, whisper, page or spoof](#sending-as-say-whisper-page-or-spoof)
+- [The output](#the-output)
+- [Highlights](#highlights)
+- [Command buttons](#command-buttons)
+- [Spelling](#spelling)
+- [Fonts](#fonts)
+- [Keyboard shortcuts](#keyboard-shortcuts)
+- [Starting QtFugue from a command line](#starting-qtfugue-from-a-command-line)
+- [Where QtFugue keeps things](#where-qtfugue-keeps-things)
+
+## Getting started
+
+When it starts, QtFugue loads tf's macro library, then your `.tfrc`, if
+you have one. It looks for one in this order: `~/.tfrc`, `~/tfrc`, then
+`.tfrc` or `tfrc` in the current folder. On Windows, `~` is your user
+folder, for example `C:\Users\you`. Like terminal tf, QtFugue connects to
+the first world your `.tfrc` defines, unless you start it with
+`--no-connect`.
+
+To add a world, choose **Options › Worlds...** (see [Worlds](#worlds)).
+
+To connect:
+
+- **World › Connect** lists the worlds you have defined. Choose one to
+  connect to it, or to go to its tab if it is already connected.
+- **World › Connect to Address...** asks for a host and port, for example
+  `example.org 4201`.
+- Or type tf's commands as usual: `/addworld`, `/connect`, `/world`.
+
+**World › Disconnect** disconnects the world in the current tab.
+**World › Load tf File...** runs `/load` on a file you pick.
+
+## Worlds
+
+**Options › Worlds...** lists the worlds tf can connect to: the
+`/addworld` lines in your `.tfrc`, marked **(.tfrc)**, and the worlds
+QtFugue keeps itself. **Add** makes a new one; **Remove** deletes the one
+selected. For each world:
+
+- **Name**: what it is called in tabs and in World › Connect. No spaces.
+- **Host** and **Port**: the server, for example `example.org` and
+  `4201`. Leave both empty for a world with no connection.
+- **Character** and **Password**: the login tf sends when it connects.
+  Leave them empty to log in yourself, or to use the `default` world's.
+- **Type**: how tf logs in, and which of its hooks apply. `tiny` (and
+  `tiny.muck` and so on) sends `connect <character> <password>`; `lp`,
+  `diku` and `telnet` send them on lines of their own. You can type a type
+  of your own.
+- **Secure connection (SSL/TLS)**: connect with SSL (tf's `-x`). The
+  server must offer it on that port.
+- **Verify the server's certificate**: connect only when the server's
+  certificate is valid for its host. If it isn't, tf says why (for example,
+  that it is self-signed or has expired) and doesn't connect. Without
+  this, as in terminal tf, any certificate is accepted: many MUDs use one
+  they made themselves, and then the connection is encrypted, but nothing
+  confirms who is at the other end. New worlds have it ticked; worlds that
+  were already defined don't.
+- **Keep the character and password in the password manager** (when
+  QtFugue was built with one, see the README): the login goes into your
+  system's password manager (the Secret Service, such as GNOME Keyring or
+  KWallet, on Linux; the Keychain on macOS; the Credential Manager on
+  Windows) instead of being written with the world. QtFugue reads it when
+  it starts; the password manager may ask you to unlock it then.
+- **Save in .tfrc**: keep the world as an `/addworld` line in your `.tfrc`,
+  which terminal tf reads too. Otherwise QtFugue keeps it in its own
+  settings. A backup of the `.tfrc` is made first, as for highlights.
+
+**OK** or **Apply** saves the worlds and brings the running tf in line:
+World › Connect changes at once, and a changed login is used the next
+time the world connects.
+
+Worlds defined in other files your `.tfrc` loads, or typed with
+`/addworld`, still work but aren't listed. Certificate checking and the
+password manager are QtFugue's own: terminal tf knows nothing of them.
+
+**Passwords** written with a world (in the `.tfrc` or QtFugue's settings)
+are plain text, as they always are in a `.tfrc`; the password manager
+keeps them encrypted. QtFugue never types a password into tf, so it is
+never in tf's `/recall` history.
+
+**From the command line**, tf's commands work as usual: `/addworld -x
+mymud example.org 4202` defines a secure world, and `/connect -x
+example.org 4202` connects securely without one. Certificates of worlds
+not set to be verified in the Worlds dialog aren't checked. Once the
+connection is secure, tf says which cipher it uses.
+
+## Tabs
+
+Each world gets a tab of its own. The **tf** tab, always first, holds tf's
+own messages and is where commands for tf go. It can't be closed.
+
+A world's tab title shows its state:
+
+| Title     | Meaning                                  |
+|-----------|------------------------------------------|
+| `name …`  | connecting                               |
+| `name`    | connected                                |
+| `(name)`  | not connected                            |
+| `name •`  | new text arrived since you last looked   |
+
+Hover over a tab to see its state in words. When text arrives while
+QtFugue is in the background, the window asks for attention (the taskbar
+entry flashes, or the Dock icon bounces).
+
+Closing a connected world's tab asks first, then disconnects it. The tabs
+that were open when you quit come back the next time, with their output.
+
+## Typing and sending
+
+The box at the bottom of each tab is where you type. You can drag the bar
+above it to make it taller or shorter.
+
+- **Enter** sends what you typed.
+- **Shift+Enter** starts a new line in the box. Each line is sent on its
+  own, as if you had typed them one after another.
+- A line starting with `/` is a tf command, as in terminal tf.
+
+**Lines you sent** are kept per world, 500 of them, and are there again
+the next time you start QtFugue:
+
+- **Up** on the box's first line, or **Ctrl+P** anywhere, goes back
+  through them. **Down** on the last line, or **Ctrl+N**, goes forward
+  again, back to what you were typing.
+- **Alt+P** and **Alt+N** go back and forward through only the lines that
+  start with what you typed before the cursor (tf's Esc-p and Esc-n).
+
+**Page Up** and **Page Down** in the box scroll the output above it.
+
+## Sending as say, whisper, page or spoof
+
+The **Send as** box above the input (world tabs only) chooses what
+happens to a line before the world gets it:
+
+| Mode    | Shortcut | The world receives (by default)     |
+|---------|----------|-------------------------------------|
+| Command | Ctrl+1   | the line as you typed it            |
+| Say     | Ctrl+2   | `"` followed by the line            |
+| Whisper | Ctrl+3   | `whisper {to}={text}`               |
+| Page    | Ctrl+4   | `page {to}={text}`                  |
+| Spoof   | Ctrl+5   | `spoof {text}`                      |
+
+For Whisper and Page, a **To** box appears: type the name there. It
+remembers the last 20 names, most recent first. A line starting with `/`
+is still a tf command in every mode.
+
+**Options › Input Formats...** changes what each mode sends, to fit your
+server. `{text}` is what you typed and `{to}` the name in the To box. The
+defaults suit TinyMUCK and Fuzzball servers.
+
+The counter at the right, for example `112 / 1024`, is the length in bytes
+of the longest line the world will receive, and the server's limit. Set
+the limit in Input Formats. When a line reaches it, the counter and the
+text turn red.
+
+## The output
+
+- **Web addresses** (`http://`, `https://`, `www.`) are underlined. Click
+  one to open it in your browser. Dragging across a link selects text
+  instead. Right-click a link for **Open Link** and **Copy Link Address**.
+- **Edit › Find...** (Ctrl+F) opens a search bar under the output. Enter
+  goes to the next (newer) match and Shift+Enter to the previous (older)
+  one. Tick **Match case** or **Regular expression** as needed. Esc closes
+  the bar.
+- **Edit › Copy** (Ctrl+C) copies the selected output.
+- **Saved output.** Each world's output is saved as it arrives, the last
+  20,000 lines. When the tab opens again it shows the saved lines, then a
+  grey line saying when they end.
+- **Edit › Clear Output...** clears the current tab. For a world it also
+  deletes the saved output, so it asks first. In the tf tab it just
+  clears.
+
+## Highlights
+
+**Options › Highlights...** colours lines or parts of lines that match a
+pattern. QtFugue turns each rule into a tf `/def` trigger, so it works just
+like a hilite you would write by hand.
+
+For each rule:
+
+- **Pattern**: a regular expression. Tick **Ignore case** if needed.
+- **Highlight**: the matched text, the whole line, or one bracketed group
+  of the pattern.
+- **Colour** and **Background**: any of tf's 256 colours. **Bold** and
+  **Underline** are also available.
+- **World**: all worlds, or just one.
+- **Priority**: when rules overlap, the higher priority wins (tf's `-p`).
+- **Try it**: paste lines from a world here to see which ones the rule
+  matches.
+
+QtFugue keeps the rules in its own settings. If tf found a `.tfrc`, a rule
+can instead be saved in it (**Save in .tfrc**), as a `/def` line that
+terminal tf reads too. The highlight `/def`s already in your `.tfrc` are
+listed with **(.tfrc)** and can be edited here. If the `.tfrc` changed
+since the dialog opened, QtFugue refuses to save over it.
+
+## Command buttons
+
+The bar of buttons along the bottom of the window sends commands with one
+click, to the world in the current tab. **View › Command Buttons** shows
+or hides the bar.
+
+Choose **Options › Command Buttons...**, or **Edit Buttons...** on the
+bar, to add, remove, rename and reorder buttons. A button can send several
+commands: put them on separate lines, or separate them with `%;` as in tf.
+It can also run a tf macro.
+
+## Spelling
+
+The spelling items appear in the Options menu when QtFugue was built with
+Hunspell (see the README).
+
+- **Options › Check Spelling as You Type** underlines misspelled words in
+  the input box with a wavy red line. It is on until you turn it off.
+- **Right-click an underlined word** for suggestions to replace it,
+  **Add to Dictionary** (never mark it again) and **Ignore All** (don't
+  mark it again until QtFugue closes).
+- **Options › Check Spelling...** (F7) goes through the box word by word.
+  For each word you can **Change** it (or **Change All** of it),
+  **Ignore** it, **Ignore All** of it, or **Add to Dictionary**.
+- **Options › Dictionary** lists the dictionaries QtFugue found, with the
+  one in use ticked. Choose another to use it from now on.
+
+Lines starting with `/` (tf commands), web addresses and words with
+digits in them are never marked.
+
+### Getting dictionaries
+
+QtFugue uses Hunspell dictionaries: a pair of files such as `en_GB.dic`
+and `en_GB.aff`.
+
+- **Linux**: install your distribution's package, for example
+  `hunspell-en-us` (Debian, Ubuntu), `hunspell-en-US` (Fedora) or
+  `myspell-en_US` (openSUSE). QtFugue looks in `/usr/share/hunspell`,
+  `/usr/share/myspell` and `~/.local/share/hunspell`.
+- **Windows and macOS**: download a dictionary, for example from
+  [LibreOffice's dictionaries](https://github.com/LibreOffice/dictionaries)
+  or [wooorm/dictionaries](https://github.com/wooorm/dictionaries). Put
+  its `.dic` and `.aff` files in the `dictionaries` folder of QtFugue's
+  data folder (see below). On macOS, `~/Library/Spelling` works too.
+- Anywhere: a folder named in the `DICPATH` environment variable, as
+  Hunspell's own tools use it.
+
+A dictionary you add while QtFugue is running appears in the Dictionary
+menu the next time you open it. If you never choose one, QtFugue uses the
+dictionary for your system's language, otherwise `en_US`, otherwise the
+first one it finds.
+
+## Fonts
+
+**View › Font...** sets the font for the output and the input box. Only
+fixed-width fonts are offered, since tf's output lines up in columns.
+
+## Keyboard shortcuts
+
+| Keys                         | Does                                     |
+|------------------------------|------------------------------------------|
+| Enter                        | Send                                     |
+| Shift+Enter                  | New line in the input box                |
+| Up / Down, Ctrl+P / Ctrl+N   | Earlier / later lines sent               |
+| Alt+P / Alt+N                | Earlier / later lines starting with what's typed |
+| Page Up / Page Down          | Scroll the output                        |
+| Ctrl+1 to Ctrl+5             | Send as Command, Say, Whisper, Page, Spoof |
+| Ctrl+F                       | Find in the output                       |
+| Ctrl+C                       | Copy                                     |
+| F7                           | Check Spelling                           |
+| Ctrl+Tab / Ctrl+Shift+Tab    | Next / previous tab                      |
+| Ctrl+Q                       | Quit                                     |
+
+On macOS, read Cmd for Ctrl in the menu shortcuts (Find, Copy, Quit).
+
+## Starting QtFugue from a command line
+
+```
+qtfugue [--libdir DIR] [--config FILE] [--no-connect]
+```
+
+| Option                | Does                                                  |
+|-----------------------|-------------------------------------------------------|
+| `-L`, `--libdir DIR`  | Use DIR as tf's library folder (where `stdlib.tf` is) |
+| `-f`, `--config FILE` | Load FILE instead of `~/.tfrc`; `""` for none         |
+| `-n`, `--no-connect`  | Don't connect to the first world at startup           |
+| `-h`, `--help`        | List the options                                      |
+| `-v`, `--version`     | Show the version                                      |
+
+## Where QtFugue keeps things
+
+**Settings** (worlds, highlights, buttons, input formats, spelling, open
+tabs):
+
+- Linux: `~/.config/QtFugue/QtFugue.conf`
+- Windows: the registry, under `HKEY_CURRENT_USER\Software\QtFugue\QtFugue`
+- macOS: `~/Library/Preferences/com.qtfugue.QtFugue.plist`
+
+**Data folder**:
+
+- Linux: `~/.local/share/QtFugue/QtFugue`
+- Windows: `%APPDATA%\QtFugue\QtFugue`
+- macOS: `~/Library/Application Support/QtFugue/QtFugue`
+
+The data folder holds:
+
+| In the data folder | What                                                  |
+|--------------------|-------------------------------------------------------|
+| `scrollback/`      | each world's saved output                             |
+| `input-history/`   | the lines you sent, per world (readable by you only)  |
+| `dictionary.txt`   | words you added to the dictionary, one per line       |
+| `dictionaries/`    | Hunspell dictionaries you installed yourself          |
+
+Your `.tfrc` is never changed except when you save a highlight in it.
+
+## Quitting
+
+**World › Quit** (Ctrl+Q), closing the window, or typing `/quit`. If
+worlds are still connected, QtFugue asks first.

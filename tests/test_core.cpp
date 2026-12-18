@@ -11,6 +11,8 @@
 #include "core/scrollback.h"
 #include "core/spellchecker.h"
 #include "core/tfrc.h"
+#include "core/worlddef.h"
+#include "tfregex.h"
 
 #include <QDir>
 #include <QFile>
@@ -41,6 +43,15 @@ private slots:
     void historyBackForward();
     void spellingWords();
     void spellChecker();
+    void tfRegex_data();
+    void tfRegex();
+    void tfRegexOffsets();
+    void addworldParse_data();
+    void addworldParse();
+    void addworldWrite();
+    void worldsSaved();
+    void worldProblems();
+    void tfrcWorlds();
     void historySearch();
     void historySaved();
     void compose();
@@ -662,6 +673,285 @@ void TestCore::spellChecker()
     QVERIFY(!again.check(QStringLiteral("wrold")));
     qunsetenv("DICPATH");
     QFile::remove(SpellChecker::personalDictionaryPath());
+}
+
+// tf's regular expressions (engine/qt/tfregex.cpp): what tf's PCRE2 options
+// did, done by Qt.  Subjects and offsets are tf's bytes.
+void TestCore::tfRegex_data()
+{
+    QTest::addColumn<QByteArray>("pattern");
+    QTest::addColumn<bool>("caseless");
+    QTest::addColumn<QByteArray>("subject");
+    QTest::addColumn<QByteArray>("matched");	// empty: no match
+
+    // DOLLAR_ENDONLY: $ only at the very end, not before a final newline
+    QTest::newRow("$ at end") << QByteArray("end$") << true << QByteArray("the end") << QByteArray("end");
+    QTest::newRow("$ not before \\n") << QByteArray("end$") << true << QByteArray("the end\n") << QByteArray();
+    QTest::newRow("\\$ literal") << QByteArray("a\\$") << true << QByteArray("a$b") << QByteArray("a$");
+    QTest::newRow("[$] literal") << QByteArray("[$]x") << true << QByteArray("$x") << QByteArray("$x");
+    QTest::newRow("[]$] literal") << QByteArray("[]$]x") << true << QByteArray("$x") << QByteArray("$x");
+    QTest::newRow("\\Q$\\E literal") << QByteArray("\\Q$\\Ex") << true << QByteArray("$x") << QByteArray("$x");
+    QTest::newRow("(?m) keeps $") << QByteArray("(?m)end$") << true << QByteArray("end\nmore") << QByteArray("end");
+    // DOTALL
+    QTest::newRow(". matches \\n") << QByteArray("a.b") << true << QByteArray("a\nb") << QByteArray("a\nb");
+    // case: tf decides, from capitals in the pattern
+    QTest::newRow("caseless") << QByteArray("hello") << true << QByteArray("HeLLo") << QByteArray("HeLLo");
+    QTest::newRow("case kept") << QByteArray("Hello") << false << QByteArray("hello") << QByteArray();
+    QTest::newRow("caseless accents") << QByteArray("caf\xc3\xa9") << true << QByteArray("CAF\xc3\x89")
+                                      << QByteArray("CAF\xc3\x89");
+    // UTF-8 text: . is a character, not a byte
+    QTest::newRow("utf-8 .") << QByteArray("caf.!") << true << QByteArray("caf\xc3\xa9!")
+                             << QByteArray("caf\xc3\xa9!");
+    QTest::newRow("emoji .") << QByteArray("<.>") << true << QByteArray("<\xf0\x9f\x98\x80>")
+                             << QByteArray("<\xf0\x9f\x98\x80>");
+    // not UTF-8: Latin-1, a byte a character
+    QTest::newRow("latin-1") << QByteArray("caf.") << true << QByteArray("caf\xe9 au lait")
+                             << QByteArray("caf\xe9");
+}
+
+void TestCore::tfRegex()
+{
+    QFETCH(QByteArray, pattern);
+    QFETCH(bool, caseless);
+    QFETCH(QByteArray, subject);
+    QFETCH(QByteArray, matched);
+    char err[128] = "";
+    size_t at = 0;
+    tf_regex *re = tf_regex_compile(pattern.constData(), caseless, err, sizeof err, &at);
+    QVERIFY2(re, err);
+    tf_match *m = tf_match_create(re);
+    const int n = tf_regex_match(re, subject.constData(), size_t(subject.size()), 0, m);
+    if (matched.isEmpty()) {
+        QCOMPARE(n, 0);
+    } else {
+        QCOMPARE(n, 1);
+        const size_t *ov = tf_match_ovector(m);
+        QCOMPARE(subject.mid(qsizetype(ov[0]), qsizetype(ov[1] - ov[0])), matched);
+    }
+    tf_match_free(m);
+    tf_regex_free(re);
+}
+
+void TestCore::tfRegexOffsets()
+{
+    char err[128] = "";
+    size_t at = 0;
+    // groups, in bytes; one that took no part is unset
+    tf_regex *re = tf_regex_compile("(\\S+) (x)?(\xc3\xa9t\xc3\xa9)", 1, err, sizeof err, &at);
+    QVERIFY2(re, err);
+    QCOMPARE(tf_regex_capture_count(re), 3);
+    tf_match *m = tf_match_create(re);
+    const QByteArray s("na\xc3\xafve \xc3\xa9t\xc3\xa9!");	// "naïve été!"
+    QCOMPARE(tf_regex_match(re, s.constData(), size_t(s.size()), 0, m), 4);
+    const size_t *ov = tf_match_ovector(m);
+    QCOMPARE(ov[0], size_t(0));
+    QCOMPARE(ov[1], size_t(12));
+    QCOMPARE(ov[2], size_t(0));	// naïve: 6 bytes
+    QCOMPARE(ov[3], size_t(6));
+    QCOMPARE(ov[4], TF_RE_UNSET);	// (x)? didn't match
+    QCOMPARE(ov[5], TF_RE_UNSET);
+    QCOMPARE(ov[6], size_t(7));	// été: 5 bytes
+    QCOMPARE(ov[7], size_t(12));
+    tf_match_free(m);
+    tf_regex_free(re);
+
+    // from an offset (tf's next match on a line): ^ doesn't match there,
+    // but lookbehind sees the text before it
+    re = tf_regex_compile("(?<=a)b", 1, err, sizeof err, &at);
+    m = tf_match_create(re);
+    QCOMPARE(tf_regex_match(re, "ab ab", 5, 1, m), 1);
+    QCOMPARE(tf_match_ovector(m)[0], size_t(1));
+    QCOMPARE(tf_regex_match(re, "ab ab", 5, 2, m), 1);
+    QCOMPARE(tf_match_ovector(m)[0], size_t(4));
+    tf_match_free(m);
+    tf_regex_free(re);
+    re = tf_regex_compile("^b", 1, err, sizeof err, &at);
+    m = tf_match_create(re);
+    QCOMPARE(tf_regex_match(re, "ab", 2, 1, m), 0);
+    tf_match_free(m);
+    tf_regex_free(re);
+
+    // errors: a message, and where in the pattern (bytes, before any $ rewrite)
+    QVERIFY(!tf_regex_compile("\xc3\xa9$(x", 1, err, sizeof err, &at));
+    QVERIFY(qstrlen(err) > 0);
+    QCOMPARE(at, size_t(5));	// the end, where the ) is missing
+}
+
+// /addworld lines, in the forms tf takes
+void TestCore::addworldParse_data()
+{
+    QTest::addColumn<QString>("line");
+    QTest::addColumn<bool>("ok");
+    QTest::addColumn<QStringList>("fields");	// name type host port char pass file srchost flags
+
+    QTest::newRow("host port") << "/addworld mud example.org 4201" << true
+                               << QStringList{"mud", "", "example.org", "4201", "", "", "", "", ""};
+    QTest::newRow("login") << "/addworld -Ttiny.muck mud bob pw example.org 4201" << true
+                           << QStringList{"mud", "tiny.muck", "example.org", "4201", "bob", "pw", "", "", ""};
+    QTest::newRow("file") << "/addworld mud bob pw example.org 4201 ~/mud.tf" << true
+                          << QStringList{"mud", "", "example.org", "4201", "bob", "pw", "~/mud.tf", "", ""};
+    QTest::newRow("options") << "  /addworld -px -T\"lp\" -shere mud example.org 23" << true
+                             << QStringList{"mud", "lp", "example.org", "23", "", "", "", "here", "px"};
+    QTest::newRow("name only") << "/addworld nowhere" << true
+                               << QStringList{"nowhere", "", "", "", "", "", "", "", ""};
+    QTest::newRow("default") << "/addworld default bob pw" << true
+                             << QStringList{"default", "", "", "", "bob", "pw", "", "", ""};
+    QTest::newRow("function") << "/test addworld(\"Mud\", \"tiny\", \"h.org\", \"23\", \"bob\", \"a \\\"b\\\"\", \"\", \"x\")"
+                              << true << QStringList{"Mud", "tiny", "h.org", "23", "bob", "a \"b\"", "", "", "x"};
+    QTest::newRow("function number") << "/test addworld(\"m\", \"\", \"h\", 23)" << true
+                                     << QStringList{"m", "", "h", "23", "", "", "", "", ""};
+    QTest::newRow("two words") << "/addworld mud example.org" << false << QStringList();
+    QTest::newRow("other option") << "/addworld -q mud h 1" << false << QStringList();
+    QTest::newRow("not addworld") << "/addworlds mud h 1" << false << QStringList();
+    QTest::newRow("continued") << "/addworld mud h \\" << false << QStringList();
+}
+
+void TestCore::addworldParse()
+{
+    QFETCH(QString, line);
+    QFETCH(bool, ok);
+    QFETCH(QStringList, fields);
+    WorldDef w;
+    QCOMPARE(TfAddworld::parse(line, &w), ok);
+    if (!ok)
+        return;
+    const QString flags = QString(w.noProxy ? "p" : "") + (w.ssl ? "x" : "") + (w.echo ? "e" : "");
+    QCOMPARE((QStringList{w.name, w.type, w.host, w.port, w.character, w.password, w.mfile,
+                          w.srchost, flags}),
+             fields);
+}
+
+void TestCore::addworldWrite()
+{
+    WorldDef w;
+    w.name = "mud";
+    w.type = "tiny";
+    w.host = "example.org";
+    w.port = "4201";
+    w.character = "bob";
+    w.password = "pw";
+    w.ssl = true;
+    QCOMPARE(TfAddworld::write(w, "  /addworld old"), QStringLiteral("  /addworld -x -Ttiny mud bob pw example.org 4201"));
+    // in the password manager: not in the line
+    w.inPasswordManager = true;
+    QCOMPARE(TfAddworld::write(w), QStringLiteral("/addworld -x -Ttiny mud example.org 4201"));
+    // what the command form can't hold: the function form, and back again
+    w.inPasswordManager = false;
+    w.password = "two words";
+    const QString line = TfAddworld::write(w);
+    QCOMPARE(line, QStringLiteral("/test addworld(\"mud\", \"tiny\", \"example.org\", \"4201\", \"bob\", \"two words\", \"\", \"x\")"));
+    WorldDef back;
+    QVERIFY(TfAddworld::parse(line, &back));
+    QVERIFY(back.sameForTf(w));
+    // tf gets no login in the command that defines the world
+    QCOMPARE(Worlds::defineCommand(w), QStringLiteral("/test addworld(\"mud\", \"tiny\", \"example.org\", \"4201\", \"\", \"\", \"\", \"x\")"));
+    QCOMPARE(Worlds::undefineCommand("mud"), QStringLiteral("/unworld mud"));
+}
+
+void TestCore::worldsSaved()
+{
+    QSettings s;
+    WorldDef mine;
+    mine.name = "Mine";
+    mine.host = "h";
+    mine.port = "23";
+    mine.character = "bob";
+    mine.password = "pw";
+    mine.ssl = true;
+    mine.verifyCertificate = true;
+    WorldDef locked = mine;
+    locked.name = "Locked";
+    locked.inPasswordManager = true;
+    WorldDef theirs;
+    theirs.name = "Theirs";
+    theirs.inTfrc = true;
+    theirs.verifyCertificate = true;
+    Worlds::save(s, {mine, locked, theirs});
+
+    const QList<WorldDef> back = Worlds::load(s);
+    QCOMPARE(back.size(), 2);	// the .tfrc's isn't QtFugue's to keep
+    QVERIFY(back.at(0).sameForTf(mine));
+    QVERIFY(back.at(0).verifyCertificate);
+    QVERIFY(back.at(1).character.isEmpty() && back.at(1).password.isEmpty());	// not here as well
+    QVERIFY(back.at(1).inPasswordManager);
+    // options for the .tfrc's world, by name
+    QList<WorldDef> fromTfrc{theirs};
+    fromTfrc[0].verifyCertificate = false;
+    Worlds::loadOptions(s, &fromTfrc);
+    QVERIFY(fromTfrc.at(0).verifyCertificate);
+    const auto all = Worlds::allOptions(s);
+    QVERIFY(all.value("theirs").verifyCertificate);
+    QVERIFY(all.value("locked").inPasswordManager);
+    QVERIFY(!all.contains("nobody"));
+    Worlds::save(s, {});
+    QVERIFY(Worlds::load(s).isEmpty());
+    QVERIFY(Worlds::allOptions(s).isEmpty());
+}
+
+void TestCore::worldProblems()
+{
+    WorldDef a, b;
+    a.name = "a";
+    a.host = "h";
+    a.port = "23";
+    b = a;
+    b.name = "B";
+    QVERIFY(Worlds::problem({a, b}, 0).isEmpty());
+    b.name = "A";
+    QVERIFY(Worlds::problem({a, b}, 1).contains("Another world"));
+    b.name = "two words";
+    QVERIFY(!Worlds::problem({a, b}, 1).isEmpty());
+    b.name = "b";
+    b.port.clear();
+    QVERIFY(!Worlds::problem({a, b}, 1).isEmpty());	// a host with no port
+    b.port = "70000";
+    QVERIFY(!Worlds::problem({a, b}, 1).isEmpty());
+    b.host.clear();
+    b.port.clear();
+    QVERIFY(Worlds::problem({a, b}, 1).isEmpty());	// no connection: allowed
+    WorldDef d;
+    d.name = "default";
+    d.host = "h";
+    d.port = "1";
+    QVERIFY(!Worlds::problem({d}, 0).isEmpty());
+}
+
+void TestCore::tfrcWorlds()
+{
+    QTemporaryDir dir;
+    const QString path = dir.filePath(".tfrc");
+    {
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("; my worlds\n/addworld one h1 1\n/def -t'x' trig = /echo\n"
+                "/addworld -Ttiny two bob pw h2 2\n/addworld gone h3 3\n");
+    }
+    TfrcFile tfrc;
+    QVERIFY(tfrc.load(path));
+    QList<WorldDef> w = tfrc.worlds();
+    QCOMPARE(w.size(), 3);
+    QCOMPARE(w.at(1).tfrcLine, 3);
+    w[0].ssl = true;	// changed
+    w[1].inPasswordManager = true;	// the login leaves the file
+    w.removeAt(2);	// removed
+    WorldDef added;
+    added.name = "three";
+    added.host = "h4";
+    added.port = "4";
+    added.inTfrc = true;
+    w << added;
+    QString error;
+    QVERIFY2(tfrc.saveWorlds(w, &error), qPrintable(error));
+    QFile f(path);
+    QVERIFY(f.open(QIODevice::ReadOnly));
+    QCOMPARE(QString::fromUtf8(f.readAll()),
+             QStringLiteral("; my worlds\n/addworld -x one h1 1\n/def -t'x' trig = /echo\n"
+                            "/addworld -Ttiny two h2 2\n/addworld three h4 4\n"));
+    QVERIFY(QFile::exists(path + ".qtfugue-backup"));
+    // nothing changed: the file isn't written
+    const QDateTime before = QFileInfo(path).lastModified();
+    QVERIFY(tfrc.saveWorlds(tfrc.worlds(), &error));
+    QCOMPARE(QFileInfo(path).lastModified(), before);
 }
 
 QTEST_MAIN(TestCore)

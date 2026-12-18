@@ -38,7 +38,8 @@ enum tfq_state {
     TFQ_CLOSED     = 3	/* open connection closed by the peer or an error */
 };
 
-int  tfq_open(const char *host, const char *port, int ssl);
+/* world: the world's name, for its certificate setting (verified or not) */
+int  tfq_open(const char *host, const char *port, int ssl, const char *world);
 void tfq_close(int id);
 int  tfq_conn_state(int id);
 const char *tfq_conn_error(int id);	/* valid until the next call */
@@ -48,6 +49,11 @@ int  tfq_read(int id, char *buf, int size);	/* returns bytes read, >= 0 */
 int  tfq_write(int id, const char *buf, int len); /* bytes queued, or -1 */
 int  tfq_conn_port(int id);		/* numeric peer port, or 0 */
 void tfq_set_keepalive(int id, int on);
+
+/* QtFugue's character and password for <world>, if it keeps them (empty
+ * strings for none): returns 0 when it doesn't, and the world's own are
+ * used.  The strings stay valid until the next call. */
+int  tfq_credentials(const char *world, const char **character, const char **pass);
 
 /* ---- waiting ----
  * Run the engine thread's Qt event loop until something the engine cares
