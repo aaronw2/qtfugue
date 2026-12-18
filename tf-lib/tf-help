@@ -5471,7 +5471,7 @@ Information functions
 #systype
 #systype()
   [1msystype[22m() 
-          (str) System type: "unix" (includes MacOS X), "os/2", or "cygwin32". 
+          (str) System type: "unix" (includes MacOS X) or "cygwin32". 
 #
 
 Other functions
@@ -6449,8 +6449,7 @@ Mapping character sequences to Named Keys
   characters, there is no way for [1mTF[22m to tell them apart.  
 
   At startup, [1mTF[22m automatically binds character sequences to the named key 
-  macros according to vt100, vt220, ANSI, and xterm definitions, plus OS/2 
-  definitions if running on OS/2, as well as the termcap entry corresponding 
+  macros according to vt100, vt220, ANSI, and xterm definitions, as well as the termcap entry corresponding 
   to your [1m%TERM[22;0m variable.  If the named keys on your terminal generate 
   character sequences that are not recognized by TF, you will need to bind 
   them yourself with "[1m/def -b[22;0m'<[4mcharsequence[24m>' = /key_<[4mname[24m>".  For example, if 
@@ -6663,8 +6662,7 @@ File compression:
   through ${COMPRESS_READ}.  ${COMPRESS_READ} should contain the name of a 
   shell command that takes a filename as an argument, and prints its output on 
   standard output.  The default values for ${COMPRESS_SUFFIX} and 
-  ${COMPRESS_READ} defined in the library are ".Z" and "zcat" for unix, ".zip" 
-  and "unzip -p" for os/2.  Undefining ${COMPRESS_SUFFIX} will disable this 
+  ${COMPRESS_READ} defined in the library are ".Z" and "zcat" for unix.  Undefining ${COMPRESS_SUFFIX} will disable this 
   feature.  Note: [1m/save[22;0m, [1m/saveworld[22;0m, and [1m/log[22;0m do not write compressed files.  
 
 #retry
@@ -8217,8 +8215,7 @@ problems
   [1mhttp://tinyfugue.sourceforge.net/[22;0m.  
 
   For general bug reports, questions, etc, visit the website above 
-  (preferred), or email kenkeys@users.sourceforge.net.  For problems specific 
-  to the OS/2 version, contact Andreas Sahlbach at asa@stardiv.de.  When 
+  (preferred), or email kenkeys@users.sourceforge.net.  When 
   reporting a problem or bug, please provide this information: 
 
     * The full version number of TF (type "[1m/version[22;0m" in tf).  Please give 
@@ -10632,8 +10629,6 @@ utilities
   at.tf   [1m/at[22;0m: execute commands at a specified time.  
   filexfer.tf 
           [1m/putfile[22;0m, [1m/getfile[22;0m: transfer files to/from a mud.  
-  kb-os2.tf 
-          Extra default key bindings for OS/2 keyboards.  
   kbbind.tf 
           Default [1mkeybindings[22;0m.  
   kbfunc.tf 

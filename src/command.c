@@ -252,11 +252,8 @@ struct Value *handle_sh_command(String *args, int offset)
         if (!quiet)
             do_hook(H_SHELL, "%% Executing %s: %s", "%s %s", "command", cmd);
     } else {
-        /* Note: on unix, system("") does nothing, but SHELL should always be
-         * defined, so it won't happen.  On os/2, SHELL usually isn't defined,
-         * and system("") will choose choose the default interpreter; SHELL
-         * will be used if defined, of course.
-         */
+        /* Note: system("") does nothing, but SHELL should always be
+         * defined, so it won't happen. */
         cmd = getvar("SHELL");
         if (!quiet)
             do_hook(H_SHELL, "%% Executing %s: %s", "%s %s", "shell", cmd);

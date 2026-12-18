@@ -178,10 +178,6 @@ static SigHandler *setsighandler(int sig, SigHandler *func)
         /* Disable system call restarting, so select() is interruptable. */
         act.sa_flags &= ~SA_RESTART;
 # endif
-# ifdef SA_ACK
-        /* Disable OS2 SA_ACK, so signals can be re-installed POSIX-style. */
-        act.sa_flags &= ~SA_ACK;
-# endif
         act.sa_handler = func;
         sigaction(sig, &act, NULL);
         return oldfunc;
@@ -639,9 +635,5 @@ int shell(const char *cmd)
     redraw();
     if (result == -1) return result;
     check_mail();
-#ifdef PLATFORM_OS2
-    return result;
-#else /* UNIX */
     return shell_status(result);
-#endif
 }
