@@ -160,6 +160,17 @@ the %proxy_host variable at runtime.  See "/help proxy".  (SOCKS support
 has been removed.)
 
 
+Testing
+-------
+
+tests/utf8test.py runs tf in a pseudo-terminal against a small server of its
+own and checks UTF-8 input, output and editing.  It needs Python 3 with the
+pyte and wcwidth packages, and the en_US.UTF-8 locale:
+
+    tests/utf8test.py src/tf tf-lib
+    tests/utf8test.py src/tf tf-lib line
+
+
 Reporting Problems
 ------------------
 
