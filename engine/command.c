@@ -312,7 +312,10 @@ struct Value *handle_lcd_command(String *args, int offset)
         return shareval(val_zero);
     }
 
-    oprintf("%% Current directory is %s", getcwd(buffer, PATH_MAX));
+    if (getcwd(buffer, sizeof(buffer)))
+	oprintf("%% Current directory is %s", buffer);
+    else
+	operror("getcwd");
     return shareval(val_one);
 }
 
@@ -514,10 +517,13 @@ int do_file_load(const char *args, int tinytalk)
 		}
 	    } while (!file && *path);
 	} else {
-	    if (!is_absolute_path(TFLIBDIR)) {
-		warnprintf("invalid TFLIBDIR: %s", TFLIBDIR);
+	    const char *libdir = TFLIBDIR;
+	    if (!libdir || !*libdir) {
+		warnprintf("TFLIBDIR is not set");
+	    } else if (!is_absolute_path(libdir)) {
+		warnprintf("invalid TFLIBDIR: %s", libdir);
 	    } else {
-		Sprintf(libfile, "%s/%s", TFLIBDIR, args);
+		Sprintf(libfile, "%s/%s", libdir, args);
 		file = tfopen(expand_filename(libfile->data), "r");
 	    }
 	}

@@ -237,7 +237,6 @@ const int feature_ssl = 1;	/* QSslSocket; a connection fails cleanly if
 const int feature_SOCKS = 0;
 
 static const char *CONFAIL_fmt = "%% Connection to %s failed: %s: %s";
-static const char *ICONFAIL_fmt = "%% Intermediate connection to %s failed: %s: %s";
 
 #define ICONFAIL_AI(sock, why) \
     ICONFAIL((sock), printai((sock)->addr, NULL), (why))
@@ -779,6 +778,9 @@ int openworld(const char *name, const char *port, int flags)
 
 static int opensock(World *world, int flags)
 {
+    /* read each variable once: they can be unset (NULL) */
+    const char *proxy = proxy_host, *pport = proxy_port, *myhost = tfhost;
+
     {
 	/* QtFugue may keep the character and password (its settings, or the
 	 * system's password manager): they replace the world's own */
@@ -864,12 +866,11 @@ static int opensock(World *world, int flags)
 	/* opening a connectionless socket */
         xsock->constate = SS_OPEN;
         return establish(xsock);
-    } else if (!(world->flags & WORLD_NOPROXY) && proxy_host && *proxy_host) {
+    } else if (!(world->flags & WORLD_NOPROXY) && proxy && *proxy) {
 	/* open a connection through a proxy */
         xsock->flags |= SOCKPROXY;
-        xsock->host = STRDUP(proxy_host);
-        xsock->port = (proxy_port && *proxy_port) ? proxy_port : "23";
-        xsock->port = STRDUP(xsock->port);
+        xsock->host = STRDUP(proxy);
+        xsock->port = STRDUP((pport && *pport) ? pport : "23");
     } else {
 	/* open a connection directly */
         xsock->host = STRDUP(world->host);
@@ -880,8 +881,8 @@ static int opensock(World *world, int flags)
 
     if (world->myhost && *world->myhost)
 	xsock->myhost = STRDUP(world->myhost);
-    else if (tfhost)
-	xsock->myhost = STRDUP(tfhost);
+    else if (myhost)
+	xsock->myhost = STRDUP(myhost);
     else
 	xsock->myhost = NULL;
 
@@ -1909,7 +1910,8 @@ static int handle_socket_input(const char *simbuffer, int simlen)
                 case TN_EC:
                 case TN_EL:
                     valid = 1;
-		    /* Unsupported.  Fall through to default case. */
+		    /* Unsupported. */
+		    /* FALLTHROUGH */
                 default:
                     if (xsock->flags & SOCKTELNET ||
                         (xsock->flags & SOCKMAYTELNET && valid))
@@ -2108,7 +2110,7 @@ non_telnet:
                 Stringadd(xsock->buffer, rawchar);
                 end = ++place;
                 /* Quickly skip characters that can't possibly be special. */
-                while (is_print(*end) && *end != TN_IAC && end - buffer < count)
+                while (end - buffer < count && is_print(*end) && *end != TN_IAC)
                     end++;
                 Stringfncat(xsock->buffer, (char*)place, end - place);
                 place = end - 1;
@@ -2124,7 +2126,7 @@ non_telnet:
 	/* If there's still un-inflated stuff, we must process it before we
 	 * exit this loop.
 	 */
-	if (xsock->zstream && xsock->zstream->avail_in) {
+	if (!simbuffer && xsock->zstream && xsock->zstream->avail_in) {
 	    n = xsock->zstream->avail_in;
 	    continue;
 	}

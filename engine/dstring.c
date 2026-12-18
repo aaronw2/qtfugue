@@ -103,10 +103,7 @@ String *dSinit(
     if (!str) {
         if (data) {
             /* allocate String and data in one chunk for better locality */
-            {
-                md = NULL;
-                str = xmalloc(NULL, sizeof(*str) + len + 1, file, line);
-            }
+            str = xmalloc(NULL, sizeof(*str) + len + 1, file, line);
             str->data = (char*)str + sizeof(*str);
             str->dynamic_data = 0;
         } else {
@@ -345,7 +342,7 @@ String *dSfncat(String *dest, const char *src, int n, const char *file, int line
 
 String *Stringstriptrail(String *str)
 {
-    while (is_space(str->data[str->len - 1]))
+    while (str->len > 0 && is_space(str->data[str->len - 1]))
 	--str->len;
     str->data[str->len] = '\0';
     return str;

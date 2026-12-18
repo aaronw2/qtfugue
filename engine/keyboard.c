@@ -381,7 +381,11 @@ int do_kbdel(int place)
     return keyboard_pos;
 }
 
-#define is_inword(c) (is_alnum(c) || (wordpunct && strchr(wordpunct, (c))))
+static int is_inword(char c)
+{
+    const char *punct = wordpunct;
+    return is_alnum(c) || (c && punct && strchr(punct, c));
+}
 
 int do_kbword(int start, int dir)
 {

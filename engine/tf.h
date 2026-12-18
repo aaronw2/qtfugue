@@ -62,9 +62,10 @@ extern attr_t adj_attr(attr_t base, attr_t adj);
         unsigned long bits[(((size) + LONGBITS - 1) / LONGBITS)]; \
     } (type)
 
-#define VEC_SET(n,p)   ((p)->bits[(n)/LONGBITS] |= (1L << ((n) % LONGBITS)))
-#define VEC_CLR(n,p)   ((p)->bits[(n)/LONGBITS] &= ~(1L << ((n) % LONGBITS)))
-#define VEC_ISSET(n,p) ((p)->bits[(n)/LONGBITS] & (1L << ((n) % LONGBITS)))
+/* 1UL: shifting 1L into the sign bit is undefined */
+#define VEC_SET(n,p)   ((p)->bits[(n)/LONGBITS] |= (1UL << ((n) % LONGBITS)))
+#define VEC_CLR(n,p)   ((p)->bits[(n)/LONGBITS] &= ~(1UL << ((n) % LONGBITS)))
+#define VEC_ISSET(n,p) (((p)->bits[(n)/LONGBITS] & (1UL << ((n) % LONGBITS))) != 0)
 # define VEC_ZERO(p)   memset((char *)(p)->bits, '\0', sizeof(*(p)))
 
 

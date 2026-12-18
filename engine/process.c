@@ -200,6 +200,7 @@ static struct Value *newproc(int type, int (*func)(Proc *proc), int count,
 
     if (type == P_REPEAT) {
 	if (!(proc->prog = compile_tf(CS(cmd), 0, SUB_MACRO, 0, 0))) {
+	    FREE(proc);
 	    Stringfree(cmd);
 	    return shareval(val_zero);
 	}

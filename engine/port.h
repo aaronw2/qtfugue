@@ -110,16 +110,26 @@ extern int    cstrcmp(const char *s, const char *t);
  */
 
 #if HAVE_SRANDOM
-# include <math.h>
-# define RAND()         (int)random()
+# define RAND()         (long)random()
 # define SRAND(seed)    srandom(seed)
-# define RRAND(lo,hi)   (RAND() % ((hi)-(lo)+1) + (lo))
 #else
-#  define RAND()         rand()
-#  define SRAND(seed)    srand(seed)
-#  define RRAND(lo,hi)  ((hi)==(lo)) ? (hi) : \
-                             ((RAND() / (RAND_MAX / ((hi)-(lo)+1) + 1)) + (lo))
+# define RAND()         (long)rand()
+# define SRAND(seed)    srand(seed)
 #endif
+#define RRAND(lo,hi)    tf_rrand((lo), (hi))
+
+/* The range is computed in unsigned long, so it can't overflow even when
+ * it spans most of long's range (the old macro did hi-lo+1 in long).  A
+ * range wider than what RAND() returns is spread over by combining calls. */
+static inline long tf_rrand(long lo, long hi)
+{
+    unsigned long range = (unsigned long)hi - (unsigned long)lo;
+    unsigned long r = (unsigned long)RAND();
+    if (range > (unsigned long)RAND_MAX)
+	r = r * ((unsigned long)RAND_MAX + 1) + (unsigned long)RAND();
+    return (long)((unsigned long)lo +
+	(range == (unsigned long)-1 ? r : r % (range + 1)));
+}
 
 
 #ifndef PATH_MAX

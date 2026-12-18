@@ -538,10 +538,10 @@ void vSprintf(String *buf, int flags, const char *fmt, va_list ap)
             if (!(sval = va_arg(ap, char *))) break;
 	    if (flags & SP_CHECK) sval = checkstring(sval);
             for ( ; *sval; sval = q) {
-		if (*fmt == 'b' && !is_print(*q)) {
+		if (*fmt == 'b' && !is_print(*sval)) {
 		    if (max < 4) break;
 		    max -= 4;
-		    sprintf(tempbuf, "\\%03o", *sval++);
+		    sprintf(tempbuf, "\\%03o", (unsigned char)*sval++);
 		    Stringcat(buf, tempbuf);
                 } else if (*sval == quote || *sval == '\\') {
 		    if (max < 2) break;
@@ -809,7 +809,7 @@ String *tfgetS(String *str, TFILE *file)
                     file->off++;
                     Stringnadd(str, ' ', tabsize - str->len % tabsize);
                 }
-                while (is_print(file->buf[next]) && next < file->len)
+                while (next < file->len && is_print(file->buf[next]))
                     next++;
                 Stringfncat(str, file->buf + file->off,
                     next - file->off);

@@ -11,6 +11,8 @@
 #include "core/tfrc.h"
 #include "engine/engine.h"
 
+#include <climits>
+
 #include <QElapsedTimer>
 #include <QSignalSpy>
 #include <QFile>
@@ -152,6 +154,23 @@ void TestEngine::session()
     engine.start(QStringLiteral(TF_LIB_DIR), QStringLiteral(""), false);
     QVERIFY2(waitForLine(QString(), QStringLiteral("TinyFugue version")),
              "tf's banner never reached the tf tab");
+
+    // ---- tf's integers are long: no wrapping, no trap on LONG_MIN / -1 ----
+    {
+        const bool wide = sizeof(long) == 8;
+        const QString min = wide ? QStringLiteral("(-9223372036854775807 - 1)")
+                                 : QStringLiteral("(-2147483647 - 1)");
+        engine.sendLine(QString(),
+                        QStringLiteral("/eval /echo arith [$[2147483647 + 1]] [$[mod(%1, -1)]] "
+                                       "[$[%1 / -1 > 0]] [$[ftime(\"%%\")]] [$[ftime(\"x%%E\")]]")
+                            .arg(min));
+        QVERIFY(waitForLine(QString(), QStringLiteral("arith ")));
+        const QString got = QString::fromUtf8(findLine(QString(), QStringLiteral("arith "))->line.text);
+        // 2147483648 is a long on 64 bits and a float where long is 32 bits;
+        // either way it mustn't wrap to a negative number
+        QVERIFY2(got.startsWith(QStringLiteral("arith [2147483648")), qPrintable(got));
+        QVERIFY2(got.endsWith(QStringLiteral("[0] [1] [%] [x%E]")), qPrintable(got));
+    }
 
     // ---- define and connect ----
     engine.sendLine(QString(), QStringLiteral("/addworld testmud 127.0.0.1 ") + port);
@@ -403,6 +422,32 @@ void TestEngine::session()
         }
         for (const QString &c : Watchfor().tfCommands())	// as it was, for the login below
             engine.sendLine(QString(), c);
+    }
+
+    // ---- MCCP v2: compression that ends in the same packet as plain text ----
+    engine.sendLine(QString(), QStringLiteral("/eval /echo mccp=$[features(\"MCCPv2\")]"));
+    QVERIFY(waitForLine(QString(), QStringLiteral("mccp=")));
+    if (findLine(QString(), QStringLiteral("mccp=1"))) {
+        client->readAll();
+        client->write("\xff\xfb\x56");	// IAC WILL COMPRESS2
+        client->flush();
+        QVERIFY(readFromClient(client, "\xff\xfd\x56").contains("\xff\xfd\x56"));	// DO
+        QByteArray text;
+        for (int i = 0; i < 500; ++i)
+            text += "squeezed line " + QByteArray::number(i) + "\r\n";
+        // qCompress() is a 4-byte length, then a whole zlib stream
+        const QByteArray z = qCompress(text).mid(4);
+        client->write(QByteArray("\xff\xfa\x56\xff\xf0") + z + "plain after mccp\r\n");
+        client->flush();
+        QVERIFY(waitForLine(QStringLiteral("testmud"), QStringLiteral("squeezed line 499")));
+        QVERIFY(waitForLine(QStringLiteral("testmud"), QStringLiteral("plain after mccp")));
+        client->write("still answering\r\n");	// tf mustn't be stuck re-reading
+        client->flush();
+        QVERIFY(waitForLine(QStringLiteral("testmud"), QStringLiteral("still answering")));
+        int seen = 0;
+        for (const Received &r : m_lines)
+            seen += r.line.text.contains("plain after mccp");
+        QCOMPARE(seen, 1);
     }
 
     // ---- a prompt (telnet GA) goes to the prompt, not the output ----

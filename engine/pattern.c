@@ -388,7 +388,7 @@ int smatch(const char *pat, const char *str)
 
         case '}': case '|':
             if (inword) return (*str && !is_space(*str));
-            /* else FALL THROUGH to default case */
+            /* FALLTHROUGH */
 
         default:
             if (lcase(*pat++) != lcase(*str++)) return 1;

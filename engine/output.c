@@ -304,34 +304,6 @@ static int prevtop(Screen *screen)
     return 0;
 }
 
-/* Remove a line from the bottom.  bot always moves. */
-static int prevbot(Screen *screen)
-{
-    ListEntry *node;
-    PhysLine *pl;
-    int viewsize_changed = 0;
-
-    if (!screen->bot) return 0;
-    while (screen->bot->prev) {
-	pl = (node = screen->bot)->datum;
-	/* visible flags are maintained in [top,bot], we needn't recalculate */
-	if (pl->visible) {
-	    /* line being knocked off was visible */
-	    screen->viewsize--;
-	    screen->nback_filtered++;
-	    viewsize_changed = 1;
-	}
-	screen->bot = screen->bot->prev;
-	screen->nback++;
-
-	/* stop if the viewsize has changed and we've found a new visible bot */
-	pl = screen->bot->datum;
-	if (viewsize_changed && pl->visible)
-	    break;
-    }
-    return viewsize_changed;
-}
-
 /* Remove a line from the top.  top always moves. */
 static int nexttop(Screen *screen)
 {

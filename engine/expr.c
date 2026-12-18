@@ -638,7 +638,7 @@ reduce_exit:
 static int reduce_arithmetic(opcode_t op, const Value *val0, int n, Value *res)
 {
     int i;
-    int int0, int1, neg0, neg1, sum;
+    long int0, int1, sum = 0, l;
     double f;
     struct timeval t, t1;
     type_t type, promoted_type = 0;
@@ -701,17 +701,20 @@ static int reduce_arithmetic(opcode_t op, const Value *val0, int n, Value *res)
 	/* additive overflow causes promotion to float */
 	int0 = (n > 1) ? valint(val[0]) : 0;
 	int1 = valint(val[n-1]);
-	neg0 = int0 < 0;
+	/* tf's integers are long; test for overflow before it happens,
+	 * since signed overflow is undefined */
 	if ((op & ~OPF_SIDE) == '-') {
-	    neg1 = int1 >= 0;
-	    sum = (int0 - int1);
+	    if ((int1 < 0 && int0 > LONG_MAX + int1) ||
+		(int1 > 0 && int0 < LONG_MIN + int1))
+		promoted_type = TYPE_FLOAT;
+	    else
+		sum = int0 - int1;
 	} else {
-	    neg1 = int1 < 0;
-	    sum = (int0 + int1);
-	}
-	if (neg0 == neg1 && sum<0 != neg0) {
-	    /* operands have same sign, but sum has different sign: overflow */
-	    promoted_type = TYPE_FLOAT;
+	    if ((int1 > 0 && int0 > LONG_MAX - int1) ||
+		(int1 < 0 && int0 < LONG_MIN - int1))
+		promoted_type = TYPE_FLOAT;
+	    else
+		sum = int0 + int1;
 	}
     }
 
@@ -726,13 +729,18 @@ static int reduce_arithmetic(opcode_t op, const Value *val0, int n, Value *res)
         case OP_LTE:    return resint(valint(val[0]) <= valint(val[1]));
         case '+':	/* fall thru to '-' */
         case '-':	return resint(sum);
-        case '*':       i = valint(val[0]) * valint(val[1]);
-			f = valfloat(val[0]) * valfloat(val[1]);
-			return (i == f) ? resint(i) : resfloat(f);
-        case '/':       if ((i = valint(val[1])) != 0)
-                            return resint(valint(val[0]) / i);
-                        eprintf("division by zero");
-                        return 0;
+        case '*':       f = valfloat(val[0]) * valfloat(val[1]);
+			/* if the product fits, it's exact in a long */
+			if (f > (double)LONG_MIN && f < (double)LONG_MAX)
+			    return resint(valint(val[0]) * valint(val[1]));
+			return resfloat(f);
+        case '/':       if ((l = valint(val[1])) == 0) {
+			    eprintf("division by zero");
+			    return 0;
+			}
+			if (l == -1 && valint(val[0]) == LONG_MIN)
+			    return resfloat(-valfloat(val[0])); /* overflow */
+			return resint(valint(val[0]) / l);
         default:        return 0;
         }
 
@@ -961,7 +969,7 @@ static Value *function_switch(const ExprFunc *func, int n, const char *parent)
 
         case FN_tfclose:
             str = opdstd(1);
-            if (!str[1]) {
+            if (str[0] && !str[1]) {
                 switch(lcase(str[0])) {
                 case 'i':  tfin = NULL;  return shareval(val_zero);
                 case 'o':  tfout = NULL; return shareval(val_zero);
@@ -1034,6 +1042,7 @@ static Value *function_switch(const ExprFunc *func, int n, const char *parent)
                 eprintf("division by zero");
                 return NULL;
             }
+            if (i == -1) return newint(0); /* LONG_MIN % -1 would trap */
             return newint(opdint(2) % i);
 
         case FN_morepaused:
@@ -1169,7 +1178,7 @@ static Value *function_switch(const ExprFunc *func, int n, const char *parent)
 	    {
 		struct tm tm;
 		time_t t;
-		unsigned int usec = 0;
+		long usec = 0;
 		tm.tm_sec  = 0;
 		tm.tm_min  = 0;
 		tm.tm_hour = 0;
@@ -1178,12 +1187,12 @@ static Value *function_switch(const ExprFunc *func, int n, const char *parent)
 		tm.tm_year = 0;
 		tm.tm_isdst = -1;
 		switch (n) {
-		    case 7: usec       = opdint(n-6);
-		    case 6: tm.tm_sec  = opdint(n-5);
-		    case 5: tm.tm_min  = opdint(n-4);
-		    case 4: tm.tm_hour = opdint(n-3);
-		    case 3: tm.tm_mday = opdint(n-2);
-		    case 2: tm.tm_mon  = opdint(n-1) - 1;
+		    case 7: usec       = opdint(n-6);	/* FALLTHROUGH */
+		    case 6: tm.tm_sec  = opdint(n-5);	/* FALLTHROUGH */
+		    case 5: tm.tm_min  = opdint(n-4);	/* FALLTHROUGH */
+		    case 4: tm.tm_hour = opdint(n-3);	/* FALLTHROUGH */
+		    case 3: tm.tm_mday = opdint(n-2);	/* FALLTHROUGH */
+		    case 2: tm.tm_mon  = opdint(n-1) - 1;	/* FALLTHROUGH */
 		    case 1: tm.tm_year = opdint(n-0) - 1900;
 		}
 		t = mktime(&tm);
