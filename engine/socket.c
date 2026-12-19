@@ -429,6 +429,15 @@ void main_loop(void)
 	    timeout_us = -1;
 	}
 
+	/* handle_socket_input() stops after SPAM characters.  The rest is in
+	 * Qt's buffer, which doesn't announce it again: don't sleep on it. */
+	for (sock = hsock; sock && timeout_us != 0; sock = sock->next) {
+	    if (sock->constate == SS_CONNECTED && sock->fd >= 0 &&
+		(sock == fsock || background) &&
+		tfq_bytes_available(sock->fd) > 0)
+		    timeout_us = 0;
+	}
+
 	/* Wait for socket activity, a typed line, or the timeout.  With a
 	 * zero timeout this only delivers events that are already waiting. */
 	tfq_wait(timeout_us);
