@@ -40,9 +40,6 @@ extern int    find_and_run_matches(String *text, int hooknum, String **linep,
     (!name ? 0 : (*name == '#') ? atoi(&(name)[1]) : hash_string(name))
 #define find_macro(name)    find_hashed_macro(name, macro_hash(name))
 
-#if USE_DMALLOC
-extern void   free_macros(void);
-#endif
 
 #define add_ibind(key, cmd) \
     add_new_macro(NULL, key, NULL, NULL, cmd, 0, 100, 0, TRUE, 0)

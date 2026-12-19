@@ -159,7 +159,7 @@ static RegInfo *tf_reg_compile_fl(const char *pattern, int optimize,
     if (warn_curly_re && (s = estrchr(pattern, '{', '\\')) &&
 	(is_digit(s[1]) || s[1] == ','))
     {
-	wprintf("regexp contains '{', which has a new meaning in version 5.0.  "
+	warnprintf("regexp contains '{', which has a new meaning in version 5.0.  "
 	    "(This warning can be disabled with '/set warn_curly_re=off'.)");
     }
     for (s = pattern; *s; s++) {
@@ -288,12 +288,6 @@ int init_pattern_mflag(Pattern *pat, int mflag, int opt)
         if (smatch_check(pat->str)) goto ok;
 	break;
     case MATCH_REGEXP:
-#if 0
-        char *s = pat->str;
-        while (*s == '(' || *s == '^') s++;
-        if (strncmp(s, ".*", 2) == 0)
-            wprintf("leading \".*\" in a regexp is inefficient.");
-#endif
 	if ((pat->ri = tf_reg_compile(pat->str, 1))) goto ok;
 	break;
     default:
@@ -384,7 +378,7 @@ int smatch(const char *pat, const char *str)
         switch (*pat) {
 
         case '\\':
-            pat++;
+            if (pat[1]) pat++;	/* a '\' at the end is itself */
             if (lcase(*pat++) != lcase(*str++)) return 1;
             break;
 
@@ -426,7 +420,7 @@ int smatch(const char *pat, const char *str)
             }
 
         case '[':
-            if (inword && is_space(*str)) return 1;
+            if (!*str || (inword && is_space(*str))) return 1;
             if (!(pat = cmatch(pat, *str++))) return 1;
             break;
 
@@ -520,13 +514,4 @@ int smatch_check(const char *pat)
     return !inword;
 }
 
-#if USE_DMALLOC
-void free_patterns(void)
-{
-    if (reginfo) {
-	tf_reg_free(reginfo);
-	reginfo = NULL;
-    }
-}
-#endif
 

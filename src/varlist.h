@@ -41,9 +41,6 @@ varstr (VAR_TFPATH,	"TFPATH",	NULL,		NULL)
 varstrx(VAR_TZ,		"TZ",		NULL,		ch_timezone)
 varstr (VAR_alert_attr,	"alert_attr",	"Br",		ch_attr)
 vartime(VAR_alert_time,	"alert_time",	5,0,		NULL)
-#if 0
-varflag(VAR_auto_fg,	"auto_fg",	FALSE,		NULL)
-#endif
 varflag(VAR_background,	"background",	TRUE,		tog_bg)
 varflag(VAR_backslash,	"backslash",	TRUE,		NULL)
 varenum(VAR_bamf,	"bamf",		FALSE,		NULL,	enum_bamf)

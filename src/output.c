@@ -339,7 +339,8 @@ static int fbufputc(int c)
 void dobell(int n)
 {
     if (beep) {
-        while (n--) bufputs(bell);
+	if (n > 100) n = 100;	/* a huge number could not be interrupted */
+        while (n-- > 0) bufputs(bell);
         bufflush();
     }
 }
@@ -443,12 +444,12 @@ static void init_term(void)
 	if ((str = getvar("TERMCAP")) && (len = strlen(str)) > 0) {
 	    is_csh = ((shell = getenv("SHELL")) && smatch("*csh", shell) == 0);
 	    if (str[len-1] != ':') {
-		wprintf("unsetting invalid TERMCAP variable%s.",
+		warnprintf("unsetting invalid TERMCAP variable%s.",
 		    is_csh ?  ", which appears to have been corrupted by your "
 		    "broken *csh shell" : "");
 		unsetvar(ffindglobalvar("TERMCAP"));
 	    } else if (len == 1023 && (!getenv("TF_FORCE_TERMCAP")) && is_csh) {
-		wprintf("unsetting the TERMCAP environment variable because "
+		warnprintf("unsetting the TERMCAP environment variable because "
 		    "it looks like it has been truncated by your broken *csh "
 		    "shell.  To force TF to use TERMCAP, restart TF with the "
 		    "TF_FORCE_TERMCAP environment variable set.");
@@ -459,9 +460,9 @@ static void init_term(void)
 
     term = TERM;
     if (!term || !*term) {
-        wprintf("TERM undefined.");
+        warnprintf("TERM undefined.");
     } else if (tgetent(termcap_entry, term) <= 0) {
-        wprintf("\"%s\" terminal unsupported.", term);
+        warnprintf("\"%s\" terminal unsupported.", term);
     } else {
         if (columns <= 0) columns = tgetnum("co");
         if (lines   <= 0) lines   = tgetnum("li");
@@ -503,19 +504,11 @@ static void init_term(void)
 
         for (i = 0; i < N_KEYCODES; i++) {
             keycodes[i].code = tgetstr(keycodes[i].capname, &area);
-#if 0
-            fprintf(stderr, "(%2s) %-12s = %s\n",
-                keycodes[i].capname, keycodes[i].name,
-                keycodes[i].code ? ascii_to_print(keycodes[i].code)->data : "NULL");
-#endif
         }
 
 	if (!keypad_off) keypad_on = NULL;
 
         if (strcmp(term, "xterm") == 0) {
-#if 0	    /* Now that tf has virtual screens, the secondary buffer is ok. */
-            enter_ca_mode = exit_ca_mode = NULL; /* Avoid secondary buffer. */
-#endif
             /* Many old "xterm" termcaps mistakenly omit "cs". */
             if (!set_scroll_region)
                 set_scroll_region = "\033[%i%d;%dr";
@@ -533,11 +526,9 @@ static void init_term(void)
 
 #endif /* TERMCAP */
 
-#if 1
     /* The insert_start code in iput() is apparently buggy.  Until it is
      * fixed, we ignore the insert_start capability. */
     insert_start = NULL;
-#endif
     if (!insert_end) insert_start = NULL;
 
     if (columns <= 0) columns = DEFAULT_COLUMNS;
@@ -686,9 +677,6 @@ void setup_screen(void)
 	    }
 	}
 	init_line_numbers();
-#if 0
-        outcount = out_bot - out_top + 1;
-#endif
         if (enter_ca_mode) tp(enter_ca_mode);
     
         if (scroll && !(has_scroll_region || (insert_line && delete_line))) {
@@ -1258,6 +1246,9 @@ static const char *parse_statusfield(StatusField *field, const char *s)
 	while (*++s == '-')
 	    field->rightjust = !field->rightjust;
 	field->width = strtoint(s, &s);
+	/* no screen is wider, and the sum of all widths must fit an int */
+	if (field->width > 9999) field->width = 9999;
+	if (field->width < -9999) field->width = -9999;
     }
 
     if (*s == ':') {
@@ -1428,7 +1419,7 @@ static ListEntry *find_statusfield_by_name(int row, const char *spec)
 int ch_status_int(Var *var)
 {
     if (warn_status)
-	wprintf("the default value of %s has "
+	warnprintf("the default value of %s has "
 	    "changed between tf version 4 and 5.", var->val.name);
     return 1;
 }
@@ -1500,7 +1491,7 @@ static int status_add(int reset, int nodup, int row, ListEntry *where,
     }
 
     if (totwidth > columns) {
-        wprintf("total status width (%d) is wider than screen (%d)",
+        warnprintf("total status width (%d) is wider than screen (%d)",
 	    totwidth, columns);
     }
 
@@ -1585,7 +1576,7 @@ struct Value *handle_status_add_command(String *args, int offset)
 int ch_status_fields(Var *var)
 {
     if (warn_status) {
-	wprintf("setting status_fields directly is deprecated, "
+	warnprintf("setting status_fields directly is deprecated, "
 	    "and may clobber useful new features introduced in version 5.  "
 	    "The recommended way to change "
 	    "status fields is with /status_add, /status_rm, or /status_edit. "
@@ -1709,8 +1700,8 @@ static int status_width(StatusField *field, int start)
 int handle_status_width_func(const char *name)
 {
     /* XXX need to be able to specify row */
-    StatusField *field;
-    field = (StatusField*)find_statusfield_by_name(-1, name)->datum;
+    ListEntry *node = find_statusfield_by_name(-1, name);
+    StatusField *field = node ? (StatusField*)node->datum : NULL;
     return field ? status_width(field, statusfield_column(field)) : 0;
 }
 
@@ -1884,10 +1875,6 @@ static int format_statusfield(StatusField *field)
         clock_update.tv_sec = sec + 60 - local->tm_sec;
     }
 
-#if 0
-    if (field->var && !field->var->status)   /* var was unset */
-        field->var = NULL;
-#endif
     output_disabled--;
     return width;
 }
@@ -2122,7 +2109,7 @@ int ch_visual(Var *var)
 int ch_status_height(Var *var)
 {
     if (status_height > max_status_height) {
-	eprintf("%s must be <= %d", var->val.name, max_status_height);
+	eprintf("%s must be <= %ld", var->val.name, (long)max_status_height);
 	return 0;
     }
     if (visual) redraw();
@@ -3111,19 +3098,6 @@ static void attributes_on(attr_t attrs)
     if (attrs & F_HILITE)
         attrs |= hiliteattr;
 
-#if 0
-    if (attr_on) {
-        /* standout, underline, reverse, blink, dim, bold, blank, prot., ACS */
-        tp(tparm(attr_on, 
-            (have_attr & attrs & F_BOLD && !bold),
-            (have_attr & attrs & F_UNDERLINE),
-            (have_attr & attrs & F_REVERSE),
-            (have_attr & attrs & F_FLASH),
-            (have_attr & attrs & F_DIM),
-            (have_attr & attrs & F_BOLD && bold),
-            0, 0, 0));
-        } else
-#endif
     {
         /* Some emulators only show the last, so we do most important last. */
         if (have_attr & attrs & F_DIM)       tp(dim);
@@ -3448,6 +3422,7 @@ int wraplen(const char *str, int len, int indent)
     if (emulation == EMUL_RAW) return len;
 
     max = Wrap - indent;
+    if (max < 1) max = 1;	/* or our caller would never finish */
 
     if (utf8mode) {
 	/* Count columns, and never split a character.  A character too
@@ -3741,25 +3716,4 @@ void switch_screen(int quiet)
     }
 }
 
-#if USE_DMALLOC
-void free_output(void)
-{
-    int row;
-
-    tfclose(tfscreen);
-    tfclose(tfalert);
-    free_screen(default_screen);
-    fg_screen = default_screen = NULL;
-    Stringfree(outbuf);
-    for (row = 0; row < max_status_height; row++) {
-	Stringfree(status_line[row]);
-	if (status_cp[row]) FREE(status_cp[row]);
-	while (statusfield_list[row]->head)
-	    free_statusfield(unlist(statusfield_list[row]->head,
-		statusfield_list[row]));
-    }
-
-    pfreepool(PhysLine, plpool, str);
-}
-#endif
 

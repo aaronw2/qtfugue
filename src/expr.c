@@ -289,11 +289,6 @@ static const Value *valnum(const Value *val)
     if (val->type & TYPE_STR) {
         if (!val->sval) return NULL;
         if (!parsenumber(val->sval->data, NULL, TYPE_NUM, parsed)) {
-#if 0
-            if (pedantic)
-                wprintf("%s",
-                    "non-numeric string value used in numeric context");
-#endif
             return NULL;
         }
 	val = parsed;
@@ -456,7 +451,7 @@ conString *valstr(Value *val)
         case TYPE_FLOAT:
 	    if (val->sval) conStringfree(val->sval);
 	    sval = Stringnew(NULL, 0, 0);
-            Sprintf(sval, "%.*g", sigfigs, val->u.fval);
+            Sprintf(sval, "%.*g", (int)sigfigs, val->u.fval);
             /* note: appending ".0" could imply more precision than is proper */
             for (p = sval->data; is_digit(*p); p++) ;
             if (!*p)
@@ -636,14 +631,6 @@ int reduce(opcode_t op, int n)
     case OP_NMATCH: val = newint(smatch_check(opdstd(1)) &&
                         smatch(opdstd(1),opdstd(2))!=0);
                     break;
-#if 0 /* doesn't work right */
-    case '.':	    if (opd(n-0)->count == 1 && (opd(n-0)->type & TYPE_STR))
-			(val = opd(n-0))->count++;
-		    else
-			val = newSstr(opdstr(n-0));
-		    SStringcat(val->sval, opdstr(n-1));
-                    break;
-#endif
     case OP_FUNC:   val = do_function(n);                            break;
     case '!':       val = newint(!opdbool(1));                       break;
     default:        internal_error(__FILE__, __LINE__,
@@ -699,14 +686,14 @@ static int reduce_arithmetic(opcode_t op, const Value *val0, int n, Value *res)
         case '+':
         case '*':
         case '/':
-	    wprintf("invalid operation %s on absolute time values.",
+	    warnprintf("invalid operation %s on absolute time values.",
 		oplabel(op));
         default:   break;
         }
 	if (op == '-') /* atime - atime => dtime */
 	    promoted_type = TYPE_DTIME;
     } else if (n == 1 && val[0]->type == TYPE_ATIME && op == '-') {
-	wprintf("invalid operation %s on absolute time value.", oplabel(op));
+	warnprintf("invalid operation %s on absolute time value.", oplabel(op));
 	promoted_type = TYPE_ATIME;
     }
 
@@ -717,7 +704,7 @@ static int reduce_arithmetic(opcode_t op, const Value *val0, int n, Value *res)
 	    (val[1]->type & TYPE_REGMATCH && valint(val[0]) == 1) ||
 	    ((val[0]->type & TYPE_REGMATCH) && (val[1]->type & TYPE_REGMATCH)))
 	{
-	    wprintf("regmatch() may return >= 1 for success.");
+	    warnprintf("regmatch() may return >= 1 for success.");
 	}
     }
 
@@ -1038,6 +1025,8 @@ static Value *function_switch(const ExprFunc *func, int n, const char *parent)
                 case 'o':  tfout = NULL; return shareval(val_zero);
                 case 'e':  eprintf("tferr can not be closed.");
                            return newint(-1);
+                case 'a':  eprintf("tfalert can not be closed.");
+                           return newint(-1);
                 default:   break;
                 }
             }
@@ -1127,7 +1116,7 @@ static Value *function_switch(const ExprFunc *func, int n, const char *parent)
 	    Screen *screen;
             world = (n>=1 && *opdstd(1)) ? find_world(opdstd(1)) : xworld();
 	    screen = (virtscreen && world) ? world->screen : display_screen;
-	    return newint(screen->paused);
+	    return newint(screen ? screen->paused : 0);
 	  }
 
         case FN_moresize:
@@ -1333,7 +1322,11 @@ static Value *function_switch(const ExprFunc *func, int n, const char *parent)
         case FN_strrep:
             constr = opdstr(2);
             i = opdint(1);
-	    if (i < 0) i = 0;
+	    if (i < 0 || constr->len == 0) i = 0;
+	    if (i > 0 && i > (INT_MAX - 1) / constr->len) {
+		eprintf("result would be too long");
+		return shareval(val_blank);
+	    }
             for (Sstr2 = Stringnew(NULL, constr->len * i, 0); i > 0; i--)
                 SStringcat(Sstr2, constr);
             return newSstr(CS(Sstr2));
@@ -1367,8 +1360,7 @@ static Value *function_switch(const ExprFunc *func, int n, const char *parent)
 	if ((var) > (maxval)) { \
 	    (var) = (maxval); \
 	} else if ((var) < 0) { \
-	    (var) = (maxval) + (var); \
-	    if ((var) < 0) (var) = 0; \
+	    (var) = ((var) < -(maxval)) ? 0 : (maxval) + (var); \
 	} \
     } while (0)
 
@@ -1542,7 +1534,7 @@ static Value *function_switch(const ExprFunc *func, int n, const char *parent)
           }
 
         case FN_read:
-            wprintf("read() is deprecated.  Use tfread() instead.");
+            warnprintf("read() is deprecated.  Use tfread() instead.");
             oldblock = block;  /* condition and evalflag are already correct */
             block = 0;
             Sstr = Stringnew(NULL, -1, 0);
@@ -1711,7 +1703,7 @@ static int assignment_expr(Program *prog)
 
 static int conditional_expr(Program *prog)
 {
-    int jump_point;
+    int jump_point, oldlen;
 
     if (!or_expr(prog)) return 0;
     if (*ip == '?') {
@@ -1722,8 +1714,11 @@ static int conditional_expr(Program *prog)
 	    jump_point = prog->len - 1;
 	    code_add(prog, OP_POP, 1);	/* discard dup'd value */
         } else {
+	    oldlen = prog->len;
 	    code_add(prog, OP_JZ, -1);	/* place holder */
-	    jump_point = prog->len - 1;
+	    /* With a constant true condition, both the condition and the
+	     * jump are optimized away, and there is no jump to fill in. */
+	    jump_point = (prog->len >= oldlen) ? prog->len - 1 : -1;
             if (!comma_expr(prog)) return 0;
             if (*ip != ':') {
                 parse_error(prog, "expression", "':' after '?...'");
@@ -1951,13 +1946,13 @@ static int primary_expr(Program *prog, int could_be_div_or_macro)
 	    (keyword(val->name) || find_builtin_cmd(val->name) ||
 	    find_macro(val->name)))
 	{
-	    wprintf("possibly missing '%%;' or ')' before /%s", val->name);
+	    warnprintf("possibly missing '%%;' or ')' before /%s", val->name);
 	}
     } else if (*ip == '$') {
         static int warned = 0;
         ++ip;
         if ((!warned || pedantic) && *ip == '[') {
-            wprintf("$[...] substitution in expression is legal, but redundant.  Try using (...) instead.");
+            warnprintf("$[...] substitution in expression is legal, but redundant.  Try using (...) instead.");
             warned = 1;
         }
         dollarsub(prog, NULL);
@@ -1983,11 +1978,4 @@ static int primary_expr(Program *prog, int could_be_div_or_macro)
     return 1;
 }
 
-
-#if USE_DMALLOC
-void free_expr(void)
-{
-    pfreepool(Value, valpool, u.next);
-}
-#endif
 

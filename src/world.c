@@ -59,19 +59,6 @@ static void free_world(World *w)
     FREE(w);
 }
 
-#if USE_DMALLOC
-void free_worlds(void)
-{
-    World *next;
-
-    if (defaultworld)
-        free_world(defaultworld);
-    for ( ; hworld; hworld = next) {
-        next = hworld->next;
-        free_world(hworld);
-    }
-}
-#endif
 
 static World *alloc_world(void)
 {
@@ -162,7 +149,7 @@ World *new_world(const char *name, const char *type,
     if (pass && *pass && loadfile && (loadfile->mode & (S_IROTH | S_IRGRP)) &&
         !loadfile->warned)
     {
-        wprintf("file contains passwords and is readable by others.");
+        warnprintf("file contains passwords and is readable by others.");
         loadfile->warned++;
     }
 

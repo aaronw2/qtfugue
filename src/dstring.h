@@ -16,7 +16,7 @@ typedef struct String {
     char *data;			/* pointer to space holding text */
     int len;			/* length of actual data (not counting NUL) */
     int size;			/* length allocated */
-    short links;		/* number of pointers to this structure */
+    int links;			/* number of pointers to this structure */
     unsigned int static_struct: 1;	/* is struct static (not automatic)? */
     unsigned int dynamic_struct: 1;	/* was struct malloc'd? */
     unsigned int dynamic_data: 1;	/* was data malloc'd? */
@@ -34,7 +34,7 @@ typedef struct conString {
     const char *data;		/* pointer to space holding text */
     int len;			/* length of actual data (not counting NUL) */
     int size;			/* length allocated */
-    short links;		/* number of pointers to this structure */
+    int links;			/* number of pointers to this structure */
     unsigned int static_struct: 1;	/* is struct static (not automatic)? */
     unsigned int dynamic_struct: 1;	/* was struct malloc'd? */
     unsigned int dynamic_data: 1;	/* was data malloc'd? */
@@ -160,10 +160,6 @@ extern int Stringcmp(const conString *s, const conString *t);
 extern void check_charattrs(String *str, int n, cattr_t attrs,
     const char *file, int line);
 extern void extend_charattrs(String *str, int oldlen, cattr_t attrs);
-
-#if USE_DMALLOC
-extern void free_dstring(void);
-#endif
 
 
 extern conString blankline[1];

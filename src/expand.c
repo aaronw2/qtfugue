@@ -462,7 +462,8 @@ static void do_mecho(const Program *prog, int i)
     /* XXX is invis_flag set correctly at runtime? */
     if (prog->code[i].start && prog->code[i].end) {
 	tfprintf(tferr, "%S%.*s%A", do_mprefix(),
-	    prog->code[i].end - prog->code[i].start, prog->code[i].start,
+	    (int)(prog->code[i].end - prog->code[i].start),
+	    prog->code[i].start,
 	    mecho_attr);
     }
 }
@@ -484,11 +485,6 @@ Value *prog_interpret(const Program *prog, int in_expr)
 	TFILE *local_tfin, *local_tfout;/* restored after pipes */
 	TFILE *inpipe, *outpipe;	/* pipes between commands */
     } first_frame, *frame;
-#if 0
-    TFILE **filep;
-#define which_tfile_p(c) \
-    (c=='i' ? &tfin : c=='o' ? &tfout : c=='e' ? &tferr : NULL)
-#endif
 
     frame = &first_frame;
     frame->local_tfin = frame->orig_tfin = tfin;
@@ -505,7 +501,8 @@ Value *prog_interpret(const Program *prog, int in_expr)
 	    goto prog_interpret_exit;
 	}
 	if (max_instr > 0 && instruction_count > max_instr) {
-	    eprintf("instruction count exceeded %max_instr (%d).", max_instr);
+	    eprintf("instruction count exceeded %%max_instr (%ld).",
+		(long)max_instr);
 	    goto prog_interpret_exit;
 	}
 	instruction_count++;
@@ -591,11 +588,6 @@ Value *prog_interpret(const Program *prog, int in_expr)
 	    constr = prog->code[cip].arg.str;
 	    if ((no_arg = !constr)) constr = CS(buf);
 	    if (constr->len || !snarf) {
-#if 0
-		if (/*(subs == SUB_MACRO) &&*//*XXX*/ (mecho > invis_flag))
-		    tfprintf(tferr, "%S%s%S%A", do_mprefix(), "SEND: ", constr,
-			mecho_attr);
-#endif
 		if (!do_hook(H_SEND, NULL, "%S", constr)) {
 		    set_user_result(newint(send_line(constr->data, constr->len,
 			TRUE)));
@@ -693,14 +685,6 @@ Value *prog_interpret(const Program *prog, int in_expr)
 	    frame->local_tfin = tfin;
 	    frame->inpipe = frame->outpipe = NULL;
 	    break;
-#if 0
-	case OP_POPFILE:
-	    filep = which_tfile_p(prog->code[cip].arg.c);
-	    tfclose(*filep);
-	    *filep = (TFILE*)valptr(popval()); /* XXX optimize */
-	    freeval(opd(0));
-	    break;
-#endif
 	case OP_ACMDSUB:
 	case OP_PCMDSUB:
 	    if (op_is_push(op))
@@ -771,7 +755,7 @@ Value *prog_interpret(const Program *prog, int in_expr)
 		    int i;
 		    for (i = 0; i < sizeof(upper) && val->name[i]; i++)
 			upper[i] = ucase(val->name[i]);
-		    wprintf("\"%%{%s}\" is a variable substitution, "
+		    warnprintf("\"%%{%s}\" is a variable substitution, "
 			"and is not the same as special substitution "
 			"\"%%{%.*s}\".", val->name, i, upper);
 		}
@@ -950,7 +934,8 @@ int prog_run(const Program *prog, const String *args, int offset,
     List scope[1];
 
     if (++recur_count > max_recur && max_recur) {
-        eprintf("recursion count exceeded %max_recur (%d)", max_recur);
+        eprintf("recursion count exceeded %%max_recur (%ld)",
+	    (long)max_recur);
         recur_count--;
         return 0;
     }
@@ -1074,7 +1059,6 @@ static void vcode_add(Program *prog, opcode_t op, int use_mark, va_list ap)
     if (!prog->optimize)
 	return;
 
-#if 1 /* optimizer */
 #define inst_is_const(inst) \
     ((inst)->op == OP_PUSH && (inst)->arg.val->type != TYPE_ID)
 
@@ -1095,17 +1079,23 @@ static void vcode_add(Program *prog, opcode_t op, int use_mark, va_list ap)
 		int i, n;
 		int old_stacktop = stacktop;
 		n = inst->arg.i;
+		if (n > prog->len - 1) return;
 		for (i = prog->len - n - 1; i < prog->len - 1; i++) {
 		    if (!inst_is_const(prog->code+i) || prog->code[i+1].comefroms)
 			return;
 		}
+		/* The operands stay in the code until we know it worked. */
 		for (i = prog->len - n - 1; i < prog->len - 1; i++) {
+		    prog->code[i].arg.val->count++;
 		    if (!pushval(prog->code[i].arg.val))
 			goto const_expr_error;
-		    prog->code[i].arg.val = NULL;
 		}
 		if (!reduce(inst->op, n))
 		    goto const_expr_error;
+		for (i = prog->len - n - 1; i < prog->len - 1; i++) {
+		    freeval(prog->code[i].arg.val);
+		    prog->code[i].arg.val = NULL;
+		}
 		prog->len -= n;
 		inst = &prog->code[prog->len - 1];
 		/* inst->op = OP_PUSH; */ /* already true */
@@ -1114,7 +1104,7 @@ static void vcode_add(Program *prog, opcode_t op, int use_mark, va_list ap)
 	    const_expr_error:
 		while (stacktop > old_stacktop)
 		    freeval(popval());
-		return /* 0 */; /* XXX */
+		return;		/* it will fail again, when it is run */
 	    }
 	    return;
 
@@ -1217,6 +1207,7 @@ static void vcode_add(Program *prog, opcode_t op, int use_mark, va_list ap)
 			inst->arg.i = inst[1].arg.i;
 		    } else {
 			prog->len--;
+			if (prog->len == 0) return;	/* nothing is left */
 			inst--;
 		    }
 		    continue;
@@ -1250,7 +1241,6 @@ static void vcode_add(Program *prog, opcode_t op, int use_mark, va_list ap)
 	    return;
 	}
     }
-#endif /* optimizer */
 }
 
 void code_add(Program *prog, opcode_t op, ...)
@@ -1361,14 +1351,14 @@ static int list(Program *prog, int subs)
 		++ip; /* skip ')' */
 		eat_space(prog);
 		if (is_end_of_statement(ip)) {
-		    wprintf("\"%2.2s\" following \"/%s (...)\" "
+		    warnprintf("\"%2.2s\" following \"/%s (...)\" "
 			"sends blank line to server, "
 			"which is probably not what was intended.",
 			ip, keyword_label(block));
 		}
                 block = (block == WHILE) ? DO : THEN;
             } else if (*ip) {
-                wprintf("statement starting with %s in /%s "
+                warnprintf("statement starting with %s in /%s "
                     "condition sends text to server, "
                     "which is probably not what was intended.",
                     error_text(prog), keyword_label(block));
@@ -1478,10 +1468,11 @@ static int list(Program *prog, int subs)
                     block = oldblock;
                     goto list_exit;
                 }
+		oldlen = prog->len;
 		code_add_nomecho(prog, is_a_condition ? OP_JZ : OP_JRZ,
 		    ENDIF_PLACEHOLDER);
 		code_mark(prog, ip);
-		if (prog->len > 0 &&
+		if (prog->len > 0 && prog->len >= oldlen &&
 		    op_type_is(prog->code[prog->len - 1].op, JUMP))
 		{
 		    jump_point = prog->len - 1;
@@ -1501,7 +1492,7 @@ static int list(Program *prog, int subs)
 		comefrom(prog, jump_point, prog->len);
 		eat_space(prog);
 		if (block == ELSE && is_end_of_statement(ip)) {
-		    wprintf("\"%2.2s\" following \"/%s\" "
+		    warnprintf("\"%2.2s\" following \"/%s\" "
 			"sends blank line to server, "
 			"which is probably not what was intended.",
 			ip, keyword_label(block));
@@ -1682,7 +1673,7 @@ static int list(Program *prog, int subs)
     result = 1;
 
     if (is_pipe) {
-        eprintf("'%|' must be followed by another command.");
+        eprintf("'%%|' must be followed by another command.");
         result = 0;
     }
 
@@ -1910,7 +1901,7 @@ static const char *error_text(Program *prog)
         if (is_alnum(*ip) || is_quote(*ip) || *ip == '/') {
             while (is_alnum(*end)) end++;
         }
-        Sprintf(buf, "'%.*s'", end - ip, ip);
+        Sprintf(buf, "'%.*s'", (int)(end - ip), ip);
         return buf->data;
     } else {
         return "end of body";
@@ -2216,10 +2207,10 @@ int varsub(Program *prog, int sub_warn, int in_expr)
     result = 1;
     if (sub_warn & (!sub_warned || pedantic)) {
         sub_warned = 1;
-        wprintf("\"%%%.*s\" substitution in expression is legal, "
+        warnprintf("\"%%%.*s\" substitution in expression is legal, "
 	    "but can be confusing.  Try using \"{%.*s}\" instead.",
-            ip-contents, contents,
-            (ip-bracket)-(contents+bracket), contents+bracket);
+            (int)(ip-contents), contents,
+            (int)((ip-bracket)-(contents+bracket)), contents+bracket);
     }
 varsub_exit:
     if (dest) Stringfree(dest);
@@ -2242,13 +2233,4 @@ struct Value *handle_shift_command(String *args, int offset)
     return newint(!error);
 }
 
-#if USE_DMALLOC
-void free_expand()
-{
-    freeval(user_result);
-    freeval(val_blank);
-    freeval(val_one);
-    freeval(val_zero);
-}
-#endif
 

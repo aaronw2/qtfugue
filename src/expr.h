@@ -12,8 +12,5 @@
 
 extern int    expr(Program *prog);
 
-#if USE_DMALLOC
-extern void   free_expr(void);
-#endif
 
 #endif /* EXPR_H */

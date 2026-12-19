@@ -159,7 +159,7 @@ const conString *ascii_to_print(const char *str)
         } else if (is_cntrl(c)) {
             Stringadd(Stringadd(buffer, '^'), CTRL(c));
         } else {
-            Sprintf(buffer, "\\0x%2x", c);
+            Sappendf(buffer, "\\0x%02x", (unsigned char)c);
         }
     }
     return CS(buffer);
@@ -184,7 +184,11 @@ const conString *print_to_ascii(String *dest, const char *src)
             char c;
             c = strtochr(src, (char**)&src);
             Stringadd(dest, mapchar(c));
-        } else Stringadd(dest, *src++);
+        } else if (*src) {
+            Stringadd(dest, *src++);
+        } else {
+            Stringadd(dest, '\\');	/* a lone '\' at the end */
+        }
     }
     return CS(dest);
 }
@@ -223,21 +227,13 @@ int enum2int(const char *str, long val, conString *vec, const char *msg)
     if (str)
 	eprintf("Invalid %s value \"%s\".  %S", msg, str, buf);
     else
-	eprintf("Invalid %s value %d.  %S", msg, val, buf);
+	eprintf("Invalid %s value %ld.  %S", msg, val, buf);
     return -1;
 }
 
-#if 0 /* not used */
-/* case-insensitive strchr() */
-char *cstrchr(register const char *s, register int c)
-{
-    for (c = lcase(c); *s; s++) if (lcase(*s) == c) return (char *)s;
-    return (c) ? NULL : (char *)s;
-}
-#endif
 
 /* c may be escaped by preceeding it with e */
-char *estrchr(register const char *s, register int c, register int e)
+char *estrchr(const char *s, int c, int e)
 {
     while (*s) {
         if (*s == c) return (char *)s;
@@ -313,22 +309,14 @@ int stringliteral(String *dest, const char **str)
         if (**str == '\\') {
             if ((*str)[1] == quote || (*str)[1] == '\\') {
                 ++*str;
-#if 0
-	    } else if ((*str)[1] == '\n') {
-		/* XXX handle backslash-newline */
-#endif
             } else if ((*str)[1] && pedantic) {
-                wprintf("the only legal escapes within this quoted "
+                warnprintf("the only legal escapes within this quoted "
 		    "string are \\\\ and \\%c.  \\\\%c is the correct way to "
 		    "write a literal \\%c inside a quoted string.",
 		    quote, (*str)[1], (*str)[1]);
 	    }
         }
-#if 0	/* 4.0 alpha (or earlier) - why? */
-        Stringadd(dest, is_space(**str) ? ' ' : **str);
-#else	/* 5.0 - wanted to allow ^M, ^J, etc in fake_recv() */
         Stringadd(dest, **str);
-#endif
     }
     if (!**str) {
         Sprintf(dest, "unmatched %c", quote);
@@ -650,17 +638,9 @@ void init_util2(void)
         Stringfree(path);
 #endif
     } else {
-        wprintf("Can't figure out name of mail file.");
+        warnprintf("Can't figure out name of mail file.");
     }
 }
-
-#if USE_DMALLOC
-void free_util(void)
-{
-    Stringfree(featurestr);
-    free_maillist();
-}
-#endif
 
 
 /* check_mail()
@@ -908,28 +888,16 @@ success:
     return val;
 
 fail:
+    /* some callers use *val anyway: leave no part of it unset */
+    val->type = TYPE_INT;
+    val->u.ival = 0;
+    val->count = 1;
+    val->name = NULL;
+    val->sval = NULL;
     if (allocated)
 	freeval(val);
     return NULL;
 }
-
-#if 0
-int strtotime(struct timeval *tvp, const char *str, char **endp)
-{
-    Value val[1];
-
-    if (!parsenumber(str, endp, TYPE_DTIME | TYPE_INT, val))
-	return -1;
-    if (val->type & TYPE_DTIME) {
-	*tvp = val->u.tval;
-	return 1;
-    } else {
-	tvp->tv_sec = val->u.ival;
-	tvp->tv_usec;
-	return 0;
-    }
-}
-#endif
 
 
 /* Converts a time-of-day to an absolute time within the last 24h.

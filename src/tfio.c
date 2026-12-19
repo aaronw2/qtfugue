@@ -445,7 +445,7 @@ static void queueputline(conString *line, TFILE *file)
 static void fileputs(const char *str, FILE *fp)
 {
     for ( ; *str; str++) {
-	register char c = *str == '\n' ? ' ' : *str;
+	char c = *str == '\n' ? ' ' : *str;
 	putc(c, fp);
     }
     putc('\n', fp);
@@ -455,7 +455,7 @@ static void fileputs(const char *str, FILE *fp)
 static void filenputs(const char *str, int n, FILE *fp)
 {
     for ( ; *str && n > 0; str++, n--) {
-	register char c = *str == '\n' ? ' ' : *str;
+	char c = *str == '\n' ? ' ' : *str;
 	putc(c, fp);
     }
     putc('\n', fp);
@@ -498,7 +498,8 @@ void vSprintf(String *buf, int flags, const char *fmt, va_list ap)
         *specptr++ = '%';
         for (stars = 0; *fmt && !is_alpha(*fmt); fmt++) {
             if (*fmt == '*') stars++;
-            *specptr++ = *fmt;
+            if (specptr < spec + sizeof(spec) - 3)
+                *specptr++ = *fmt;
         }
         lenmod = '\0';
         if (*fmt == 'h' || lcase(*fmt) == 'l') *specptr++ = lenmod = *fmt++;
@@ -727,7 +728,7 @@ void eprintf(const char *fmt, ...)
 }
 
 /* print a formatted warning message */
-void wprintf(const char *fmt, ...)
+void warnprintf(const char *fmt, ...)
 {
     va_list ap;
     va_start(ap, fmt);
@@ -832,7 +833,7 @@ String *tfgetS(String *str, TFILE *file)
             eprintf("keyboard can only be read from a command line command.");
             return NULL;
         }
-        if (read_depth) wprintf("nested keyboard read");
+        if (read_depth) warnprintf("nested keyboard read");
         oldtfout = tfout;
         oldtfin = tfin;
         tfout = tfscreen;
@@ -975,7 +976,7 @@ struct Value *handle_liststreams_command(String *args, int offset)
     ListEntry *node;
 
     if (!userfilelist->head) {
-        oprintf("% No open streams.");
+        oprintf("%% No open streams.");
         return shareval(val_zero);
     }
     oprintf("HANDLE MODE FLUSH NAME");

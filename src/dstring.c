@@ -26,23 +26,16 @@ conString blankline[1] = { STRING_LITERAL("") };
 
 # define MD(str)	(NULL)
 
+/* (a length past INT_MAX has wrapped around to less than 0) */
 #define lcheck(str, file, line) \
-    do { if ((str)->len >= (str)->size)  resize(str, file, line); } while(0)
+    do { \
+	if ((str)->len >= (str)->size || (str)->len < 0) \
+	    resize(str, file, line); \
+    } while(0)
 
-#if USE_DMALLOC
-# define Smalloc(str, size) \
-    (str->static_struct ? \
-        mmalloc(MD(str), size) : xmalloc(MD(str), size, file, line))
-# define Srealloc(str, ptr, size) \
-    (str->static_struct ? \
-        mrealloc(MD(str), ptr, size) : xrealloc(MD(str), ptr, size, file, line))
-# define Sfree(str, ptr) \
-    (str->static_struct ? mfree(MD(str), ptr) : xfree(MD(str), ptr, file, line))
-#else
 # define Smalloc(str, size)		xmalloc(MD(str), size, file, line)
 # define Srealloc(str, ptr, size)	xrealloc(MD(str), ptr, size, file, line)
 # define Sfree(str, ptr)		xfree(MD(str), ptr, file, line)
-#endif
 
 static void  resize(String *str, const char *file, int line);
 
@@ -80,6 +73,8 @@ static void resize(String *str, const char *file, int line)
         internal_error2(file, line, str->file, str->line, "");
         core("resize freed string", file, line, 0);
     }
+    if (str->len < 0 || str->len > INT_MAX - 2 * ALLOCSIZE)
+	error_exit("string too long (%ld).", file, line, (long)str->len);
     str->size = (str->len / ALLOCSIZE + 1) * ALLOCSIZE;
 
     str->data = Srealloc(str, str->data, str->size);
@@ -376,10 +371,4 @@ int Stringcmp(const conString *s, const conString *t)
     return 0;
 }
 
-#if USE_DMALLOC
-void free_dstring(void)
-{
-    pfreepool(String, Stringpool, data);
-}
-#endif
 

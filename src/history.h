@@ -25,9 +25,6 @@ extern void   sync_input_hist(void);
 extern int    do_recall(String *args, int offset);
 extern long   hist_getsize(const struct History *w);
 
-#if USE_DMALLOC
-extern void   free_histories(void);
-#endif
 
 #define record_global(line)  recordline(globalhist, (line))
 #define record_local(line)   recordline(localhist, (line))

@@ -79,9 +79,3 @@ void xfree(void *md, void *ptr, const char *file, const int line)
         init_malloc();
 }
 
-#if USE_DMALLOC
-void free_reserve(void)
-{
-    FREE(reserve);
-}
-#endif

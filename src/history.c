@@ -95,14 +95,6 @@ void init_histories(void)
     sync_input_hist();
 }
 
-#if USE_DMALLOC
-void free_histories(void)
-{
-    free_history(input);
-    free_history(globalhist);
-    free_history(localhist);
-}
-#endif
 
 void free_history(History *hist)
 {
@@ -249,10 +241,6 @@ int do_recall(String *args, int offset)
     STATIC_STRING(startmsg, "================ Recall start ================",0);
     STATIC_STRING(endmsg,   "================= Recall end =================",0);
     STATIC_STRING(divider, "--", 0);
-#if DEVELOPMENT
-    int locality;
-    String *nextline = NULL;
-#endif
 
     init_pattern_str(&pat, NULL);
     startopt(CS(args), "ligw:a:f:t:m:vqA#B#C#");
@@ -290,9 +278,6 @@ int do_recall(String *args, int offset)
     }
     if (!hist) hist = world ? world->history : globalhist;
     ptr = args->data + offset;
-#if DEVELOPMENT
-    if ((locality = (ptr && *ptr == '?'))) ptr++;
-#endif
     if ((numbers = (ptr && *ptr == '#'))) ptr++;
     while (is_space(*ptr)) ptr++;
 
@@ -469,21 +454,6 @@ int do_recall(String *args, int offset)
 		    Stringadd(buffer, ' ');
 		}
 
-#if DEVELOPMENT
-		if (locality) {
-		    char sign = '+';
-		    long diff = (char*)nextline - (char*)line;
-		    if (nextline > line) diff -= sizeof(String) + line->size;
-		    else diff += nextline ? (sizeof(String)+nextline->size) : 0;
-		    if (diff < 0) { sign = '-'; diff = -diff; }
-		    if (!buffer)
-			buffer = Stringnew(NULL, 40, 0);
-		    Sprintf(buffer, "%d (%010p): %c%lx", j, line, sign, diff);
-		    nextline = line;
-		    line = buffer;
-		    buffer = NULL;
-		} else
-#endif
 		/* share line if possible: copy only if different */
 		if (buffer) {
 		    line = SStringcat(buffer, CS(line));
@@ -570,7 +540,7 @@ int is_watchname(History *hist, String *line)
         if (++nmatches == wnmatch) break;
     }
     if (nmatches < wnmatch) return 0;
-    Sprintf(buf, "{%.*s}*", end - line->data, line->data);
+    Sprintf(buf, "{%.*s}*", (int)(end - line->data), line->data);
     oprintf("%% Watchname: gagging \"%S\"", buf);
     return add_new_macro(buf->data, "", NULL, NULL, "", gpri, 100, F_GAG,
 	0, MATCH_GLOB);
@@ -827,7 +797,7 @@ struct Value *handle_histsize_command(String *args, int offset)
 	/* XXX resize corresponding screen */
     }
     size = hist->cq.maxsize ? hist->cq.maxsize : histsize;
-    oprintf("%% %s history capacity %s %ld lines.",
+    oprintf("%% %s history capacity %s %d lines.",
         histname(hist), maxsize ? "changed to" : "is",
         size);
     hist->cq.index = hist->cq.last;

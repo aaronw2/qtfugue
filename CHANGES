@@ -40,6 +40,33 @@ Fixed: text containing the byte 0x80 (as UTF-8 "\303\200" and the euro
 Fixed: $(...) in an expression that is known when a macro is compiled, as in
   /ver, could read stray memory and crash tf.  So could %mecho, later.
 Fixed: /ps overran a buffer when an interval was very long.
+Fixed, all of which a server could cause: tf used freed memory when
+  compressed (MCCP) data was bad, when the connection broke while tf was
+  answering telnet options, and when it then showed an unfinished line as a
+  prompt; and one line long enough to wrap onto 32768 rows aborted tf.
+Fixed: with %emulation=raw, a line over 32767 characters read stray memory.
+Fixed: "?:" with a constant condition, as in strcat("a", 1 ? "b" : "c"),
+  overwrote the value before it, and could crash tf.
+Fixed: /if or /while with a constant condition, first in a macro, read and
+  could write memory outside the macro's code.
+Fixed: a macro containing a constant expression with an error, as in
+  $["x" / "y"], crashed when it was run.
+Fixed: glob patterns and key strings ending in "\", and a "[^...]" at the
+  end of the text, read past the end of the string.
+Fixed: "/set wrapsize=-1" used all memory instead of printing an error.
+Fixed: strrep() of an empty string, and /beep, with a huge number kept tf
+  busy for hours.  /beep now beeps at most 100 times, and strrep() reports an
+  error when the result would be too long.
+Fixed: tfclose("a") freed tf's own alert stream, which crashed tf later.
+Fixed: on SSL connections, the end of a long text wasn't shown until the
+  server sent something else.
+Fixed: status_width() of a field that doesn't exist crashed tf.
+Fixed: fake_recv() with the "r" flag and a world used the current world, and
+  compressed data in it was read after it was freed.
+Fixed: assigning an enumerated variable to another, as in (x := visual), was
+  an internal error; and assigning integers cut them to 32 bits.
+Fixed: strings longer than 2 gigabytes wrote outside their buffers; now tf
+  stops with an error message.
 See the git history for details.
 
 5.0 beta 8 (2007-01-14)

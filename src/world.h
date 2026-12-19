@@ -61,8 +61,5 @@ extern int    nuke_world(World *w);
 extern World *find_world(const char *name);
 extern void   mapworld(void (*func)(struct World *world));
 
-#if USE_DMALLOC
-extern void   free_worlds(void);
-#endif
 
 #endif /* WORLD_H */

@@ -44,9 +44,6 @@ const char sysname[] = UNAME;
  * in the mods[] string.
  */
 const char version[] =
-#if DEVELOPMENT
-    "DEVELOPMENT VERSION: "
-#endif
     "TinyFugue version 5.0 beta 8";
 
 const char mods[] = "";
@@ -208,41 +205,17 @@ int main(int argc, char *argv[])
     main_loop();
 
     kill_procs();
-#if USE_DMALLOC
-    free_screen_lines(default_screen);
-#endif
     minimal_fix_screen();
     reset_tty();
 
-#if USE_DMALLOC
-    free_macros();
-    free_worlds();
-    free_histories();
-    free_output();
-    free_vars();
-    free_keyboard();
-    free_search();
-    free_expand();
-    free_expr();
-    free_help();
-    free_util();
-    free_patterns();
-    free_dstring();
-    free_reserve();
-    fflush(stdout);
-    fflush(stderr);
-    debug_mstats("tf");
-#endif
 
     return 0;
 }
 
 static void read_configuration(const char *fname)
 {
-#if 1 /* XXX */
     if (do_file_load(getvar("TFLIBRARY"), FALSE) < 0)
         die("Can't read required library.", 0);
-#endif
 
     if (fname) {
         if (*fname) do_file_load(fname, FALSE);

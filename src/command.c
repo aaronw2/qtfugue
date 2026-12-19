@@ -513,7 +513,7 @@ int do_file_load(const char *args, int tinytalk)
 		    Stringadd(libfile, *path++);
 		}
 		if (!is_absolute_path(libfile->data)) {
-		    wprintf("invalid directory in TFPATH: %S", libfile);
+		    warnprintf("invalid directory in TFPATH: %S", libfile);
 		} else {
 		    Sappendf(libfile, "/%s", args);
 		    file = tfopen(expand_filename(libfile->data), "r");
@@ -522,9 +522,9 @@ int do_file_load(const char *args, int tinytalk)
 	} else {
 	    const char *libdir = TFLIBDIR;
 	    if (!libdir || !*libdir) {
-		wprintf("TFLIBDIR is not set");
+		warnprintf("TFLIBDIR is not set");
 	    } else if (!is_absolute_path(libdir)) {
-		wprintf("invalid TFLIBDIR: %s", libdir);
+		warnprintf("invalid TFLIBDIR: %s", libdir);
 	    } else {
 		Sprintf(libfile, "%s/%s", libdir, args);
 		file = tfopen(expand_filename(libfile->data), "r");
@@ -581,7 +581,7 @@ int do_file_load(const char *args, int tinytalk)
                 i = line->len - 1;
                 while (i > 0 && is_space(line->data[i])) i--;
                 if (line->data[i] == '\\')
-                    wprintf("whitespace following final '\\'");
+                    warnprintf("whitespace following final '\\'");
             }
         } else {
             last_cmd_line = 0;

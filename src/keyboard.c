@@ -194,7 +194,8 @@ int handle_keyboard_input(int read_flag)
 		place = input_start = ++key_start;
 		n = kbnumval < 0 ? -kbnumval : kbnumval;
 		if (max_kbnum > 0 && n > max_kbnum)
-		    Sprintf(scratch, "%c%d", kbnumval<0 ? '-' : '+', max_kbnum);
+		    Sprintf(scratch, "%c%ld", kbnumval<0 ? '-' : '+',
+			(long)max_kbnum);
 		setstrvar(&special_var[VAR_kbnum], CS(scratch), FALSE);
             } else {
                 /* No builtin; try a suffix. */
@@ -475,12 +476,3 @@ int handle_input_line(void)
     return result;
 }
 
-#if USE_DMALLOC
-void free_keyboard(void)
-{
-    tfclose(tfkeyboard);
-    Stringfree(keybuf);
-    Stringfree(scratch);
-    Stringfree(current_input);
-}
-#endif

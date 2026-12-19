@@ -90,8 +90,4 @@ extern void alert(conString *msg);
 extern void clear_alert(void);
 
 
-#if USE_DMALLOC
-extern void   free_output(void);
-#endif
-
 #endif /* OUTPUT_H */

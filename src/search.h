@@ -146,9 +146,5 @@ void encqueue(CQueue *cq, void *datum);
 void cqueue_replace(CQueue *cq, void *datum, int idx);
 int resize_cqueue(CQueue *cq, int maxsize);
 
-#if USE_DMALLOC
-extern void   free_search(void);
-extern void   free_hash(HashTable *table);
-#endif
 
 #endif /* SEARCH_H */

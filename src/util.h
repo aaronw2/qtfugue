@@ -124,8 +124,5 @@ extern void   tvsub(struct timeval *a, const struct timeval *b,
 extern void   tvadd(struct timeval *a, const struct timeval *b,
 		const struct timeval *c);
 extern void   die(const char *why, int err) NORET;
-#if USE_DMALLOC
-extern void   free_util(void);
-#endif
 
 #endif /* UTIL_H */

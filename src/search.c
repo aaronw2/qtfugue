@@ -318,18 +318,3 @@ int resize_cqueue(CQueue *cq, int maxsize)
 }
 
 
-#if USE_DMALLOC
-void free_search(void)
-{
-    pfreepool(ListEntry, nodepool, next);
-}
-
-void free_hash(HashTable *table)
-{
-    int i;
-    for (i = 0; i < table->size; i++) {
-        if (table->bucket[i]) FREE(table->bucket[i]);
-    }
-    FREE(table->bucket);
-}
-#endif

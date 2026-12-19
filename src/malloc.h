@@ -39,22 +39,11 @@ extern int low_memory_warning;
 #define REALLOC(ptr, size) drealloc(NULL, (ptr), (size), __FILE__, __LINE__)
 #define FREE(ptr) xfree(NULL, (void*)(ptr), __FILE__, __LINE__)
 
-#if USE_DMALLOC
-extern void  *dmalloc(void *md, long unsigned size,
-                       const char *file, const int line);
-extern void  *dcalloc(void *md, long unsigned size,
-                       const char *file, const int line);
-extern void  *drealloc(void *md, void *ptr, long unsigned size,
-                       const char *file, const int line);
-extern void   dfree(void *md, void *ptr,
-                       const char *file, const int line);
-#else
 # define dmalloc(md, size, file, line)	mmalloc(md, size)
 # define dcalloc(md, size, file, line)	mcalloc(md, size)
 # define drealloc(md, ptr, size, file, line) \
 					mrealloc(md, (void*)(ptr), (size))
 # define dfree(md, ptr, file, line)	mfree(md, (void*)(ptr))
-#endif
 
 extern void  *xmalloc(void *md, long unsigned size,
                        const char *file, const int line);
@@ -74,7 +63,6 @@ extern void      init_malloc(void);
       ((item) = (pool), (pool) = (void*)(pool)->next) : \
       ((item) = (type *)xmalloc(NULL, sizeof(type), file, line)))
 
-#if !USE_DMALLOC
 # define pfree_fl(item, pool, next, file, line) \
     ((item)->next = (void*)(pool), (pool) = (item))
 # define pfreepool(type, pool, next) \
@@ -86,17 +74,8 @@ extern void      init_malloc(void);
 	   FREE(tmp); \
 	} \
     } while (0)
-#else
-# define pfree_fl(item, pool, next, file, line) \
-    dfree(NULL, item, file, line)
-# define pfreepool(type, pool, next)	/* do nothing */
-#endif
 
 #define pfree(item, pool, next)  pfree_fl(item, pool, next, __FILE__, __LINE__)
 
-#if USE_DMALLOC
-extern void   free_reserve(void);
-extern void   debug_mstats(const char *s);
-#endif
 
 #endif /* MALLOC_H */

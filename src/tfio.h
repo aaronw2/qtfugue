@@ -37,8 +37,8 @@ typedef enum { TF_NULL, TF_QUEUE, TF_FILE, TF_PIPE } TFILE_type_t;
 typedef struct PhysLine {
     conString *str;
     int start;
-    short len;
-    short indent;
+    int len;
+    int indent;
     char visible; /* line passed screen_filter() */
     char tmp;     /* should only be displayed once */
 } PhysLine;
@@ -147,7 +147,7 @@ extern void   tfprintf(TFILE *file, const char *fmt, ...)
                      format_printf(2, 3);
 extern void   eprefix(String *buffer);
 extern void   eprintf(const char *fmt, ...) format_printf(1, 2);
-extern void   wprintf(const char *fmt, ...) format_printf(1, 2);
+extern void   warnprintf(const char *fmt, ...) format_printf(1, 2);
 extern char   igetchar(void);
 extern int    handle_tfopen_func(const char *name, const char *mode);
 extern TFILE *find_tfile(const char *handle);

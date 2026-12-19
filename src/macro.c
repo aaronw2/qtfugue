@@ -34,7 +34,7 @@
 
 typedef struct {
     cattr_t attr;
-    short subexp;
+    int subexp;
 } subattr_t;
 
 struct Macro {
@@ -272,7 +272,7 @@ static Macro *macro_spec(String *args, int offset, int *xmflag, ListOpts *listop
             break;
         case 'B':
 	    if (warn_def_B)
-		wprintf("/def -B is deprecated.  See /help keys.");
+		warnprintf("/def -B is deprecated.  See /help keys.");
             if (spec->keyname) FREE(spec->keyname);
             if (spec->bind) FREE(spec->bind);
             spec->keyname = STRDUP(ptr);
@@ -766,7 +766,7 @@ static int add_numbered_macro(Macro *macro, unsigned int hash, int num,
     if (!*macro->name && (macro->trig.str || macro->flags & MACRO_HOOK) &&
 	macro->shots == 0 && pedantic)
     {
-        wprintf("new macro (#%d) does not have a name.", macro->num);
+        warnprintf("new macro (#%d) does not have a name.", macro->num);
     }
     return macro->num;
 }
@@ -791,7 +791,7 @@ void rebind_key_macros(void)
             FREE(p->bind);
             p->bind = STRDUP(code);
             if (!*code) {
-                wprintf("no code for key \"%s\"", p->keyname);
+                warnprintf("no code for key \"%s\"", p->keyname);
             } else if (bind_key_macro(p)) {
 		/* bind_key_macro can't return -1 here */
                 do_hook(H_REDEF, "!Redefined %s %s", "%s %s",
@@ -913,7 +913,7 @@ static int complete_macro(Macro *spec, unsigned int hash, int num,
         }
         spec->bind = STRDUP(spec->bind);
         if (!*spec->bind)
-            wprintf("no code for key \"%s\".", spec->keyname);
+            warnprintf("no code for key \"%s\".", spec->keyname);
     }
 
     if (!spec->bind) spec->bind = STRNDUP("", 0);
@@ -1285,11 +1285,6 @@ static conString *print_def(TFILE *file, String *buffer, Macro *p)
 	}
     }
 
-#if 0 /* obsolete */
-    if (*p->keyname) 
-	Sappendf(buffer, "-B'%s' ", p->keyname);
-    else
-#endif
     if (*p->bind) 
 	Sappendf(buffer, "-b'%q' ", '\'', ascii_to_print(p->bind)->data);
 
@@ -1370,14 +1365,6 @@ static int list_defs(TFILE *file, Macro *spec, int mflag, ListOpts *listopts)
             }
             if (p->trig.str)
                 Sappendf(buffer, "'%q' ", '\'', p->trig.str);
-#if 0 /* obsolete */
-            if (*p->keyname) {
-		Stringcat(buffer, "(key");
-		if (listopts && listopts->usedflag)
-		    Sappendf(buffer, " %d", p->used[USED_KEY]);
-                Sappendf(buffer, ") '%s' ", p->keyname);
-            } else
-#endif
 	    if (*p->bind) {
 		Stringcat(buffer, "(bind");
 		if (listopts && listopts->usedflag)
@@ -1866,7 +1853,7 @@ static int test_max_counter(max_ctr_t *c)
     }
     if (c->count[0] + ++c->count[1] > special_var[c->maxid].val.u.ival) {
 	set_var_by_id(c->flagid, 0);
-	eprintf("%s rate exceeded %%%s (%d) in less than %ds.  "
+	eprintf("%s rate exceeded %%%s (%ld) in less than %ds.  "
 	    "Setting %%%s off.", c->label,
 	    special_var[c->maxid].val.name, special_var[c->maxid].val.u.ival,
 	    2*bucketsize, special_var[c->flagid].val.name);
@@ -1927,11 +1914,4 @@ static int run_match(
     return ran;
 }
 
-#if USE_DMALLOC
-void free_macros(void)
-{
-    while (maclist->head) nuke_macro((Macro *)maclist->head->datum);
-    free_hash(macro_table);
-}
-#endif
 

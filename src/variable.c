@@ -33,11 +33,8 @@ static int    set_special_var(Var *var, Value *value,
                        int funcflag, int exportflag);
 static void   set_env_var(Var *var, int exportflag);
 static Var   *newvar(const char *name);
-static char  *new_env(Var *var);
-static void   replace_env(char *str);
-static void   append_env(char *str);
-static char **find_env(const char *str);
-static void   remove_env(const char *str);
+static void   export_env(Var *var);
+static void   remove_env(const char *name);
 static int    listvar(const char *name, const char *value,
                        int mflag, int exportflag, int shortflag);
 static int    obsolete_prompt(Var *var);
@@ -54,8 +51,6 @@ static void   init_special_variable(Var *var, const char *cval,
 
 static List localvar[1];          /* local variables */
 static HashTable var_table[1];    /* global variables */
-static int envsize;
-static int envmax;
 static int setting_nearest = 0;
 
 #define bicode(a, b)  b 
@@ -110,7 +105,7 @@ inline Var *newglobalvar(const char *name)
     var = newvar(name);
     var->node = hash_insert((void*)var, var_table);
     if (setting_nearest && pedantic) {
-	wprintf("variable '%s' was not previously defined in any "
+	warnprintf("variable '%s' was not previously defined in any "
 	    "scope, so it has been created in the global scope.", name);
     }
     return var;
@@ -151,7 +146,8 @@ static void init_special_variable(Var *var,
 /* initialize structures for variables */
 void init_variables(void)
 {
-    char **oldenv, **p, *str, *cvalue;
+    char **snapshot, **p, *str, *cvalue;
+    int n;
     conString *svalue;
     const char *oldcommand;
     Var *var;
@@ -173,14 +169,16 @@ void init_variables(void)
     /* environment variables */
     oldcommand = current_command;
     current_command = "[environment]";
-    for (p = environ; *p; p++);
-    envsize = 0;
-    envmax = p - environ;
-    oldenv = environ;
-    environ = (char **)XMALLOC((envmax + 1) * sizeof(char *));
-    *environ = NULL;
-    for (p = oldenv; *p; p++) {
-        append_env(str = STRDUP(*p));
+    /* Read a copy of the environment, then leave environ to the C
+     * library: tf changes it only through setenv() and unsetenv(), so
+     * the library's own bookkeeping (and other threads) stay right. */
+    for (n = 0; environ[n]; n++);
+    snapshot = (char **)XMALLOC((n + 1) * sizeof(char *));
+    for (n = 0; environ[n]; n++)
+	snapshot[n] = STRDUP(environ[n]);
+    snapshot[n] = NULL;
+    for (p = snapshot; *p; p++) {
+        str = *p;
         /* There should always be an '=', but some shells (zsh?) violate this.*/
         cvalue = strchr(str, '=');
         if (cvalue) *cvalue++ = '\0';
@@ -207,10 +205,11 @@ void init_variables(void)
 	    set_str_var_direct(var, TYPE_STR, svalue);
 	    if (!var->node) var->node = hash_insert((void *)var, var_table);
         }
-        if (cvalue) *--cvalue = '=';  /* restore '=' */
         var->flags |= VAREXPORT;
         conStringfree(svalue);
+        FREE(str);
     }
+    FREE(snapshot);
     current_command = oldcommand;
 }
 
@@ -294,7 +293,7 @@ Var *hfindnearestvar(const Value *idval)
 	!(var = hfindglobalvar(name, idval->u.hash)))
     {
         if (patmatch(&looks_like_special_sub, NULL, name)) {
-            wprintf("\"%s\" in an expression is a variable reference, "
+            warnprintf("\"%s\" in an expression is a variable reference, "
 		"and is not the same as special substitution \"{%s}\".",
 		name, name);
         }
@@ -352,7 +351,7 @@ static Var *newvar(const char *name)
     var->val.name = STRDUP(name);
 
     if (patmatch(&looks_like_special_sub, NULL, name)) {
-	wprintf("\"%s\" conflicts with the name of a special "
+	warnprintf("\"%s\" conflicts with the name of a special "
 	    "substitution, so it will not be accessible with a \"%%%s\" or "
 	    "\"{%s}\" substitution.", name, name, name);
     }
@@ -400,64 +399,25 @@ Var *setlocaldtimevar(const char *name, struct timeval *value)
  * Environment routines.
  */
 
-/* create new environment string */
-static char *new_env(Var *var)
+/* Set the environment variable for var to its value. */
+static void export_env(Var *var)
 {
-    char *str;
-    conString *value;
-
-    value = valstr(&var->val);
-    str = (char *)XMALLOC(strlen(var->val.name) + 1 + value->len + 1);
-    sprintf(str, "%s=%s", var->val.name, value->data);
-    return str;
+    conString *value = valstr(&var->val);
+#ifdef _WIN32
+    _putenv_s(var->val.name, value->data);
+#else
+    setenv(var->val.name, value->data, 1);
+#endif
 }
 
-/* Replace the environment string for <name> with "<name>=<value>". */
-static void replace_env(char *str)
+/* Remove the environment variable <name>. */
+static void remove_env(const char *name)
 {
-    char **envp;
-
-    envp = find_env(str);
-    FREE(*envp);
-    *envp = str;
-}
-
-/* Add str to environment.  Assumes name is not already defined. */
-/* str must be duped before call */
-static void append_env(char *str)
-{
-    if (envsize == envmax) {
-        envmax += 5;
-        environ = (char **)XREALLOC((char*)environ, (envmax+1) * sizeof(char*));
-    }
-    environ[envsize] = str;
-    environ[++envsize] = NULL;
-}
-
-/* Find the environment string for <name>.  str can be in "<name>" or
- * "<name>=<value>" format.
- */
-static char **find_env(const char *str)
-{
-    char **envp;
-    int len;
-
-    for (len = 0; str[len] && str[len] != '='; len++);
-    for (envp = environ; *envp; envp++)
-        if (strncmp(*envp, str, len) == 0 && (*envp)[len] == '=')
-            return envp;
-    return NULL;
-}
-
-/* Remove the environment string for <name>. */
-static void remove_env(const char *str)
-{
-    char **envp;
-
-    envp = find_env(str);
-    FREE(*envp);
-    do *envp = *(envp + 1); while (*++envp);
-    envsize--;
+#ifdef _WIN32
+    _putenv_s(name, "");	/* an empty value removes it, on Windows */
+#else
+    unsetenv(name);
+#endif
 }
 
 
@@ -484,7 +444,7 @@ void set_str_var_direct(Var *var, int type, conString *value)
 }
 
 /* set type and value directly into variable */
-void set_int_var_direct(Var *var, int type, int value)
+void set_int_var_direct(Var *var, int type, long value)
 {
     set_var_direct_start(var, TYPE_INT|TYPE_POS);
     var->val.u.ival = value;
@@ -511,9 +471,9 @@ void set_float_var_direct(Var *var, int type, double value)
 static void set_env_var(Var *var, int exportflag)
 {
     if (var->flags & VAREXPORT) {
-        replace_env(new_env(var));
+        export_env(var);
     } else if (exportflag || var->flags & VARAUTOX) {
-        append_env(new_env(var));
+        export_env(var);
         var->flags |= VAREXPORT;
     }
 }
@@ -540,6 +500,8 @@ Var *setvar(Var *var, Value *value, int exportflag)
 	type_t type = value->type & TYPES_BASIC;
 	if (type & (TYPE_STR))
 	    set_str_var_direct(var, type, value->sval);
+	else if (type & TYPE_ENUM)	/* copied from a special variable */
+	    set_str_var_direct(var, TYPE_STR, CS(Stringdup(valstr(value))));
 	else if (type & (TYPE_INT|TYPE_POS))
 	    set_int_var_direct(var, type, value->u.ival);
 	else if (type & (TYPE_DECIMAL|TYPE_DTIME|TYPE_ATIME))
@@ -597,7 +559,7 @@ int setdelim(const char **pp)
 	if (!**pp)
 	    return 0; /* no value */
 	if (**pp == '=')
-	    wprintf("'=' following space is part of value.");
+	    warnprintf("'=' following space is part of value.");
 	return 1; /* valid value */
     } else if (**pp == '=') {
 	(*pp)++;
@@ -721,7 +683,7 @@ struct Value *handle_export_command(String *args, int offset)
         eprintf("%s not defined.", args->data + offset);
         return shareval(val_zero);
     }
-    if (!(var->flags & VAREXPORT)) append_env(new_env(var));
+    if (!(var->flags & VAREXPORT)) export_env(var);
     var->flags |= VAREXPORT;
     return shareval(val_one);
 }
@@ -849,6 +811,8 @@ static int set_special_var(Var *var, Value *value, int funcflag,
         var->val.u.ival = valint(value);
         /* validate */
         if (var->val.u.ival < (var->val.type==TYPE_POS)) {
+	    /* the bad value must not affect how the message is printed */
+	    var->val.u.ival = oldval.u.ival;
             eprintf("%s must be an integer greater than or equal to %d",
                 var->val.name, (var->val.type == TYPE_POS));
 	    goto error;
@@ -960,48 +924,15 @@ listvar_end:
 
 static int obsolete_prompt(Var *var)
 {
-    wprintf("%s is obsolete.  Use prompt_wait instead.", var->val.name);
+    warnprintf("%s is obsolete.  Use prompt_wait instead.", var->val.name);
     return 1;
 }
 
 static int undocumented_var(Var *var)
 {
-    wprintf("%s is undocumented, possibly unstable, and may be removed in a "
+    warnprintf("%s is undocumented, possibly unstable, and may be removed in a "
 	"future version.", var->val.name);
     return 1;
 }
 
-#if USE_DMALLOC
-void free_vars(void)
-{
-    char **p;
-    int i;
-    Var *var;
-
-    free_pattern(&looks_like_special_sub);
-    free_pattern(&looks_like_special_sub_ic);
-
-    for (p = environ; *p; p++) FREE(*p);
-    FREE(environ);
-
-    for (i = 0; i < NUM_VARS; i++) {
-        if (special_var[i].node) hash_remove(special_var[i].node, var_table);
-        clearval(&special_var[i].val);
-	/* var and var->val.name are static, can't be freed */
-    }
-
-    for (i = 0; i < var_table->size; i++) {
-        if (var_table->bucket[i]) {
-            while (var_table->bucket[i]->head) {
-                var = (Var *)unlist(var_table->bucket[i]->head,
-		    var_table->bucket[i]);
-		clearval(&var->val);
-		FREE(var->val.name);
-                FREE(var);
-            }
-        }
-    }
-    free_hash(var_table);
-}
-#endif
 

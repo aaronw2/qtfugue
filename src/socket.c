@@ -155,9 +155,6 @@ static int   get_host_address(Sock *sock, const char **what, int *errp);
 static int   opensock(World *world, int flags);
 static int   openconn(Sock *new);
 static int   establish(Sock *new);
-#if 0
-static void  fg_live_sock(void);
-#endif
 static void  nuke_dead_socks(void);
 static void  nukesock(Sock *sock);
 static void  handle_prompt(String *str, int offset, int confirmed);
@@ -510,7 +507,6 @@ void main_loop(void)
         /* figure out when next event is so select() can timeout then */
         gettime(&now);
         earliest = proctime;
-#if 1 /* XXX debugging */
 	{
 	    Sock *s;
 	    int n = 0;
@@ -523,7 +519,6 @@ void main_loop(void)
 		socks_with_lines = n;
 	    }
 	}
-#endif
 	if (socks_with_lines)
 	    earliest = now;
         if (maillist && tvcmp(&maildelay, &tvzero) > 0) {
@@ -701,13 +696,6 @@ void main_loop(void)
             break;
         }
 
-#if 0
-        if (fsock && fsock->constate >= SS_ZOMBIE && auto_fg &&
-	    !(fsock->world->screen->nnew || fsock->queue.list.head))
-	{
-            fg_live_sock();
-        }
-#endif
 
         /* garbage collection */
         if (depth == 1) {
@@ -781,7 +769,7 @@ int tog_keepalive(Var *var)
 	if (setsockopt(sock->fd, SOL_SOCKET, SO_KEEPALIVE, (void*)&flags,
 	    sizeof(flags)) < 0)
 	{
-	    wprintf("setsockopt KEEPALIVE: %s", strerror(errno));
+	    warnprintf("setsockopt KEEPALIVE: %s", strerror(errno));
 	}
     }
     return 1;
@@ -1365,12 +1353,6 @@ static int openconn(Sock *sock)
     }
 #endif /* NONBLOCKING_GETHOST */
 
-#if 0
-    /* Jump back here if we start a nonblocking connect and then discover
-     * that the platform has a broken read() or select().
-     */
-    retry:
-#endif
 
     if (!xsock->addr) {
 	CONFAILHP(xsock, "no usable addresses");
@@ -1430,7 +1412,7 @@ static int openconn(Sock *sock)
 	if (setsockopt(xsock->fd, SOL_SOCKET, SO_KEEPALIVE, (void*)&flags,
 	    sizeof(flags)) < 0)
 	{
-	    wprintf("setsockopt KEEPALIVE: %s", strerror(errno));
+	    warnprintf("setsockopt KEEPALIVE: %s", strerror(errno));
 	}
     }
 
@@ -1465,20 +1447,6 @@ static int openconn(Sock *sock)
         return 2;
 #endif /* EINPROGRESS */
 
-#if 0  /* this can cause problems on nonbuggy systems, so screw the sysv bug */
-    } else if (can_nonblock && (errno == EAGAIN
-# ifdef EWOULDBLOCK
-                                                || errno == EWOULDBLOCK
-# endif
-                                                                       )) {
-        /* A bug in SVR4.2 causes nonblocking connect() to (sometimes?)
-         * incorrectly fail with EAGAIN.  The only thing we can do about
-         * it is to try a blocking connect().
-         */
-        close(xsock->fd);
-        can_nonblock = FALSE;
-        goto retry; /* try again */
-#endif /* 0 */
     }
 
     /* The connection failed; try the next address. */
@@ -1503,13 +1471,6 @@ static int get_host_address(Sock *sock, const char **what, int *errp)
     hints.ai_family = PF_UNSPEC;
     hints.ai_socktype = SOCK_STREAM;
     hints.ai_flags = AI_NUMERICHOST;
-#if 0 /* AI_ADDRCONFIG is defined on FreeBSD 4.2, but causes an error in
-	 getaddrinfo() (this was fixed by 4.8).  It's not important to
-	 use the flag, so it's easier to not use it and avoid the problem. */
-# ifdef AI_ADDRCONFIG
-    hints.ai_flags |= AI_ADDRCONFIG;
-# endif
-#endif
     *errp = getaddrinfo(sock->host, sock->port, &hints, &sock->addrs);
     *what = NULL;
     if (*errp == 0) return 0;
@@ -1739,18 +1700,10 @@ static int establish(Sock *sock)
 static void killsock(Sock *sock)
 {
     if (sock->constate >= SS_ZOMBIE) return;
-#if 0 /* There may be a disconnect hook AFTER this function... */
-    if (sock == fsock || sock->queue.list.head || sock->world->screen->nnew) {
-	sock->constate = SS_ZOMBIE;
-    } else {
-	sock->constate = SS_DEAD;
-	dead_socks++;
-    }
-#else /* ... so we must unconditionally enter ZOMBIE state. */
     sock->constate = SS_ZOMBIE;
-#endif
     sock->fsastate = '\0';
     sock->attrs = 0;
+    sock->prompt_timeout = tvzero;	/* the partial line is freed below */
     VEC_ZERO(&sock->tn_them);
     VEC_ZERO(&sock->tn_them_tog);
     VEC_ZERO(&sock->tn_us);
@@ -1846,23 +1799,6 @@ static void nukesock(Sock *sock)
     FREE(sock);
 }
 
-#if 0
-static void fg_live_sock(void)
-{
-    /* If the fg sock is dead, find another sock to put in fg.  Since this
-     * is called from main_loop(), xsock must be the same as fsock.  We must
-     * keep it that way.  Note that a user hook in fg_sock() could kill the
-     * new fg sock, so we must loop until the new fg sock stays alive.
-     */
-    while (fsock && (fsock->constate >= SS_ZOMBIE)) {
-        for (xsock = hsock; xsock; xsock = xsock->next) {
-            if (xsock->constate < SS_ZOMBIE)
-		break;
-        }
-        fg_sock(xsock, FALSE);
-    }
-}
-#endif
 
 /* delete all dead sockets */
 static void nuke_dead_socks(void)
@@ -2190,9 +2126,12 @@ int handle_fake_recv_function(conString *string, const char *world,
         eprintf("no open world %s", world ? world : "");
 	return 0;
     }
-    if (raw)
+    if (raw) {
+	Sock *old_xsock = xsock;
+	xsock = sock;
 	handle_socket_input(string->data, string->len);
-    else
+	xsock = old_xsock;
+    } else
 	queue_socket_line(sock, string, 0, 0);
     return 1;
 }
@@ -2481,6 +2420,7 @@ static void handle_implicit_prompt(void)
     String *new;
 
     xsock->prompt_timeout = tvzero;
+    if (xsock->constate >= SS_ZOMBIE) return;	/* its buffer is gone */
     xsock->prepromptattrs = xsock->attrs; /* save attrs for unprompt() */
 
     new = decode_ansi(xsock->buffer->data, xsock->attrs, emulation,
@@ -2512,10 +2452,12 @@ static void schedule_prompt(Sock *sock)
 
 static void test_prompt(void)
 {
+    if (xsock->constate >= SS_ZOMBIE) return;	/* its buffer is gone */
     if (lpflag && !xsock->queue.list.head && xsock->buffer->len) {
 	if (do_hook(H_PROMPT, NULL, "%S", xsock->buffer)) {
 	    /* The hook took care of the unterminated line. */
-	    Stringtrunc(xsock->buffer, 0);
+	    if (xsock->constate < SS_ZOMBIE)	/* the hook may disconnect */
+		Stringtrunc(xsock->buffer, 0);
 	} else if (lpflag) {
 	    /* Wait for prompt_wait before treating unterm'd line as prompt. */
 	    struct timeval now;
@@ -2569,7 +2511,8 @@ static void telnet_subnegotiation(void)
 	no_reply("unknown option");
         break;
     }
-    Stringtrunc(xsock->subbuffer, 0);
+    if (xsock->constate < SS_ZOMBIE)	/* telnet_send() may have failed */
+	Stringtrunc(xsock->subbuffer, 0);
 }
 
 static void f_telnet_recv(int cmd, int opt)
@@ -2590,6 +2533,7 @@ static z_stream *new_zstream(void)
     z_stream *zstream;
     if (!(zstream = MALLOC(sizeof(z_stream))))
 	return NULL;
+    memset(zstream, 0, sizeof(*zstream));
     zstream->zalloc = Z_NULL;
     zstream->zfree = Z_NULL;
     zstream->opaque = Z_NULL;
@@ -2609,6 +2553,7 @@ static int handle_socket_input(const char *simbuffer, int simlen)
     const char *buffer, *place;
 #if HAVE_MCCP
     char outbuffer[4096];
+    const char *why;
 #endif
     fd_set readfds;
     int count, n, received = 0;
@@ -2709,6 +2654,8 @@ static int handle_socket_input(const char *simbuffer, int simlen)
 		    /* handle stuff inflated before stream end */
 		    count = (char*)xsock->zstream->next_out - outbuffer;
 		    received += handle_socket_input(outbuffer, count);
+		    if (xsock->constate >= SS_ZOMBIE)
+			return received;	/* zstream is gone */
 		    /* prepare to handle noncompressed stuff after stream end */
 		    buffer = (char*)xsock->zstream->next_in;
 		    count = xsock->zstream->avail_in;
@@ -2719,10 +2666,12 @@ static int handle_socket_input(const char *simbuffer, int simlen)
 		    xsock->flags &= ~SOCKCOMPRESS;
 		    break;
 		default:
+		    /* zombiesock() frees zstream, but msg is a constant */
+		    why = xsock->zstream->msg;
 		    flushxsock();
 		    zombiesock(xsock); /* before hook, so constate is correct */
 		    DISCON(xsock->world->name, "inflate",
-			xsock->zstream->msg ? xsock->zstream->msg : "unknown");
+			why ? why : "unknown");
 		    return received;
 		}
 	    } else
@@ -2730,7 +2679,10 @@ static int handle_socket_input(const char *simbuffer, int simlen)
 		buffer = inbuffer;
 	}
 
-        for (place = buffer; place - buffer < count; place++) {
+	/* Stop if a reply couldn't be sent: that frees xsock's buffers. */
+        for (place = buffer; place - buffer < count &&
+	    xsock->constate < SS_ZOMBIE; place++)
+	{
 
             /* We always accept 8-bit data, even though RFCs 854 and 1123
              * say server shouldn't transmit it unless in BINARY mode.  What
@@ -2842,7 +2794,9 @@ static int handle_socket_input(const char *simbuffer, int simlen)
 #endif
                 }
 #if HAVE_MCCP
-		if (xsock->flags & SOCKCOMPRESS && !xsock->zstream) {
+		if (xsock->constate < SS_ZOMBIE &&
+		    xsock->flags & SOCKCOMPRESS && !xsock->zstream)
+		{
 		    /* compression was just enabled. */
 		    xsock->zstream = new_zstream();
 		    if (!xsock->zstream) {
@@ -2850,6 +2804,8 @@ static int handle_socket_input(const char *simbuffer, int simlen)
 		    } else {
 			xsock->zstream->next_in = (Bytef*)++place;
 			xsock->zstream->avail_in = count - (place - buffer);
+			/* simbuffer won't exist when we next inflate */
+			if (simbuffer) xsock->zstream->avail_in = 0;
 		    }
 		    count = 0; /* abort the buffer scan */
 		}
@@ -2863,9 +2819,6 @@ static int handle_socket_input(const char *simbuffer, int simlen)
 		    no_reply("option was already agreed on");
                     CLR_TELOPT(xsock, them_tog, rawchar);
                 } else if (
-#if 0  /* many servers think DO SGA means character-at-a-time mode */
-                    rawchar == TN_SGA ||
-#endif
 #if HAVE_MCCP
 		    (rawchar == TN_COMPRESS && mccp) ||
 		    (rawchar == TN_COMPRESS2 && mccp) ||
@@ -2998,6 +2951,9 @@ non_telnet:
 
 	received += count;
 
+	if (xsock->constate >= SS_ZOMBIE)
+	    return received;
+
 #if HAVE_MCCP
 	/* If there's still un-inflated stuff, we must process it before we
 	 * exit this loop.  (Not when handling simbuffer: that is the text
@@ -3006,6 +2962,15 @@ non_telnet:
 	 */
 	if (!simbuffer && xsock->zstream && xsock->zstream->avail_in) {
 	    n = xsock->zstream->avail_in;
+	    continue;
+	}
+#endif
+
+#if HAVE_SSL
+	/* A TLS record can be longer than inbuffer.  select() doesn't see what
+	 * the SSL library has already read, so we must take all of it now. */
+	if (!simbuffer && xsock->ssl && SSL_pending(xsock->ssl) > 0) {
+	    n = 1;
 	    continue;
 	}
 #endif
@@ -3187,12 +3152,6 @@ static void preferred_telnet_options(void)
 {
     SET_TELOPT(xsock, us_tog, TN_NAWS);
     WILL(TN_NAWS);
-#if 0
-    SET_TELOPT(xsock, us_tog, TN_BINARY);
-    WILL(TN_BINARY);		/* allow us to send 8-bit data */
-    SET_TELOPT(xsock, them_tog, TN_BINARY);
-    DO(TN_BINARY);		/* allow server to send 8-bit data */
-#endif
 }
 
 /* Find the named world (current world if name is blank) or print an error */
