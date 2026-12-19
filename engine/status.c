@@ -703,6 +703,11 @@ int format_statusfield(StatusField *field)
 		set_status_cell(field->row, x++, scratch->data[i], 0, a);
 		continue;
 	    }
+#if TF_QT
+	    /* not UTF-8: a Latin-1 letter, as the window shows such text */
+	    if (cp < 0 && (unsigned char)scratch->data[i] >= 0xA0)
+		cp = (unsigned char)scratch->data[i];
+#endif
 	    w = cp < 0 ? -1 : u8_cpwidth(cp);
 	    if (w < 0) {
 		cp = 0xFFFD;

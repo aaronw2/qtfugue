@@ -685,6 +685,15 @@ void TestEngine::session()
                  qPrintable(rows.last().second));
         engine.sendLine(QString(), QStringLiteral("/set qtf_status=Yak"));
         QTRY_VERIFY(rows.last().second.contains(QLatin1String("Yak")));
+        // six columns, not bytes: the accent takes one, the wide character two
+        engine.sendLine(QString(), QStringLiteral("/set status_pad=_"));
+        QVERIFY(!engine.utf8());	// a Latin-1 letter, then UTF-8
+        engine.sendLine(QString(), QStringLiteral("/set qtf_status=Z\u00e9"));
+        QTRY_VERIFY2(rows.last().second.contains(QStringLiteral("Z\u00e9____")), qPrintable(rows.last().second));
+        engine.setUtf8(true);
+        engine.sendLine(QString(), QStringLiteral("/set qtf_status=Z\u00e9\u65e5"));
+        QTRY_VERIFY2(rows.last().second.contains(QStringLiteral("Z\u00e9\u65e5__")), qPrintable(rows.last().second));
+        engine.setUtf8(false);
         engine.sendLine(QString(), QStringLiteral("/set status_height=2"));	// tf won't take 0
         QTRY_COMPARE(rows.last().first, 2);
         engine.sendLine(QString(), QStringLiteral("/set status_height=1"));
