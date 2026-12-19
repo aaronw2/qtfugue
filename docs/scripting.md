@@ -333,6 +333,10 @@ that should let others run too. Colour-only triggers nearly always want it.
 
 **Turn one off** with `/undef name`. `/list -t` shows all your triggers.
 
+For a trigger that plays a sound, but not again and again, see
+[the page example](help.md#example-a-page-you-see-and-hear-without-the-noise)
+in the help.
+
 ## Patterns
 
 **Glob** patterns, the normal kind, must match the **whole line**. Capitals
@@ -667,6 +671,7 @@ one once, and can tell you who has been by.
 | `/while (...) ... %; /done` | Repeats while true |
 | `/for i 1 5 command` | Repeats with `i` from 1 to 5 |
 | `/return`, `/break`, `/shift` | Give back a value, leave a loop, drop the first word |
+| `/play page.wav` | Plays a [sound](help.md#sounds); `/play -s` stops |
 | `/echo`, `/send` | Show to you, send to the world |
 | `/substitute` | Replaces the line that set off a trigger |
 | `/eval` | Runs a line with substitutions |

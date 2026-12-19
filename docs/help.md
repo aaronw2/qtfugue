@@ -25,6 +25,7 @@ and `.tfrc` files work too, when you want them.
 - [The status line](#the-status-line)
 - [Themes](#themes)
 - [Highlights](#highlights)
+- [Sounds](#sounds)
 - [Watchfor names](#watchfor-names)
 - [Command buttons](#command-buttons)
 - [Shell commands](#shell-commands)
@@ -139,11 +140,13 @@ those popping up, untick **Options › Show Hover Text**.
 | Macros... | Opens the [Macros](#macros) dialog |
 | Send Text as UTF-8 | Off for Fuzzball and other older servers. See [Accented letters](#accented-letters-and-utf-8) |
 | Show Hover Text | Turns the pop-up explanations on or off |
+| Sounds | Mutes [sounds](#sounds), sets their volume and their folder |
 | Check Spelling as You Type | Underlines misspelled words in the input box |
 | Check Spelling... | Goes through the input box word by word |
 | Dictionary | Picks the [spelling](#spelling) dictionary |
 
-The three spelling items appear only if QtFugue was built with Hunspell.
+The three spelling items appear only if QtFugue was built with Hunspell, and
+Sounds only if it was built with Qt Multimedia.
 
 **Help**
 
@@ -383,6 +386,7 @@ without deleting it.
 | Highlight | What to colour: the matched text, the whole line, or one bracketed group of the pattern |
 | Colour, Background | One of 16 colours, or **Other Colour...** for the nearest of tf's 256 |
 | Bold, Underline | Added to the colour |
+| Sound | Plays a [sound](#sounds) when the rule matches. **Play** lets you hear it |
 | World | All worlds, or one |
 | Priority | Where rules overlap, the higher number wins |
 | Save in .tfrc | Keeps the rule in your [tfrc](#the-tfrc-file), where terminal tf sees it too. Such rules are marked **(.tfrc)** |
@@ -397,6 +401,73 @@ Some patterns to start from:
 | `\bBob\b` | Bob, but not Bobby |
 | `\b(Bob\|Alice)\b` | Either name |
 | `^\S+ pages` | Lines such as "Alice pages, ..." |
+
+## Sounds
+
+QtFugue can play a sound when a [highlight](#highlights) matches, for example
+when a friend's name appears or someone pages you:
+
+1. Choose **Options › Sounds › Open Sounds Folder** and put sound files there
+   (WAV, MP3, OGG, Opus, FLAC, M4A or AIFF).
+2. In **Options › Highlights...**, select a rule and choose its **Sound**. A
+   rule can have a sound and no colour.
+
+| In Options › Sounds | Does |
+|---------------------|------|
+| Mute | Plays nothing, and stops what is playing |
+| Only When QtFugue Isn't the Active Window | Plays sounds only while you work in another program |
+| Volume | For all sounds |
+| Open Sounds Folder | Shows the folder |
+| Choose Sounds Folder... | Uses another folder |
+
+In scripts and buttons, `/play page.wav` plays a file of that folder,
+`/play -v50 page.wav` at half the volume, and `/play -s` stops.
+
+Only files in that folder are played, whatever a server sends, and at most 8
+sounds in 10 seconds, so nobody can flood you with noise.
+
+### Example: a page you see and hear, without the noise
+
+This colours every page you get, and plays a sound for the first one. During
+a conversation it stays quiet: the sound comes back only when at least 60
+seconds have passed since it last played.
+
+1. Put a sound file called `page.wav` in the sounds folder (**Options ›
+   Sounds › Open Sounds Folder**).
+2. Open **Options › Edit tfrc...** and add these lines:
+
+```
+/def -F -q -p10 -aBCbrightyellow -mregexp -t"^[^ ]+ pages" page_alert = \
+    /if (time() - page_sound_time >= 60) \
+        /set page_sound_time=$[time()]%; \
+        /play page.wav%; \
+    /endif
+```
+
+3. Save it, then restart QtFugue.
+
+To try it without waiting for someone, type
+`/trigger Alice pages, "Hello"` in the world's tab. You should hear the sound
+the first time, and not when you repeat it at once. (`/trigger` shows no
+text, so the colour appears only on a real page.)
+
+| To change | Edit |
+|-----------|------|
+| How long it stays quiet | `60`, in seconds. `300` is five minutes |
+| The colour | `brightyellow`. `B` before the `C` is bold. See [Colours and styles](scripting.md#colours-and-styles) |
+| What counts as a page | The pattern after `-t`. Look at how your MUCK words it: this one matches lines such as "Alice pages, ..." |
+| The sound | `page.wav` |
+
+If you already have a highlight for pages with a sound of its own, set that
+rule's **Sound** to **None**, or it plays every time. The quiet time can't be
+set in the Highlights dialog, and a rule like this one isn't listed there.
+
+While you are in another tab, the world's tab is marked when the page
+arrives. While you are in another program, QtFugue's taskbar or Dock icon
+asks for attention. To hear pages only while you work in another program, tick
+**Options › Sounds › Only When QtFugue Isn't the Active Window**. The sound
+then also counts as played when it was left out, so the 60 seconds start
+anyway. QtFugue doesn't show pop-up notifications on the desktop.
 
 ## Watchfor names
 
@@ -449,7 +520,7 @@ choose which) and doesn't wait for it.
 
 Triggers can't run commands, or read or write files: text from a server must
 not be able to do that through a mistake in a script. If you have triggers
-that play sounds or open logs, put `/set server_access=on` in your tfrc, and
+that run programs or open logs, put `/set server_access=on` in your tfrc, and
 never put text from a world into such a command.
 
 ## Macros
@@ -603,7 +674,7 @@ All of them can be left out:
 ## Where QtFugue keeps things
 
 **Configuration folder**: your settings, QtFugue's own `tfrc` if it has
-one, and your [themes](#themes).
+one, your [themes](#themes) and your `sounds` folder.
 
 | System  | Folder | Settings file |
 |---------|--------|---------------|

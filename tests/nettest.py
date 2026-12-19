@@ -6,7 +6,7 @@ Usage: nettest.py TFBINARY TFLIBDIR
 SSL is checked when tf has it and the openssl program can make a test
 certificate.  tf's HOME and all files are in a temporary directory.  Exits
 with status 1 if a check fails."""
-import atexit, os, shutil, socket, ssl, subprocess, sys, tempfile, threading, time
+import atexit, os, re, shutil, socket, ssl, subprocess, sys, tempfile, threading, time
 
 if len(sys.argv) < 3:
     sys.exit(__doc__)
@@ -140,6 +140,49 @@ port = server(lambda c: (c.sendall(b''.join(b'A' + b + b'Z\r\n' for b in bad)), 
 out = run(QUIT + '/connect 127.0.0.1 %d' % port)
 for b in bad:
     check('the terminal does not get %r' % b, b not in out, out)
+
+# /play: a trigger may, with the user's player and folder only
+sounds = os.path.join(here, 'sounds')
+os.mkdir(sounds)
+open(os.path.join(sounds, 'a b.wav'), 'w').close()
+played = os.path.join(here, 'played')
+player = os.path.join(here, 'player')
+with open(player, 'w') as f:
+    f.write('#!/bin/sh\nprintf "%%s\\n" "$@" >> %s\n' % played)
+os.chmod(player, 0o755)
+for body, expected in (('/play a b.wav', '-q\n%s/a b.wav\n' % sounds), ('/play ../player', ''),
+                       ('/play none.wav', ''), ('/play a b.wav%;/play a;touch x.wav', '-q\n%s/a b.wav\n' % sounds),
+                       ('/set sound_player=touch%;/set sound_dir=/tmp%;/play a b.wav', '-q\n%s/a b.wav\n' % sounds)):
+    if os.path.exists(played):
+        os.unlink(played)
+    port = server(lambda c: (time.sleep(0.2), c.sendall(b'go\r\n'), time.sleep(0.6)))
+    out = run(QUIT + '/set sound_dir=%s\n/set sound_player=%s -q\n/def -t"go" t = %s\n'
+              '/connect 127.0.0.1 %d' % (sounds, player, body, port))
+    got = open(played).read() if os.path.exists(played) else ''
+    check('a trigger with "%s"' % body, got == expected, out + got.encode())
+
+# the help's page example, as it is written there: coloured each time, but
+# one sound for pages close together
+with open(os.path.join(lib, '..', 'docs', 'help.md'), encoding='utf-8') as f:
+    example = f.read().split('### Example: a page you see and hear', 1)[1].split('```\n')[1]
+open(os.path.join(sounds, 'page.wav'), 'w').close()
+SETUP = QUIT + '/set sound_dir=%s\n/set sound_player=%s\n' % (sounds, player)
+for quiet, plays in ((60, 1), (1, 2)):
+    if os.path.exists(played):
+        os.unlink(played)
+    port = server(lambda c: [(time.sleep(1.6), c.sendall(b'Alice pages, "hi"\r\n')) for _ in range(2)]
+                  and time.sleep(0.6))
+    out = run(SETUP + example.replace('>= 60', '>= %d' % quiet) + '/connect 127.0.0.1 %d' % port)
+    got = open(played).read() if os.path.exists(played) else ''
+    check('two pages, quiet for %d s: %d sound(s)' % (quiet, plays),
+          got == '%s/page.wav\n' % sounds * plays, out + got.encode())
+    check('both pages are coloured', len(re.findall(rb'\x1b\[[0-9;]*m[^\n]*Alice pages', out)) == 2, out)
+if os.path.exists(played):
+    os.unlink(played)
+out = run(SETUP + example + '/trigger Alice pages, "Hello"\n/repeat -0.5 1 /trigger Alice pages, "Hello"\n'
+          '/repeat -1.5 1 /quit -y', 10)
+check('the example tried with /trigger', os.path.exists(played) and
+      open(played).read() == '%s/page.wav\n' % sounds, out)
 
 # no trigger can use the shell or files, directly or later, unless allowed
 load = os.path.join(here, 'load.tf')
