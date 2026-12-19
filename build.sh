@@ -180,7 +180,12 @@ if [ "$deploy" = 1 ]; then
         cp -R "$bundle" "$image/QtFugue.app"
         cp "$src/COPYING" "$src/COPYING.tf" "$src/LICENSE.md" "$src/CREDITS" "$image/"
         ln -s /Applications "$image/Applications"
-        hdiutil create -quiet -volname QtFugue -srcfolder "$image" -ov -format UDZO "$builddir/qtfugue.dmg"
+        # "Resource busy" when macOS is still looking at the files: wait for it
+        for try in 1 2 3 4 5; do
+            hdiutil create -volname QtFugue -srcfolder "$image" -ov -format UDZO "$builddir/qtfugue.dmg" && break
+            [ "$try" = 5 ] && exit 1
+            sleep $((try * 3))
+        done
         rm -rf -- "$image"
     fi
 fi
