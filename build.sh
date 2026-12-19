@@ -2,9 +2,11 @@
 # QtFugue - TinyFugue's engine with a Qt user interface
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# Build QtFugue with CMake (Linux and macOS).
+# Build QtFugue, and tf for a terminal, with CMake (Linux and macOS).
 #
 #   ./build.sh                 release build in ./build
+#   ./build.sh --text          tf, the terminal program, instead: needs no Qt
+#   ./build.sh --both          both programs
 #   ./build.sh --debug         debug build in ./build-debug
 #   ./build.sh --test          build, then run the tests
 #   ./build.sh --clean         remove the build folder first
@@ -21,6 +23,7 @@ set -euo pipefail
 
 src="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 type=Release
+frontend=
 builddir=
 clean=0
 test=0
@@ -33,10 +36,13 @@ dmg=0
 dictionaries=
 extra=()
 
-usage() { sed -n '4,19p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '4,21p' "$0" | sed 's/^# \{0,1\}//'; }
 
 while [ $# -gt 0 ]; do
     case "$1" in
+        --text)       frontend=text ;;
+        --both)       frontend=both ;;
+        --window)     frontend=qt ;;
         -d|--debug)   type=Debug ;;
         -r|--release) type=Release ;;
         --relwithdebinfo) type=RelWithDebInfo ;;
@@ -57,6 +63,10 @@ while [ $# -gt 0 ]; do
     shift
 done
 
+if [ "$deploy" = 1 ] && [ "$frontend" = text ]; then
+    echo "build.sh: --deploy puts Qt in qtfugue.app: tf has none." >&2
+    exit 2
+fi
 if [ "$deploy" = 1 ] && [ "$(uname -s)" != Darwin ]; then
     echo "build.sh: --deploy is for macOS (on Linux, install with --install)." >&2
     exit 2
@@ -89,6 +99,7 @@ args=(-S "$src" -B "$builddir" -DCMAKE_BUILD_TYPE="$type")
 if [ ! -f "$builddir/CMakeCache.txt" ] && command -v ninja >/dev/null 2>&1; then
     args+=(-G Ninja)
 fi
+[ -n "$frontend" ] && args+=(-DFRONTEND="$frontend")
 [ -n "$qtdir" ] && args+=(-DCMAKE_PREFIX_PATH="$qtdir")
 [ -n "$prefix" ] && args+=(-DCMAKE_INSTALL_PREFIX="$prefix")
 [ "$test" = 1 ] && args+=(-DQTFUGUE_BUILD_TESTS=ON)
@@ -98,7 +109,7 @@ echo "-- Configuring ($type) in $builddir"
 if ! cmake "${args[@]}" "${extra[@]}"; then
     cat >&2 <<'EOF'
 
-build.sh: CMake couldn't configure QtFugue. It needs Qt 6.4 or later
+build.sh: CMake couldn't configure the build. QtFugue needs Qt 6.4 or later
 (Core, Gui, Widgets, Network, and Test for the tests) and, optionally,
 zlib, Hunspell (spell checking), Qt Multimedia (sounds) and QtKeychain
 (password manager):
@@ -106,6 +117,12 @@ zlib, Hunspell (spell checking), Qt Multimedia (sounds) and QtKeychain
   Debian/Ubuntu: sudo apt install qt6-base-dev qt6-multimedia-dev zlib1g-dev libhunspell-dev qt6keychain-dev
   Fedora:        sudo dnf install qt6-qtbase-devel qt6-qtmultimedia-devel zlib-devel hunspell-devel qtkeychain-qt6-devel
   macOS:         brew install qt hunspell qtkeychain pkgconf
+tf, the terminal program (--text), needs PCRE2 and pkg-config instead, and
+optionally OpenSSL (SSL) and zlib:
+  openSUSE:      sudo zypper install pkg-config pcre2-devel libopenssl-devel zlib-devel
+  Debian/Ubuntu: sudo apt install pkg-config libpcre2-dev libssl-dev zlib1g-dev
+  Fedora:        sudo dnf install pkgconf-pkg-config pcre2-devel openssl-devel zlib-devel
+  macOS:         brew install pcre2 openssl pkgconf
 A Qt from the Qt installer: ./build.sh --qt ~/Qt/<version>/<compiler>
 EOF
     exit 1
@@ -159,4 +176,7 @@ fi
 
 app="$builddir/qtfugue"
 [ -d "$builddir/qtfugue.app" ] && app="$builddir/qtfugue.app/Contents/MacOS/qtfugue"
-echo "-- Done: $app"
+for p in "$app" "$builddir/tf"; do
+    [ -x "$p" ] && echo "-- Done: $p"
+done
+exit 0
