@@ -40,6 +40,7 @@
 
 #ifdef Q_OS_UNIX
 #include <csignal>
+#include <sys/socket.h>
 #include <unistd.h>
 #endif
 
@@ -411,6 +412,19 @@ public:
             auto it = m_connections.find(id);
             if (it == m_connections.end() || it->state != TFQ_CONNECTING)
                 return;
+#ifdef Q_OS_MACOS
+            // Qt can take a connection the server refused for one it made:
+            // then there is nobody at the other end
+            sockaddr_storage peer;
+            socklen_t size = sizeof peer;
+            if (::getpeername(int(it->socket->socketDescriptor()),
+                              reinterpret_cast<sockaddr *>(&peer), &size) < 0) {
+                it->state = TFQ_FAILED;
+                it->error = "Connection refused";
+                wake();
+                return;
+            }
+#endif
             it->state = TFQ_CONNECTED;
             if (it->socket->isEncrypted())
                 it->cipher = it->socket->sessionCipher().name().toUtf8();
