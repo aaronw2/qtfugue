@@ -68,6 +68,9 @@ public:
     };
     void setCredentials(const QHash<QString, Credentials> &credentials);
 
+    // Stop the command that /sh is running, if any.
+    void stopShell();
+
     // Ask tf to quit (/quit -y); finished() follows.
     void quit();
 
@@ -76,6 +79,8 @@ signals:
     void promptChanged(const QString &world, const StyledLine &prompt);
     void worldEvent(const QString &world, Engine::WorldEvent event);
     void bell();
+    // /sh started a command, or it ended; tf waits for it in between
+    void shellRunning(bool running);
     // row <row> of tf's status line, which has <rows> rows (0: none)
     void statusChanged(int row, int rows, const StyledLine &line);
     void finished(int exitCode);

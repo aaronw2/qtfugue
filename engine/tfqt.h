@@ -104,6 +104,18 @@ void tfq_bell(void);
  * none).  Sent when it changes; attrs as for tfq_line. */
 void tfq_status(int row, int rows, const char *text, int len, const uint64_t *attrs);
 
+/* ---- /sh (QtFugue only) ----
+ * Run <cmd> with the system's shell and pass each line of its output to
+ * tfq_shell_line().  Returns its exit status, or -1 if it didn't start,
+ * crashed, or was stopped (tfq_shell_error() says why). */
+int  tfq_shell(const char *cmd);
+/* Open a terminal window running <shell> (NULL: the user's own), and don't
+ * wait for it.  Returns 0 if that worked, else -1. */
+int  tfq_terminal(const char *shell);
+const char *tfq_shell_error(void);	/* "" if there was none */
+/* signals.c: one line of a command's output, NUL-terminated */
+void tfq_shell_line(const char *line);
+
 /* world events */
 enum tfq_world_event {
     TFQ_WORLD_CONNECTING   = 0,

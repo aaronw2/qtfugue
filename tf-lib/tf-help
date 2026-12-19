@@ -3517,6 +3517,10 @@ Quoter Commands
   In [1mvisual mode[22;0m, [1m/sh[22;0m and [1m/psh[22;0m will fix the screen first, and restore it after 
   executing the shell.  [1m/Sys[22;0m does not.  
 
+  In QtFugue, the output of <[4mcommand[24m> appears in the window, and the command can 
+  not read input; choose Macros, Stop Macro to end one that takes too long.  
+  With no <[4mcommand[24m>, [1m/sh[22;0m opens a terminal window and does not wait for it.  
+
   If the -q option is given, /sh will be quiet: the [1mSHELL[22;0m [1mhook[22;0m will not be 
   called, and the "Executing" line will not be printed.  
 

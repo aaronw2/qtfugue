@@ -257,12 +257,19 @@ struct Value *handle_sh_command(String *args, int offset)
         if (!quiet)
             do_hook(H_SHELL, "%% Executing %s: %s", "%s %s", "command", cmd);
     } else {
+#if TF_QT
+	cmd = NULL;
+	if (!quiet)
+	    do_hook(H_SHELL, "%% Opening a terminal window.", "%s %s", "shell",
+		getvar("SHELL") ? getvar("SHELL") : "");
+#else
         /* Note: system("") does nothing, but SHELL should always be
          * defined, so it won't happen. */
         cmd = getvar("SHELL");
         if (!quiet)
             do_hook(H_SHELL, "%% Executing %s: %s", "%s %s", "shell", cmd);
             /* XXX BUG: SHELL hook might unset %SHELL, then we're screwed. */
+#endif
     }
     return newint(shell(cmd));
 }

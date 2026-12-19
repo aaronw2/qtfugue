@@ -121,6 +121,7 @@ private:
     QList<QAction *> m_macroActions;	// one per macro, checked while it runs
     QMenu *m_macroMenu = nullptr;
     QAction *m_stopMacroAction = nullptr;
+    bool m_shellRunning = false;	// tf waits for /sh's command
     QHash<QString, MacroRun *> m_runs;	// by key(world)
     QTabWidget *m_tabs;
     WorldTab *m_console;

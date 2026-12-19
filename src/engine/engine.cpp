@@ -18,20 +18,28 @@
 #include <QAbstractSocket>
 #include <QByteArray>
 #include <QCoreApplication>
+#include <QDir>
 #include <QElapsedTimer>
 #include <QEventLoop>
 #include <QHash>
 #include <QMutex>
 #include <QMutexLocker>
 #include <QPointer>
+#include <QProcess>
 #include <QQueue>
 #include <QSet>
 #include <QSslError>
 #include <QSslCipher>
 #include <QSslSocket>
+#include <QStandardPaths>
 #include <QSysInfo>
 #include <QThread>
 #include <QTimer>
+
+#ifdef Q_OS_UNIX
+#include <csignal>
+#include <unistd.h>
+#endif
 
 #include <atomic>
 #include <cstring>
@@ -136,6 +144,8 @@ public:
         return true;
     }
     QByteArray m_character, m_password;	// for tfq_credentials()
+    QByteArray m_shellError;	// for tfq_shell_error()
+    std::atomic<bool> quitting{false};
 
     std::atomic<int> columns{80};
     std::atomic<int> statusColumns{0};
@@ -178,7 +188,137 @@ public slots:
             m_loop->quit();
     }
 
+    void stopShell()
+    {
+        if (!m_shell)
+            return;
+        m_shellStopped = true;
+#ifdef Q_OS_UNIX
+        // the command is a session of its own: end all of it, not only the shell
+        if (const qint64 pid = m_shell->processId(); pid > 0)
+            ::kill(-pid_t(pid), SIGKILL);
+#endif
+        m_shell->kill();
+    }
+
 public:
+    // /sh <command>: its output goes to tf as it comes.  tf waits, as in the
+    // terminal, but this thread's events go on, so connections stay alive.
+    int shell(const QString &command)
+    {
+        m_shellError.clear();
+        if (m_shell || quitting)
+            return -1;
+        QProcess p;
+        m_shell = &p;
+        m_shellStopped = false;
+        p.setProcessChannelMode(QProcess::MergedChannels);
+        p.setStandardInputFile(QProcess::nullDevice());
+#ifdef Q_OS_WIN
+        p.setProgram(qEnvironmentVariable("COMSPEC", QStringLiteral("cmd.exe")));
+        p.setNativeArguments(QStringLiteral("/s /c \"%1\"").arg(command));
+#else
+        p.setProgram(QStringLiteral("/bin/sh"));
+        p.setArguments({QStringLiteral("-c"), command});
+        p.setChildProcessModifier([] {
+            ::setsid();
+            // "command &" outlives the pipe that its output goes to
+            ::signal(SIGPIPE, SIG_IGN);
+        });
+#endif
+        QEventLoop loop;
+        bool started = false, ended = false;
+        QByteArray pending;
+        auto passLines = [&](bool all) {
+            pending += p.readAll();
+            int from = 0;
+            for (int end; (end = pending.indexOf('\n', from)) >= 0; from = end + 1)
+                shellLine(pending.mid(from, end - from));
+            pending.remove(0, from);
+            if (!pending.isEmpty() && (all || pending.size() > 65536)) {
+                shellLine(pending);
+                pending.clear();
+            }
+        };
+        QObject::connect(&p, &QProcess::started, &loop, [&] { started = true; });
+        QObject::connect(&p, &QProcess::readyRead, &loop, &QEventLoop::quit);
+        QObject::connect(&p, &QProcess::finished, &loop, [&] { ended = true; loop.quit(); });
+        QObject::connect(&p, &QProcess::errorOccurred, &loop, [&](QProcess::ProcessError e) {
+            if (e == QProcess::FailedToStart) {
+                ended = true;
+                loop.quit();
+            }
+        });
+        emit m_engine->shellRunning(true);
+        p.start();
+        // tf's code (shellLine) runs here, never inside Qt's event dispatch
+        while (!ended) {
+            loop.exec();
+            passLines(false);
+        }
+        passLines(true);
+        m_shell = nullptr;
+        emit m_engine->shellRunning(false);
+        if (m_shellStopped) {
+            m_shellError = "stopped";
+            return -1;
+        }
+        if (!started) {
+            m_shellError = p.errorString().toLocal8Bit();
+            return -1;
+        }
+        return p.exitStatus() == QProcess::NormalExit ? p.exitCode() : -1;
+    }
+
+    // /sh alone: a terminal window, on its own.
+    int terminal(const QString &shell)
+    {
+        m_shellError.clear();
+        QProcess p;
+        QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+        if (!shell.isEmpty())
+            env.insert(QStringLiteral("SHELL"), shell);
+        p.setProcessEnvironment(env);
+#if defined(Q_OS_WIN)
+        // Qt gives a console program started this way a window of its own
+        p.setProgram(shell.isEmpty() ? qEnvironmentVariable("COMSPEC", QStringLiteral("cmd.exe"))
+                                     : shell);
+        if (p.startDetached())
+            return 0;
+        m_shellError = p.errorString().toLocal8Bit();
+        return -1;
+#elif defined(Q_OS_MACOS)
+        p.setProgram(QStringLiteral("/usr/bin/open"));
+        p.setArguments({QStringLiteral("-a"), QStringLiteral("Terminal"), QDir::currentPath()});
+        if (p.startDetached())
+            return 0;
+        m_shellError = p.errorString().toLocal8Bit();
+        return -1;
+#else
+        // the user's choice, then the desktop's own, then any
+        QStringList names{qEnvironmentVariable("TERMINAL"), QStringLiteral("xdg-terminal-exec")};
+        const QString desktop = qEnvironmentVariable("XDG_CURRENT_DESKTOP").toLower();
+        if (desktop.contains(QLatin1String("kde")))
+            names << QStringLiteral("konsole");
+        if (desktop.contains(QLatin1String("gnome")))
+            names << QStringLiteral("kgx") << QStringLiteral("gnome-terminal");
+        for (const char *n : {"x-terminal-emulator", "konsole", "gnome-terminal", "kgx",
+                              "xfce4-terminal", "mate-terminal", "lxterminal", "foot", "kitty",
+                              "alacritty", "xterm"})
+            names << QLatin1String(n);
+        for (const QString &n : std::as_const(names)) {
+            const QString path = n.isEmpty() ? QString() : QStandardPaths::findExecutable(n);
+            if (path.isEmpty())
+                continue;
+            p.setProgram(path);
+            if (p.startDetached())
+                return 0;
+        }
+        m_shellError = "no terminal program found; set TERMINAL in the environment to yours";
+        return -1;
+#endif
+    }
+
     int wait(long timeoutUs)
     {
         m_woken = false;
@@ -203,6 +343,14 @@ public:
         loop.exec();
         m_loop = nullptr;
         return m_woken ? 1 : 0;
+    }
+
+    static void shellLine(QByteArray line)
+    {
+        if (line.endsWith('\r'))
+            line.chop(1);
+        line.replace('\0', "");
+        tfq_shell_line(line.constData());
     }
 
     bool hasInput()
@@ -347,6 +495,8 @@ private:
     QQueue<PendingInput> m_input;
     PendingInput m_current;
     std::atomic<int> m_inputCount{0};
+    QProcess *m_shell = nullptr;	// /sh's command
+    bool m_shellStopped = false;
     QHash<int, Connection> m_connections;
     QHash<int, QSslSocket *> m_sockets;
     int m_nextId = 0;
@@ -454,8 +604,15 @@ void Engine::setCredentials(const QHash<QString, Credentials> &credentials)
     m_worker->setCredentials(lower);
 }
 
+void Engine::stopShell()
+{
+    QMetaObject::invokeMethod(m_worker, &EngineWorker::stopShell, Qt::QueuedConnection);
+}
+
 void Engine::quit()
 {
+    m_worker->quitting = true;
+    stopShell();
     sendLine(QString(), QStringLiteral("/quit -y"));
 }
 
@@ -593,6 +750,21 @@ void tfq_set_keepalive(int id, int on)
     Connection *c = g_worker->conn(id);
     if (c && c->socket)
         c->socket->setSocketOption(QAbstractSocket::KeepAliveOption, on ? 1 : 0);
+}
+
+int tfq_shell(const char *cmd)
+{
+    return g_worker->shell(QString::fromLocal8Bit(cmd));
+}
+
+int tfq_terminal(const char *shell)
+{
+    return g_worker->terminal(QString::fromLocal8Bit(shell ? shell : ""));
+}
+
+const char *tfq_shell_error(void)
+{
+    return g_worker->m_shellError.constData();
 }
 
 int tfq_wait(long timeout_us)

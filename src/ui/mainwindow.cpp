@@ -124,6 +124,10 @@ MainWindow::MainWindow(Engine *engine, QWidget *parent)
     connect(m_engine, &Engine::promptChanged, this, &MainWindow::onPrompt);
     connect(m_engine, &Engine::worldEvent, this, &MainWindow::onWorldEvent);
     connect(m_engine, &Engine::bell, this, [] { QApplication::beep(); });
+    connect(m_engine, &Engine::shellRunning, this, [this](bool running) {
+        m_shellRunning = running;
+        updateMacroActions();
+    });
     connect(m_engine, &Engine::finished, this, &MainWindow::onEngineFinished);
 
     m_resizeTimer = new QTimer(this);
@@ -896,7 +900,7 @@ void MainWindow::updateMacroActions()
     for (int i = 0; i < m_macroActions.size(); ++i)
         m_macroActions.at(i)->setChecked(run && run->macro().name == m_macros.at(i).name);
     if (m_stopMacroAction)
-        m_stopMacroAction->setEnabled(run != nullptr);
+        m_stopMacroAction->setEnabled(run != nullptr || m_shellRunning);
 }
 
 void MainWindow::runMacro(int index)
@@ -934,8 +938,13 @@ void MainWindow::runMacro(int index)
         tab->focusInput();
 }
 
+// Stops /sh's command first: tf, and so any macro, waits for it.
 void MainWindow::stopMacro()
 {
+    if (m_shellRunning) {
+        m_engine->stopShell();
+        return;
+    }
     WorldTab *tab = currentTab();
     if (MacroRun *run = tab ? m_runs.value(key(tab->world())) : nullptr)
         run->stop();

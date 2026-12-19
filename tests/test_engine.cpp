@@ -186,6 +186,31 @@ void TestEngine::session()
         QVERIFY(waitForLine(QString(), QStringLiteral("quoted two")));
         QVERIFY(waitForLine(QString(), QStringLiteral("quoted three")));
 #endif
+#ifndef Q_OS_WIN
+        // /sh: both output streams, in order, and the exit status
+        engine.sendLine(QString(), QStringLiteral("/sh echo shell one; echo shell two >&2; printf unended; exit 3"));
+        engine.sendLine(QString(), QStringLiteral("/eval /echo status %?"));
+        QVERIFY(waitForLine(QString(), QStringLiteral("status 3")));
+        QVERIFY(findLine(QString(), QStringLiteral("shell one")));
+        QVERIFY(findLine(QString(), QStringLiteral("shell two")));
+        QVERIFY(findLine(QString(), QStringLiteral("unended")));
+        // it has no input to wait for, and a background command isn't waited for
+        engine.sendLine(QString(), QStringLiteral("/sh cat; sleep 5 & echo after cat"));
+        QVERIFY(waitForLine(QString(), QStringLiteral("after cat")));
+        engine.sendLine(QString(), QStringLiteral("/echo not waiting"));
+        QVERIFY(waitForLine(QString(), QStringLiteral("not waiting")));
+        // output is shown while it runs; stopping ends all of it
+        QSignalSpy running(&engine, &Engine::shellRunning);
+        engine.sendLine(QString(), QStringLiteral("/sh echo begun; sleep 60; echo never"));
+        engine.sendLine(QString(), QStringLiteral("/eval /echo stopped %?"));
+        QVERIFY(waitForLine(QString(), QStringLiteral("begun")));
+        QCOMPARE(running.count(), 1);
+        engine.stopShell();
+        QVERIFY(waitForLine(QString(), QStringLiteral("stopped -1")));
+        QCOMPARE(running.count(), 2);
+        QVERIFY(!findLine(QString(), QStringLiteral("never")) ||
+                findLine(QString(), QStringLiteral("never"))->line.text.contains("sleep"));
+#endif
         // tf's help, whose index holds places in the file
         engine.sendLine(QString(), QStringLiteral("/help copyright"));
         QVERIFY(waitForLine(QString(), QStringLiteral("QtFugue is Copyright (C) 2026")));

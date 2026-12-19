@@ -27,6 +27,7 @@ and `.tfrc` files work too, when you want them.
 - [Highlights](#highlights)
 - [Watchfor names](#watchfor-names)
 - [Command buttons](#command-buttons)
+- [Shell commands](#shell-commands)
 - [Macros](#macros)
 - [Spelling](#spelling)
 - [Accented letters and UTF-8](#accented-letters-and-utf-8)
@@ -122,7 +123,7 @@ those popping up, untick **Options › Show Hover Text**.
 | Item | Does |
 |------|------|
 | *Your macros* | Runs one in the current tab's world; choose it again to stop it |
-| Stop Macro | Stops the macro running in the current tab's world |
+| Stop Macro | Stops the macro running in the current tab's world, or the command `/sh` is running |
 | Edit Macros... | Opens the [Macros](#macros) dialog |
 
 **Options**
@@ -433,6 +434,21 @@ for `north`, say. They then no longer type, but the digits above the
 letters do. Keys that type, and keys QtFugue already uses, are refused.
 
 **View › Command Buttons** hides or shows the bar.
+
+## Shell commands
+
+`/sh command` runs a command on your computer and shows its output in the
+window as it comes, for example `/sh date`. tf waits until it ends, as
+TinyFugue does in a terminal; text from your worlds appears afterwards. To end
+a command that takes too long, choose **Macros › Stop Macro** (Ctrl+.).
+
+The command can't read the keyboard, so start a program that needs a terminal
+in a window of its own, such as `/sh xterm -e vi notes.txt &`. `/sh` alone
+opens a terminal window (on Linux, set `TERMINAL` in your environment to
+choose which) and doesn't wait for it.
+
+Be careful with `/sh` in triggers: never put text from a world into the
+command, or anyone there could run commands on your computer.
 
 ## Macros
 

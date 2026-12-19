@@ -23,6 +23,10 @@
 #include "search.h"	/* for tfio.h */
 #include "tfio.h"
 #include "signals.h"
+#include "attr.h"
+#include "output.h"	/* oflush() */
+#include "variable.h"
+#include "tfqt.h"
 
 #ifndef WIFEXITED
 # define WIFEXITED(w)  (((w) & 0xFF) == 0)
@@ -82,12 +86,24 @@ int shell_status(int result)
     return (WIFEXITED(result)) ? WEXITSTATUS(result) : -1;
 }
 
+static attr_t shell_attrs;	/* colours last from line to line */
+
+void tfq_shell_line(const char *line)
+{
+    String *str = decode_ansi(line, shell_attrs, EMUL_ANSI_ATTR, &shell_attrs);
+    oputline(CS(str));
+    oflush();		/* show it now, not when the command ends */
+}
+
+/* Run cmd, or open a terminal window if it is NULL. */
 int shell(const char *cmd)
 {
-    int result = system(cmd);
-    if (result == -1) {
-        eprintf("%s", strerror(errno));
-        return result;
-    }
-    return shell_status(result);
+    int result;
+
+    oflush();
+    shell_attrs = 0;
+    result = cmd ? tfq_shell(cmd) : tfq_terminal(getvar("SHELL"));
+    if (*tfq_shell_error())
+	eprintf("%s", tfq_shell_error());
+    return result;
 }
