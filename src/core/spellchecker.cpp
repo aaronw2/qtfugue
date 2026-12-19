@@ -18,7 +18,11 @@
 #include <QTextStream>
 
 #if QTFUGUE_HUNSPELL
+#if __has_include(<hunspell/hunspell.h>)
 #include <hunspell/hunspell.h>
+#else	// pkg-config gives the folder it is in (Homebrew's isn't searched otherwise)
+#include <hunspell.h>
+#endif
 #endif
 
 SpellChecker::SpellChecker(QObject *parent) : QObject(parent) {}
