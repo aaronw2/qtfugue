@@ -427,6 +427,7 @@ void vSprintf(String *buf, int flags, const char *fmt, va_list ap)
     static smallstr spec, tempbuf;
     const char *q, *sval;
     char *specptr, quote;
+    char lenmod;
     const conString *Sval;
     int len, min, max, leftjust, stars;
     attr_t attrs = buf->attrs;
@@ -444,9 +445,11 @@ void vSprintf(String *buf, int flags, const char *fmt, va_list ap)
         *specptr++ = '%';
         for (stars = 0; *fmt && !is_alpha(*fmt); fmt++) {
             if (*fmt == '*') stars++;
-            *specptr++ = *fmt;
+            if (specptr < spec + sizeof(spec) - 3)
+                *specptr++ = *fmt;
         }
-        if (*fmt == 'h' || lcase(*fmt) == 'l') *specptr++ = *fmt++;
+        lenmod = '\0';
+        if (*fmt == 'h' || lcase(*fmt) == 'l') *specptr++ = lenmod = *fmt++;
         *specptr = *fmt;
         *++specptr = '\0';
 
@@ -455,33 +458,44 @@ void vSprintf(String *buf, int flags, const char *fmt, va_list ap)
         case 'x': case 'X': case 'u': case 'o':
         case 'f': case 'e': case 'E': case 'g': case 'G':
         case 'p':
-            {
-                /* vsprintf() may advance ap itself (it does on x86-64,
-                 * where va_list is an array), so give it a copy and step
-                 * past the arguments here, exactly once. */
-                va_list ap2;
-                va_copy(ap2, ap);
-                vsprintf(tempbuf, spec, ap2);
-                va_end(ap2);
-            }
-            Stringcat(buf, tempbuf);
-            /* eat the arguments used by vsprintf() */
+	  {
+	    /* Format a copy of ap, so ap itself is unchanged (on some
+	     * systems, passing ap to vsnprintf() consumes its arguments),
+	     * then eat the arguments the conversion used. */
+	    va_list ap2;
+	    int n;
+	    va_copy(ap2, ap);
+	    n = vsnprintf(tempbuf, sizeof(tempbuf), spec, ap2);
+	    va_end(ap2);
+	    if (n >= (int)sizeof(tempbuf)) {
+		char *big = XMALLOC(n + 1);
+		va_copy(ap2, ap);
+		vsnprintf(big, n + 1, spec, ap2);
+		va_end(ap2);
+		Stringcat(buf, big);
+		FREE(big);
+	    } else if (n > 0) {
+		Stringcat(buf, tempbuf);
+	    }
             while (stars--) (void)va_arg(ap, int);
             switch (*fmt) {
             case 'd': case 'i':
-                if (strchr(spec, 'l')) (void)va_arg(ap, long);
-                else (void)va_arg(ap, int);
-                break;
+		if (lenmod == 'l') (void)va_arg(ap, long);
+		else (void)va_arg(ap, int);
+		break;
             case 'x': case 'X': case 'u': case 'o':
-                if (strchr(spec, 'l')) (void)va_arg(ap, unsigned long);
-                else (void)va_arg(ap, unsigned int);
-                break;
+		if (lenmod == 'l') (void)va_arg(ap, unsigned long);
+		else (void)va_arg(ap, unsigned int);
+		break;
             case 'f': case 'e': case 'E': case 'g': case 'G':
-                (void)va_arg(ap, double); break;
+		if (lenmod == 'L') (void)va_arg(ap, long double);
+		else (void)va_arg(ap, double);
+		break;
             case 'p':
                 (void)va_arg(ap, void *); break;
             }
             break;
+	  }
         case 'c':
             Stringadd(buf, (char)va_arg(ap, int));
             break;
@@ -902,7 +916,7 @@ struct Value *handle_liststreams_command(String *args, int offset)
     ListEntry *node;
 
     if (!userfilelist->head) {
-        oprintf("% No open streams.");
+        oprintf("%% No open streams.");
         return shareval(val_zero);
     }
     oprintf("HANDLE MODE FLUSH NAME");

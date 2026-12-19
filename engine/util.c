@@ -134,7 +134,7 @@ const conString *ascii_to_print(const char *str)
         } else if (is_cntrl(c)) {
             Stringadd(Stringadd(buffer, '^'), CTRL(c));
         } else {
-            Sprintf(buffer, "\\0x%2x", c);
+            Sappendf(buffer, "\\0x%02x", (unsigned char)c);
         }
     }
     return CS(buffer);
@@ -198,7 +198,7 @@ int enum2int(const char *str, long val, conString *vec, const char *msg)
     if (str)
 	eprintf("Invalid %s value \"%s\".  %S", msg, str, buf);
     else
-	eprintf("Invalid %s value %d.  %S", msg, val, buf);
+	eprintf("Invalid %s value %ld.  %S", msg, val, buf);
     return -1;
 }
 

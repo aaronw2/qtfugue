@@ -439,7 +439,7 @@ conString *valstr(Value *val)
         case TYPE_FLOAT:
 	    if (val->sval) conStringfree(val->sval);
 	    sval = Stringnew(NULL, 0, 0);
-            Sprintf(sval, "%.*g", sigfigs, val->u.fval);
+            Sprintf(sval, "%.*g", (int)sigfigs, val->u.fval);
             /* note: appending ".0" could imply more precision than is proper */
             for (p = sval->data; is_digit(*p); p++) ;
             if (!*p)

@@ -540,7 +540,7 @@ int is_watchname(History *hist, String *line)
         if (++nmatches == wnmatch) break;
     }
     if (nmatches < wnmatch) return 0;
-    Sprintf(buf, "{%.*s}*", end - line->data, line->data);
+    Sprintf(buf, "{%.*s}*", (int)(end - line->data), line->data);
     oprintf("%% Watchname: gagging \"%S\"", buf);
     return add_new_macro(buf->data, "", NULL, NULL, "", gpri, 100, F_GAG,
 	0, MATCH_GLOB);
@@ -797,7 +797,7 @@ struct Value *handle_histsize_command(String *args, int offset)
 	/* XXX resize corresponding screen */
     }
     size = hist->cq.maxsize ? hist->cq.maxsize : histsize;
-    oprintf("%% %s history capacity %s %ld lines.",
+    oprintf("%% %s history capacity %s %d lines.",
         histname(hist), maxsize ? "changed to" : "is",
         size);
     hist->cq.index = hist->cq.last;

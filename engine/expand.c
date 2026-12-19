@@ -463,7 +463,8 @@ static void do_mecho(const Program *prog, int i)
     /* XXX is invis_flag set correctly at runtime? */
     if (prog->code[i].start && prog->code[i].end) {
 	tfprintf(tferr, "%S%.*s%A", do_mprefix(),
-	    prog->code[i].end - prog->code[i].start, prog->code[i].start,
+	    (int)(prog->code[i].end - prog->code[i].start),
+	    prog->code[i].start,
 	    mecho_attr);
     }
 }
@@ -501,7 +502,8 @@ Value *prog_interpret(const Program *prog, int in_expr)
 	    goto prog_interpret_exit;
 	}
 	if (max_instr > 0 && instruction_count > max_instr) {
-	    eprintf("instruction count exceeded %max_instr (%d).", max_instr);
+	    eprintf("instruction count exceeded %%max_instr (%ld).",
+		(long)max_instr);
 	    goto prog_interpret_exit;
 	}
 	instruction_count++;
@@ -933,7 +935,8 @@ int prog_run(const Program *prog, const String *args, int offset,
     List scope[1];
 
     if (++recur_count > max_recur && max_recur) {
-        eprintf("recursion count exceeded %max_recur (%d)", max_recur);
+        eprintf("recursion count exceeded %%max_recur (%ld)",
+	    (long)max_recur);
         recur_count--;
         return 0;
     }
@@ -1671,7 +1674,7 @@ static int list(Program *prog, int subs)
     result = 1;
 
     if (is_pipe) {
-        eprintf("'%|' must be followed by another command.");
+        eprintf("'%%|' must be followed by another command.");
         result = 0;
     }
 
@@ -1899,7 +1902,7 @@ static const char *error_text(Program *prog)
         if (is_alnum(*ip) || is_quote(*ip) || *ip == '/') {
             while (is_alnum(*end)) end++;
         }
-        Sprintf(buf, "'%.*s'", end - ip, ip);
+        Sprintf(buf, "'%.*s'", (int)(end - ip), ip);
         return buf->data;
     } else {
         return "end of body";
@@ -2207,8 +2210,8 @@ int varsub(Program *prog, int sub_warn, int in_expr)
         sub_warned = 1;
         warnprintf("\"%%%.*s\" substitution in expression is legal, "
 	    "but can be confusing.  Try using \"{%.*s}\" instead.",
-            ip-contents, contents,
-            (ip-bracket)-(contents+bracket), contents+bracket);
+            (int)(ip-contents), contents,
+            (int)((ip-bracket)-(contents+bracket)), contents+bracket);
     }
 varsub_exit:
     if (dest) Stringfree(dest);

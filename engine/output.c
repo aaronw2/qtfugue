@@ -1259,7 +1259,7 @@ int ch_visual(Var *var)
 int ch_status_height(Var *var)
 {
     if (status_height > max_status_height) {
-	eprintf("%s must be <= %d", var->val.name, max_status_height);
+	eprintf("%s must be <= %ld", var->val.name, (long)max_status_height);
 	return 0;
     }
     status_dirty = 1;

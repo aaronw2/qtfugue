@@ -1864,7 +1864,7 @@ static int test_max_counter(max_ctr_t *c)
     }
     if (c->count[0] + ++c->count[1] > special_var[c->maxid].val.u.ival) {
 	set_var_by_id(c->flagid, 0);
-	eprintf("%s rate exceeded %%%s (%d) in less than %ds.  "
+	eprintf("%s rate exceeded %%%s (%ld) in less than %ds.  "
 	    "Setting %%%s off.", c->label,
 	    special_var[c->maxid].val.name, special_var[c->maxid].val.u.ival,
 	    2*bucketsize, special_var[c->flagid].val.name);
