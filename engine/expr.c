@@ -646,7 +646,7 @@ static int reduce_arithmetic(opcode_t op, const Value *val0, int n, Value *res)
     double f;
     struct timeval t, t1;
     type_t type, promoted_type = 0;
-    const Value *val[2];
+    const Value *val[2] = { val0, val0 };
     Value localval[2];
 
 #define resint(i) \
@@ -994,6 +994,10 @@ static Value *function_switch(const ExprFunc *func, int n, const char *parent)
 
         case FN_fwrite:
             ptr = opdstd(2);
+            if (is_restricted(RESTRICT_FILE)) {
+                restricted_error();
+                return shareval(val_zero);
+            }
             file = fopen(expand_filename(ptr), "a");
             if (!file) {
                 eprintf("%S: %s", opdstr(2), strerror(errno));

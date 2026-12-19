@@ -742,7 +742,8 @@ void WorldTab::openLink(const QUrl &url)
         return;
     if (!QDesktopServices::openUrl(url))
         QMessageBox::warning(this, tr("Open Link"),
-                             tr("Couldn't open %1 in a web browser.").arg(url.toDisplayString()));
+                             tr("Couldn't open %1 in a web browser.")
+                                 .arg(QString::fromLatin1(url.toEncoded())));
 }
 
 bool WorldTab::eventFilter(QObject *watched, QEvent *event)
@@ -754,7 +755,9 @@ bool WorldTab::eventFilter(QObject *watched, QEvent *event)
         const auto *e = static_cast<QMouseEvent *>(event);
         const QUrl url = e->buttons() == Qt::NoButton ? linkAt(e->position().toPoint()) : QUrl();
         m_output->viewport()->setCursor(url.isEmpty() ? Qt::IBeamCursor : Qt::PointingHandCursor);
-        m_output->viewport()->setToolTip(url.isEmpty() ? QString() : url.toDisplayString());
+        // a tip that looks like HTML would be shown as that, and could load
+        // images; the encoded address never has a '<'
+        m_output->viewport()->setToolTip(QString::fromLatin1(url.toEncoded()));
         break;
     }
     case QEvent::MouseButtonPress: {
