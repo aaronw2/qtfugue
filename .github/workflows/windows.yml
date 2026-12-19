@@ -72,6 +72,8 @@ jobs:
           $empty = New-Item -ItemType Directory "$env:RUNNER_TEMP\home"
           $env:HOME = $env:USERPROFILE = $empty.FullName
           $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          # the Qt installed above says where it is in these
+          Remove-Item Env:QT*, Env:QML* -ErrorAction SilentlyContinue
           $p = Start-Process "$dir\qtfugue.exe" -PassThru
           $names = @()
           for ($i = 0; $i -lt 60 -and $names -notcontains 'qwindows.dll'; $i++) {
