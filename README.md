@@ -84,11 +84,8 @@ the ones for your languages (search your package manager for
 
 ### Windows
 
-**The Windows build has not been tried on Windows yet.** The engine and
-the Qt code compile for Windows in a cross check from Linux (MinGW, with
-Zig's compiler), but not with Visual Studio, and nothing has been linked
-or run there. Expect to fix a few things the first time. The same goes
-for macOS.
+GitHub builds and tests QtFugue this way after every push, and
+[keeps the result](#windows-builds-from-github), if you'd rather not build it.
 
 You need:
 
@@ -142,7 +139,7 @@ in `%APPDATA%\QtFugue\QtFugue\dictionaries`.
 
 **MSYS2 (MinGW-w64)** should also work. Install
 `mingw-w64-ucrt-x86_64-{cmake,ninja,gcc,qt6-base,qt6-multimedia,zlib,hunspell}` and
-run `./build.sh` from the UCRT64 shell. This hasn't been tried either.
+run `./build.sh` from the UCRT64 shell. This hasn't been tried.
 
 ### Build options
 

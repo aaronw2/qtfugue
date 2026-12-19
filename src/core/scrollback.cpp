@@ -193,6 +193,7 @@ bool Scrollback::openForAppend()
             QDataStream in(&f);
             fix(in);
             version = readHeader(in, &world);
+            f.close();	// Windows doesn't replace an open file
         }
         if (version && version != VERSION)
             load(std::numeric_limits<int>::max());

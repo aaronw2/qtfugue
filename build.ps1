@@ -23,8 +23,8 @@
 #   .\build.ps1 -- -DQTFUGUE_BUILD_TESTS=OFF
 # From cmd.exe, build.cmd runs this script with the same options.
 #
-# This script has not been tried on Windows yet: if a step fails, the
-# messages say what it was doing, and README.md lists what is needed.
+# If a step fails, the messages say what it was doing, and README.md lists
+# what is needed.  .github/workflows/windows.yml runs it on GitHub.
 
 [CmdletBinding()]
 param(

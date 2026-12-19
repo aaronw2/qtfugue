@@ -46,21 +46,10 @@ jobs:
           New-Item -ItemType Directory -Force $env:VCPKG_DEFAULT_BINARY_CACHE | Out-Null
           .\build.ps1 -Qt $env:QT_ROOT_DIR -Vcpkg $env:VCPKG_INSTALLATION_ROOT -Test -Deploy -Prefix "$pwd\dist\QtFugue"
 
-      - name: TEMPORARY find the failing function
+      - name: Say which checks failed
         if: failure()
         shell: pwsh
-        run: |
-          $env:PATH = "$env:QT_ROOT_DIR\bin;$pwd\build\vcpkg_installed\x64-windows\bin;$env:PATH"
-          $env:QT_QPA_PLATFORM = 'offscreen'
-          cd build
-          foreach ($f in (.\test_core.exe -functions 2>&1)) {
-            $n = "$f".Trim().TrimEnd('()')
-            if (-not $n) { continue }
-            Remove-Item out.txt -ErrorAction SilentlyContinue
-            $p = Start-Process .\test_core.exe -ArgumentList $n,'-o','out.txt,txt' -PassThru -Wait -NoNewWindow
-            if ($p.ExitCode -ne 0) { "=== $n exit $($p.ExitCode)"; Get-Content out.txt | Select-String -NotMatch '^PASS' }
-          }
-          exit 0
+        run: Select-String -Path build\test_*.txt -Pattern '^(FAIL|XPASS|QFATAL)' -Context 0,4
 
       - name: Keep the libraries vcpkg built
         if: ${{ !cancelled() && hashFiles('.vcpkg-cache/**') != '' }}
