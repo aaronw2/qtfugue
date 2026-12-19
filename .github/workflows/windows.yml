@@ -58,14 +58,37 @@ jobs:
           path: .vcpkg-cache
           key: ${{ steps.vcpkg.outputs.cache-primary-key }}
 
-      # its own folder only: Qt and the libraries must come from there
+      # As on a PC without Qt: the window opens, and everything it loads is
+      # Windows' own or in its folder.
       - name: Start the result
         shell: pwsh
+        timeout-minutes: 3
         run: |
+          $dir = "$pwd\dist\QtFugue"
+          Get-ChildItem $dir | Format-Table Name, Length
+          foreach ($need in 'tf-lib\stdlib.tf', 'multimedia\*.dll', 'tls\*.dll', 'hunspell*.dll', 'vcruntime140.dll') {
+            if (-not (Test-Path "$dir\$need")) { throw "$need is missing" }
+          }
+          $empty = New-Item -ItemType Directory "$env:RUNNER_TEMP\home"
+          $env:HOME = $env:USERPROFILE = $empty.FullName
           $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
-          $p = Start-Process dist\QtFugue\qtfugue.exe --version -PassThru -Wait
-          if ($p.ExitCode -ne 0) { throw "qtfugue.exe --version: exit code $($p.ExitCode)" }
-          Get-ChildItem dist\QtFugue | Format-Table Name, Length
+          $p = Start-Process "$dir\qtfugue.exe" -PassThru
+          $names = @()
+          for ($i = 0; $i -lt 60 -and $names -notcontains 'qwindows.dll'; $i++) {
+            Start-Sleep -Milliseconds 500
+            $p.Refresh()
+            if ($p.HasExited) { throw "qtfugue.exe ended at once: exit code $($p.ExitCode)" }
+            $names = @($p.Modules.ModuleName)
+          }
+          if ($names -notcontains 'qwindows.dll') { throw "no window after 30 s: '$($p.MainWindowTitle)'" }
+          Start-Sleep 3
+          $p.Refresh()
+          if ($p.HasExited) { throw "qtfugue.exe ended: exit code $($p.ExitCode)" }
+          "Window: '$($p.MainWindowTitle)'"
+          $outside = $p.Modules.FileName | Where-Object {
+            -not $_.StartsWith($dir, 'OrdinalIgnoreCase') -and -not $_.StartsWith($env:SystemRoot, 'OrdinalIgnoreCase') }
+          $p.Kill()
+          if ($outside) { throw "loaded from elsewhere: $outside" }
 
       - uses: actions/upload-artifact@v7
         with:

@@ -53,6 +53,9 @@ build and (if asked) test and install.
 
 ### Linux and macOS
 
+On macOS the build has not been tried yet: expect to fix a few things the
+first time.
+
 Install the [libraries](#libraries-and-where-to-get-them) and the tools,
 then:
 
