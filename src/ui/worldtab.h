@@ -117,6 +117,7 @@ protected:
 
 private:
     void markLinks();	// in the last line added
+    void sendTo(InputFormats::Mode mode, const QString &target);	// what is typed next
     void openLink(const QUrl &url);
     void showContextMenu(const QPoint &pos);
     void showInputMenu(const QPoint &pos);

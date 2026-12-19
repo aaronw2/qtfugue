@@ -36,6 +36,8 @@
 #include <QTextCursor>
 #include <QVBoxLayout>
 
+#include <algorithm>
+
 // ---- InputBox ----
 
 InputBox::InputBox(QWidget *parent) : QPlainTextEdit(parent)
@@ -449,6 +451,12 @@ void WorldTab::setTarget(const QString &target)
     m_target->setEditText(target);
 }
 
+void WorldTab::sendTo(InputFormats::Mode mode, const QString &target)
+{
+    setTarget(target);
+    chooseMode(mode);
+}
+
 void WorldTab::updateTarget()
 {
     const bool needs = InputFormats::needsTarget(mode());
@@ -743,6 +751,19 @@ void WorldTab::showContextMenu(const QPoint &pos)
         QString shown = text.size() > 30 ? text.left(29) + QChar(0x2026) : text;
         shown.replace(QLatin1Char('&'), QLatin1String("&&"));
         menu->addSeparator();
+        // one word may be a name: send what's typed next to them
+        const bool name = text.size() <= 40
+            && std::none_of(text.cbegin(), text.cend(),
+                            [](QChar ch) { return ch.isSpace() || ch == QLatin1Char('='); });
+        if (name && !m_world.isEmpty()) {
+            QAction *whisper = menu->addAction(tr("&Whisper to %1").arg(shown));
+            whisper->setObjectName(QStringLiteral("whisperTo"));
+            connect(whisper, &QAction::triggered, this,
+                    [this, text] { sendTo(InputFormats::Whisper, text); });
+            QAction *page = menu->addAction(tr("&Page %1").arg(shown));
+            page->setObjectName(QStringLiteral("pageTo"));
+            connect(page, &QAction::triggered, this, [this, text] { sendTo(InputFormats::Page, text); });
+        }
         QAction *hl = menu->addAction(tr("&Highlight \"%1\"").arg(shown));
         hl->setObjectName(QStringLiteral("highlightText"));
         connect(hl, &QAction::triggered, this, [this, text] { emit highlightRequested(text); });

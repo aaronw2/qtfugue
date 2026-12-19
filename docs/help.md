@@ -281,6 +281,10 @@ When a line reaches the limit, the counter and your text turn red. Set
   Copy** (Ctrl+C) copies it.
 - **Highlight it** from then on: right-click the selection and choose
   **Highlight "..."**. See [Highlights](#highlights).
+- **Whisper to or page someone:** double-click their name, right-click it
+  and choose **Whisper to ...** or **Page ...**. The send-as buttons and the
+  **To** box are set for you; type the message and press Enter. What you
+  send next goes to them too, until you click another send-as button.
 - **Open a web address** by clicking it. Right-click it for **Open Link**
   and **Copy Link Address**.
 - **Scroll** with the mouse, or Page Up and Page Down in the input box.

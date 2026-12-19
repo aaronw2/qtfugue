@@ -79,6 +79,7 @@ private slots:
     void tfrcEditor();
     void helpWindow();
     void editingKeys();
+    void whisperAndPage();
 
 public slots:
     void openedUrl(const QUrl &url) { m_opened << url; }
@@ -1136,6 +1137,64 @@ void TestGui::editingKeys()
     const auto all = menu->findChild<QAction *>(QStringLiteral("select-all"));
     QVERIFY(all && !all->text().contains(QLatin1String("Ctrl")));	// it isn't Ctrl+A any more
 #endif
+    menu->close();
+}
+
+void TestGui::whisperAndPage()
+{
+    TfStyle style;
+    InputFormats formats;
+    WorldTab tab(QStringLiteral("whispertest"), &style, &formats);
+    tab.resize(700, 400);
+    tab.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&tab));
+    QStringList sent;
+    connect(&tab, &WorldTab::lineEntered, this, [&](const QString &, const QString &l) { sent << l; });
+    StyledLine l;
+    l.text = "Ann waves to Bob.";
+    tab.appendLine(l, false);
+    QPlainTextEdit *out = tab.output();
+    auto choose = [&](int column, const char *item) {
+        QTextCursor c(out->document()->lastBlock());
+        c.movePosition(QTextCursor::Right, QTextCursor::MoveAnchor, column);
+        const QPoint at = out->cursorRect(c).center();
+        QTest::mouseDClick(out->viewport(), Qt::LeftButton, {}, at);
+        emit out->customContextMenuRequested(at);
+        QWidget *menu = QApplication::activePopupWidget();
+        QAction *a = menu ? menu->findChild<QAction *>(QString::fromLatin1(item)) : nullptr;
+        const QString text = a ? a->text() : QString();
+        if (a)
+            a->trigger();
+        if (menu)
+            menu->close();
+        return text;
+    };
+    QTest::keyClicks(tab.input(), QStringLiteral("hi"));	// typed before the name was chosen
+    QCOMPARE(choose(1, "whisperTo"), QStringLiteral("&Whisper to Ann"));
+    QCOMPARE(tab.mode(), InputFormats::Whisper);
+    QCOMPARE(tab.target(), QStringLiteral("Ann"));
+    QTest::keyClick(tab.input(), Qt::Key_Return);
+    QCOMPARE(sent, QStringList{QStringLiteral("whisper Ann=hi")});
+    QCOMPARE(choose(14, "pageTo"), QStringLiteral("&Page Bob"));
+    typeLine(&tab, QStringLiteral("lunch?"));
+    QCOMPARE(sent.last(), QStringLiteral("page Bob=lunch?"));
+
+    // several words aren't a name, and tf's own tab has nobody to page
+    out->selectAll();
+    emit out->customContextMenuRequested(QPoint(5, 5));
+    QWidget *menu = QApplication::activePopupWidget();
+    QVERIFY(menu && menu->findChild<QAction *>(QStringLiteral("highlightText")));
+    QVERIFY(!menu->findChild<QAction *>(QStringLiteral("pageTo")));
+    menu->close();
+    WorldTab console(QString(), &style, &formats);
+    console.show();
+    console.appendLine(l, false);
+    QTextCursor c(console.output()->document()->lastBlock());
+    c.select(QTextCursor::WordUnderCursor);
+    console.output()->setTextCursor(c);
+    emit console.output()->customContextMenuRequested(QPoint(5, 5));
+    menu = QApplication::activePopupWidget();
+    QVERIFY(menu && !menu->findChild<QAction *>(QStringLiteral("whisperTo")));
     menu->close();
 }
 
