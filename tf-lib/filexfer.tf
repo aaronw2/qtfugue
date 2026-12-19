@@ -28,9 +28,17 @@
 ;;; Mud-to-local file transfer:  /getfile <file> [<remote-file>]
 ; Note: if there is a log open for the current world, it will be closed.
 
+; These use triggers that write files, which needs %server_access.
 /def -i getfile = /getfile_MUCK %*
 
+/def -i _getfile_ok = \
+    /if (!server_access) \
+        /echo -e %% getfile: needs "/set server_access=on": see /help server_access.%;\
+    /endif%;\
+    /return server_access
+
 /def -i getfile_MUCK =\
+    /if (!_getfile_ok()) /return 0%; /endif%;\
     /def -i -w -1 -aG -p98 -msimple -t"Editor exited." _getfile_end =\
         /log -w OFF%%;\
         /undef _getfile_quiet%;\
@@ -43,6 +51,7 @@
     q
 
 /def -i getfile_LP =\
+    /if (!_getfile_ok()) /return 0%; /endif%;\
     /def -i -w -1 -aG -p98 -msimple -t":Exit from ed." _getfile_end =\
         /log -w OFF%%;\
         /undef _getfile_quiet%;\

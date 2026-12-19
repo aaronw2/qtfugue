@@ -493,9 +493,24 @@ Var *set_str_var_by_namehash(const char *name, unsigned int hash,
 	exportflag);
 }
 
+/* %server_access: a trigger can't allow itself anything */
+int ch_server_access(Var *var)
+{
+    if (!from_server) return 1;
+    restricted_error();
+    return 0;
+}
+
 /* For type safety, we use a typed value, not a void*. */
 Var *setvar(Var *var, Value *value, int exportflag)
 {
+    /* PATH, SHELL and such decide what a later command runs */
+    if (from_server && (exportflag || var->flags & VAREXPORT) &&
+	!(var->flags & VARSPECIAL) && is_restricted(RESTRICT_SHELL))
+    {
+	restricted_error();
+	return NULL;
+    }
     if (var->flags & VARSPECIAL) { /* can't happen if var is new */
 	if (!set_special_var(var, value, 1, exportflag))
 	    return NULL;
@@ -685,6 +700,10 @@ struct Value *handle_export_command(String *args, int offset)
     if (!(var = findglobalvar(args->data + offset))) {
         eprintf("%s not defined.", args->data + offset);
         return shareval(val_zero);
+    }
+    if (is_restricted(RESTRICT_SHELL) && from_server) {
+	restricted_error();
+	return shareval(val_zero);
     }
     if (!(var->flags & VAREXPORT)) export_env(var);
     var->flags |= VAREXPORT;

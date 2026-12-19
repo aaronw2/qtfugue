@@ -68,6 +68,21 @@ const char contrib[] = "";
 
 int restriction = 0;
 int debug = 0;
+int from_server = 0;
+
+int is_restricted(int level)
+{
+    return restriction >= level ||
+	(from_server && level <= RESTRICT_FILE && !server_access);
+}
+
+void restricted_error(void)
+{
+    if (from_server && !server_access)
+	eprintf("not allowed for a trigger: see /help server_access");
+    else
+	eprintf("restricted");
+}
 
 static void read_configuration(const char *fname);
 int main(int argc, char **argv);

@@ -207,7 +207,7 @@ TFILE *tfopen(const char *name, const char *mode)
     }
 
     if (*mode == 'p') {
-	if (restriction >= RESTRICT_SHELL) {
+	if (is_restricted(RESTRICT_SHELL)) {
 	    errno = EPERM;
 	    return NULL;
 	}
@@ -236,7 +236,8 @@ TFILE *tfopen(const char *name, const char *mode)
     }
 
     /* If file did not exist, look for compressed copy. */
-    if (!fp && *mode == 'r' && errno == ENOENT && restriction < RESTRICT_SHELL &&
+    if (!fp && *mode == 'r' && errno == ENOENT &&
+	!is_restricted(RESTRICT_SHELL) &&
         (suffix = macro_body("compress_suffix")) && *suffix &&
         (prog = macro_body("compress_read")) && *prog)
     {
@@ -857,9 +858,9 @@ int handle_tfopen_func(const char *name, const char *mode)
 {
     TFILE *file;
 
-    if (restriction >= RESTRICT_FILE) {
+    if (is_restricted(RESTRICT_FILE)) {
 	/* RESTRICT_SHELL is checked by tfopen() */
-        eprintf("restricted");
+        restricted_error();
         return -1;
     }
 

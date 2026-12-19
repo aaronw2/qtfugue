@@ -93,6 +93,14 @@ extern const char version[], sysname[], copyright[], contrib[], mods[];
 extern const char qtfugue_version[], qtfugue_copyright[];
 #endif
 extern int restriction, debug;
+
+/* Nonzero while code runs that a server's text started: a trigger, a PROMPT
+ * hook, or a process or macro made by one.  Such code can't use the shell or
+ * files unless the user allows it with %server_access: a mistake in a
+ * trigger must not let a server, or anyone on it, do so. */
+extern int from_server;
+extern int is_restricted(int level);	/* level: RESTRICT_* */
+extern void restricted_error(void);	/* says why */
 extern void internal_error(const char *file, int line,
     const char *fmt, ...) format_printf(3, 4);
 extern void internal_error2(const char *file, int line, const char *file2,

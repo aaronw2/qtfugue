@@ -34,6 +34,7 @@ static TrieNode *keynode = NULL;	/* current node matched by input */
 static int kbnum_internal = 0;
 
 int pending_line = FALSE;
+static int line_from_server = 0;	/* a trigger entered pending_line */
 int pending_input = FALSE;
 struct timeval keyboard_time;
 
@@ -382,6 +383,7 @@ static int dokey_newline(void)
      * later when things are cleaner.
      */
     pending_line = TRUE;
+    line_from_server = !!from_server;
     return 1;  /* return value isn't really used */
 }
 
@@ -490,13 +492,14 @@ void tfq_submit_line(const char *line, int len)
     Stringncat(keybuf, line, len);
     keyboard_pos = keybuf->len;
     pending_line = TRUE;
+    line_from_server = 0;
 }
 #endif
 
 int handle_input_line(void)
 {
     String *line;
-    int result;
+    int result, old_from_server = from_server;
 
     SStringcpy(scratch, CS(keybuf));
     Stringtrunc(keybuf, keyboard_pos = 0);
@@ -519,7 +522,9 @@ int handle_input_line(void)
     gettime(&line->time);
     record_input(CS(line));
     readsafe = 1;
+    from_server = line_from_server;
     result = macro_run(CS(line), 0, NULL, 0, sub, "\bUSER");
+    from_server = old_from_server;
     readsafe = 0;
     return result;
 }

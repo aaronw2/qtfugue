@@ -9382,6 +9382,20 @@ Special global variables
           (flag) In [1mvisual[22;0m mode, scroll output instead of wrapping from bottom 
           to top.  
 
+#server_access
+#%server_access
+  [1mserver_access[22m=off 
+          If off, nothing started by text from a server can use the shell or 
+          files: not a trigger, not a PROMPT hook, and not a macro or process 
+          that one makes.  [1m/sh[22;0m, [1m/quote[22;0m ! and ', [1m/load[22;0m, [1m/save[22;0m, [1m/log[22;0m, 
+          [1m/lcd[22;0m, [1mtfopen[22;0m() and [1mfwrite[22;0m() then fail there, and so does setting 
+          an exported variable such as PATH.  What you type, your .tfrc, key 
+          bindings and other hooks are not affected, and "/log off" always 
+          works.  
+          Turn it on (in your .tfrc) if you have triggers that play sounds or 
+          open logs, and be sure that none of them puts text from the server 
+          into a command.  A trigger can not turn it on.  
+
 #secho
 #%secho
   [1msecho[22m=off 

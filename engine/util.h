@@ -108,6 +108,7 @@ extern void   startopt(const conString *args, const char *opts);
 extern char   nextopt(const char **arg, ValueUnion *u, int *type, int *offp);
 extern int    ch_timezone(Var *var);
 extern int    ch_locale(Var *var);
+extern int    ch_server_access(Var *var);	/* variable.c */
 
 extern type_t string_arithmetic_type(const char *str, int typeset);
 extern Value *parsenumber(const char *str, const char **caller_endp,

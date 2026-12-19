@@ -700,7 +700,7 @@ struct Value *handle_log_command(String *args, int offset)
     const char *name;
 
     if (restriction >= RESTRICT_FILE) {
-        eprintf("restricted");
+        restricted_error();
         return shareval(val_zero);
     }
 
@@ -746,6 +746,9 @@ struct Value *handle_log_command(String *args, int offset)
             update_status_field(NULL, STAT_LOGGING);
         }
         return shareval(val_one);
+    } else if (is_restricted(RESTRICT_FILE)) {
+	restricted_error();
+	return shareval(val_zero);
     } else if (cstrcmp(args->data+offset, "ON") == 0 || !(args->len - offset)) {
 	/* "/log [options] [ON]" */
         if (!(name = tfname(NULL, "LOGFILE")))

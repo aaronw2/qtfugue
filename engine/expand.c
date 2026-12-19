@@ -475,7 +475,7 @@ Value *prog_interpret(const Program *prog, int in_expr)
     String *str, *tbuf;
     conString *constr = NULL;
     int cip, stackbot, no_arg = 0;
-    int empty;	/* for varsub default */
+    int empty = 1;	/* for varsub default */
     opcode_t op;
     int first, last, n;
     int instruction_count = 0;

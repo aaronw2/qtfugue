@@ -1121,7 +1121,10 @@ static int format_statusfield(StatusField *field)
 		prog = compile_tf(valstr(fmtval), 0, -1, 1, 0);
 	    }
 	    if (prog) {
+		/* a trigger may have set the format */
+		from_server++;
 		val = expr_value_safe(prog);
+		from_server--;
 		if (!(fmtval->type & TYPE_EXPR))
 		    prog_free(prog);
 	    }

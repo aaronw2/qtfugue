@@ -96,6 +96,7 @@ static void    nuke_macro(Macro *macro);
 #define MACRO_TEMP	0x01
 #define MACRO_DEAD	0x02
 #define MACRO_HOOK	0x08
+#define MACRO_SERVER	0x10	/* made by a trigger: see from_server */
 #define MACRO_NOHOOK	0x10	/* -h0 */
 
 #define INVALID_SUBEXP	-3
@@ -226,7 +227,7 @@ static Macro *macro_spec(String *args, int offset, int *xmflag, ListOpts *listop
     spec->attr = 0;
     spec->nsubattr = 0;
     spec->subattr = NULL;
-    spec->flags = MACRO_TEMP;
+    spec->flags = MACRO_TEMP | (from_server ? MACRO_SERVER : 0);
     spec->builtin = NULL;
     spec->used[USED_NAME] = spec->used[USED_TRIG] =
 	spec->used[USED_HOOK] = spec->used[USED_KEY] = 0;
@@ -658,7 +659,7 @@ int add_new_macro(const char *trig, const char *bind, const hookvec_t *hook,
         return 0;
     }
     new->numnode = new->trignode = new->hashnode = NULL;
-    new->flags = MACRO_TEMP;
+    new->flags = MACRO_TEMP | (from_server ? MACRO_SERVER : 0);
     new->prog = new->exprprog = NULL;
     new->name = STRDUP("");
     (new->body = CS(Stringnew(body, -1, 0)))->links++;
@@ -1439,10 +1440,11 @@ struct Value *handle_list_command(String *args, int offset)
 int do_macro(Macro *macro, String *args, int offset, int used_type,
     int kbnumlocal)
 {
-    int result, old_invis_flag, oldblock;
+    int result, old_invis_flag, oldblock, old_from_server = from_server;
     const char *command;
     char numbuf[16];
 
+    if (macro->flags & MACRO_SERVER) from_server = 1;
     if (*macro->name) {
         command = macro->name;
     } else {
@@ -1469,6 +1471,7 @@ int do_macro(Macro *macro, String *args, int offset, int used_type,
 	result = prog_run(macro->prog, args, offset, command, kbnumlocal);
     invis_flag = old_invis_flag;
     block = oldblock; /* XXX ? */
+    from_server = old_from_server;
     return result;
 }
 
@@ -1626,7 +1629,10 @@ int find_and_run_matches(String *text, int hooknum, String **linep,
         if (macro->exprprog) {
             struct Value *result = NULL;
             int expr_condition;
+	    int old_from_server = from_server;
+	    if (macro->flags & MACRO_SERVER) from_server = 1;
 	    result = expr_value_safe(macro->exprprog);
+	    from_server = old_from_server;
             expr_condition = valbool(result);
             freeval(result);
             if (!expr_condition) continue;

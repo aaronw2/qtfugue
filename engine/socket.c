@@ -364,6 +364,7 @@ void main_loop(void)
     static struct timeval now, earliest;    /* static, for recursion */
     Sock *sock;
     static int depth = 0;
+    int old_from_server = from_server;
     long timeout_us;
     int procs;
 #if !TF_QT
@@ -375,6 +376,8 @@ void main_loop(void)
 #define wait_at_most(us) \
     do { if (timeout_us < 0 || timeout_us > (us)) timeout_us = (us); } while (0)
 
+    /* a trigger's tf read() waits here: typed lines are the user's */
+    from_server = 0;
     depth++;
     while (!quit_flag) {
         if (depth > 1 && interrupted()) break;
@@ -564,6 +567,7 @@ void main_loop(void)
     }
 
     /* end of loop */
+    from_server = old_from_server;
     if (!--depth) {
 	fsock = NULL;
 	xsock = NULL;
@@ -670,8 +674,11 @@ static void wload(World *w)
 {
     const char *mfile;
     if (restriction >= RESTRICT_FILE) return;
-    if ((mfile = world_mfile(w)))
-        do_file_load(mfile, FALSE);
+    if (!(mfile = world_mfile(w)) || !*mfile) return;
+    if (is_restricted(RESTRICT_FILE))
+	restricted_error();
+    else
+	do_file_load(mfile, FALSE);
 }
 
 int world_hook(const char *fmt, const char *name)
@@ -1543,7 +1550,18 @@ int send_line(const char *src, unsigned int len, int eol_flag)
     return 1;
 }
 
+static void handle_queued_lines(void);
+
+/* Run triggers on the lines received and show them.  Whatever this runs, the
+ * server has started: see from_server. */
 static void handle_socket_lines(void)
+{
+    from_server++;
+    handle_queued_lines();
+    from_server--;
+}
+
+static void handle_queued_lines(void)
 {
     static int depth = 0;
     conString *line;
@@ -1749,7 +1767,11 @@ static void test_prompt(void)
 {
     if (xsock->constate >= SS_ZOMBIE) return;	/* its buffer is gone */
     if (lpflag && !xsock->queue.list.head && xsock->buffer->len) {
-	if (do_hook(H_PROMPT, NULL, "%S", xsock->buffer)) {
+	int taken;
+	from_server++;
+	taken = do_hook(H_PROMPT, NULL, "%S", xsock->buffer);
+	from_server--;
+	if (taken) {
 	    /* The hook took care of the unterminated line. */
 	    if (xsock->constate < SS_ZOMBIE)	/* the hook may disconnect */
 		Stringtrunc(xsock->buffer, 0);

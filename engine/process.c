@@ -59,6 +59,7 @@ typedef struct Proc {
     char *pre;			/* prefix string */
     char *suf;			/* suffix string */
     TFILE *input;		/* source of quote input */
+    int from_server;		/* made by a trigger: see tf.h */
     int waiting;		/* /quote !: run when input has a line */
     struct World *world;	/* where to send output */
     conString *cmd;		/* command or file name */
@@ -230,6 +231,7 @@ static struct Value *newproc(int type, int (*func)(Proc *proc), int count,
     proc->pid = ++hipid;
     proc->input = input;
     proc->waiting = FALSE;
+    proc->from_server = !!from_server;
     proc->world = world;
     Stringzero(proc->buffer);
 
@@ -421,14 +423,16 @@ int procs_waiting(void)
 
 static int runproc(Proc *p)
 {
-    int done;
+    int done, old_from_server = from_server;
     struct Sock *oldsock;
     struct timeval now;
 
+    from_server = p->from_server;
     oldsock = xsock;
     if (p->world) xsock = p->world->sock;
     done = !(*p->func)(p);
     xsock = oldsock;
+    from_server = old_from_server;
     if (!done && p->ptime.tv_sec >= PTIME_VAR) {   /* timed */
         tvadd(&p->timer, &p->timer,
             (p->ptime.tv_sec < 0) ? &process_time : &p->ptime);
@@ -595,8 +599,8 @@ struct Value *handle_quote_command(String *args, int offset)
 
     switch (type) {
     case P_QFILE:
-        if (restriction >= RESTRICT_FILE) {
-            eprintf("files restricted");
+        if (is_restricted(RESTRICT_FILE)) {
+            restricted_error();
             return shareval(val_zero);
         }
         cmd = expand_filename(cmd);
@@ -612,7 +616,10 @@ struct Value *handle_quote_command(String *args, int offset)
 #else
         Sprintf(newcmd, "{ %s; } </dev/null 2>&1", cmd);
 #endif
-	/* RESTRICT_SHELL is checked by tfopen() */
+	if (is_restricted(RESTRICT_SHELL)) {
+	    restricted_error();
+	    return shareval(val_zero);
+	}
         if ((input = tfopen(newcmd->data, "p")) == NULL) {
             operror(cmd);
             return shareval(val_zero);

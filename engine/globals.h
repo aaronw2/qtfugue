@@ -211,6 +211,7 @@ enum Vars {
 #define refreshtime	getintvar(VAR_refreshtime)
 #define scroll		getintvar(VAR_scroll)
 #define secho		getintvar(VAR_secho)
+#define server_access	getintvar(VAR_server_access)
 #define shpause		getintvar(VAR_shpause)
 #define sigfigs		getintvar(VAR_sigfigs)
 #define snarf		getintvar(VAR_snarf)

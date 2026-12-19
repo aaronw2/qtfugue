@@ -131,6 +131,53 @@ out = run(QUIT + '/load %s/watchfor.tf\n/def -F -hDISCONNECT l = /list -i watchf
           '/addworld w 127.0.0.1 %d\n/connect w' % (lib, port))
 check('a real watchfor list works', b'](Bob|O' in out and b'|Al_2|X-' in out, out)
 
+# codes that command the terminal: the clipboard, the title, cursor reports,
+# keys; as 7-bit, 8-bit and UTF-8 codes
+bad = [b'\x1b]52;c;bWFyaw==\x07', b'\x1b]0;title\x07', b'\x1bPq#0\x1b\\', b'\x1b[6n', b'\x1b[c',
+       b'\x9b6n', b'\x9d52;c;bWFyaw==\x9c', b'\xc2\x9b6n', b'\xc2\x9d0;title\xc2\x9c',
+       b'\x1b[21t', b'\x1b[?1000h', b'\x1b[200~', b'\x1b#8', b'\x1bc', b'\x05', b'\x0e']
+port = server(lambda c: (c.sendall(b''.join(b'A' + b + b'Z\r\n' for b in bad)), time.sleep(0.4)))
+out = run(QUIT + '/connect 127.0.0.1 %d' % port)
+for b in bad:
+    check('the terminal does not get %r' % b, b not in out, out)
+
+# no trigger can use the shell or files, directly or later, unless allowed
+load = os.path.join(here, 'load.tf')
+with open(load, 'w') as f:
+    f.write('/echo LOADED')
+ways = {
+    'sh': '/sh touch {m}', 'sys': '/sys touch {m}', 'quote': '/quote -S /echo !touch {m}',
+    'pipe': '/test tfopen("touch {m}", "p")', 'write': '/test tfopen("{m}", "w")',
+    'fwrite': '/test fwrite("{m}", "x")', 'log': '/log {m}', 'save': '/save {m}',
+    'saveworld': '/saveworld {m}', 'load': '/load {l}',
+    'repeat': '/repeat -0.1 1 /sh touch {m}',
+    'define': '/def later = /sh touch {m}%;/repeat -0.1 1 /later',
+    'allow': '/set server_access=on%;/sh touch {m}',
+    'allow locally': '/let server_access=1%;/sh touch {m}',
+    'type': '/test input("/sh touch {m}")%;/dokey newline',
+    'status': '/set status_int_world=tfopen("{m}", "w")',
+    'export': '/set PATH=/nowhere',
+}
+check_path = '/def -F -hDISCONNECT p = /sh echo path:$PATH:\n'
+for allowed in (False, True):
+    for name, command in ways.items():
+        if allowed and name in ('allow', 'allow locally', 'status', 'type', 'export'):
+            continue
+        if os.path.exists(mark):
+            os.unlink(mark)
+        port = server(lambda c: (time.sleep(0.2), c.sendall(b'go\r\n'), time.sleep(0.4)))
+        out = run(QUIT + check_path + ('/set server_access=on\n' if allowed else '') +
+                  '/def -t"go" t = ' + command.replace('{m}', mark).replace('{l}', load) +
+                  '\n/connect 127.0.0.1 %d' % port)
+        did = os.path.exists(mark) or b'\x1b[KLOADED' in out or b'path:/nowhere' in out
+        check('a trigger %s: %s' % ('can, when allowed' if allowed else "can't", name),
+              did == allowed, out)
+if os.path.exists(mark):
+    os.unlink(mark)
+out = run('/sh touch %s\n/quit -y' % mark)
+check('the user can', os.path.exists(mark), out)
+os.unlink(mark)
+
 # SSL
 has_ssl = b'ssl:1' in run('/echo ssl:$[features("ssl")]\n/quit -y'.replace(
     '/echo', '/eval /echo'))

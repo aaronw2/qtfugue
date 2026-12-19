@@ -241,8 +241,8 @@ struct Value *handle_sh_command(String *args, int offset)
     char c;
     int quiet = 0;
 
-    if (restriction >= RESTRICT_SHELL) {
-        eprintf("restricted");
+    if (is_restricted(RESTRICT_SHELL)) {
+        restricted_error();
         return shareval(val_zero);
     }
 
@@ -323,8 +323,8 @@ struct Value *handle_lcd_command(String *args, int offset)
 {
     char buffer[PATH_MAX + 1], *name;
 
-    if (restriction >= RESTRICT_FILE) {
-        eprintf("restricted");
+    if (is_restricted(RESTRICT_FILE)) {
+        restricted_error();
         return shareval(val_zero);
     }
 
@@ -689,8 +689,8 @@ struct Value *handle_undef_command(String *args, int offset)
 
 struct Value *handle_save_command(String *args, int offset)
 {
-    if (restriction >= RESTRICT_FILE) {
-        eprintf("restricted");
+    if (is_restricted(RESTRICT_FILE)) {
+        restricted_error();
         return shareval(val_zero);
     }
     if (args->len - offset) return newint(save_macros(args, offset));
@@ -710,8 +710,8 @@ struct Value *handle_load_command(String *args, int offset)
     int quiet = 0, result = 0;
     char c;
 
-    if (restriction >= RESTRICT_FILE) {
-        eprintf("restricted");
+    if (is_restricted(RESTRICT_FILE)) {
+        restricted_error();
         return shareval(val_zero);
     }
 

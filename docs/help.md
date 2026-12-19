@@ -447,8 +447,10 @@ in a window of its own, such as `/sh xterm -e vi notes.txt &`. `/sh` alone
 opens a terminal window (on Linux, set `TERMINAL` in your environment to
 choose which) and doesn't wait for it.
 
-Be careful with `/sh` in triggers: never put text from a world into the
-command, or anyone there could run commands on your computer.
+Triggers can't run commands, or read or write files: text from a server must
+not be able to do that through a mistake in a script. If you have triggers
+that play sounds or open logs, put `/set server_access=on` in your tfrc, and
+never put text from a world into such a command.
 
 ## Macros
 

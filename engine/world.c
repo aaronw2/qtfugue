@@ -366,8 +366,8 @@ struct Value *handle_saveworld_command(String *args, int offset)
     char *name;
     int result;
 
-    if (restriction >= RESTRICT_FILE) {
-        eprintf("restricted");
+    if (is_restricted(RESTRICT_FILE)) {
+        restricted_error();
         return shareval(val_zero);
     }
 
