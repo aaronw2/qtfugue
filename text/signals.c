@@ -21,8 +21,8 @@
 #include "pattern.h"	/* for tfio.h */
 #include "search.h"	/* for tfio.h */
 #include "tfio.h"
-#include "world.h" /* for process.h */
-#include "process.h"
+#include "world.h" /* for procs.h */
+#include "procs.h"
 #include "tty.h"
 #include "output.h"
 #include "signals.h"

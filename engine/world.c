@@ -20,7 +20,7 @@
 #include "tfio.h"
 #include "history.h"
 #include "world.h"
-#include "process.h"
+#include "procs.h"
 #include "macro.h"	/* remove_world_macros() */
 #include "cmdlist.h"
 #include "socket.h"

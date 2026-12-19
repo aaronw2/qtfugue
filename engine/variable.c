@@ -22,7 +22,7 @@
 #include "attr.h"
 #include "socket.h"	/* tog_bg(), tog_lp() */
 #include "cmdlist.h"
-#include "process.h"	/* runall() */
+#include "procs.h"	/* runall() */
 #include "expand.h"	/* SUB_KEYWORD */
 #include "parse.h"	/* types */
 #include "variable.h"

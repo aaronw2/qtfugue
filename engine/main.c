@@ -42,7 +42,7 @@
 #endif
 #include "expand.h"
 #include "expr.h"
-#include "process.h"
+#include "procs.h"
 
 const char sysname[] = UNAME;
 

@@ -159,6 +159,20 @@ zlib, Hunspell, Qt Multimedia and QtKeychain are optional. When CMake
 doesn't find one, QtFugue is built without MCCP compression, spell checking,
 sounds or the password manager, and CMake says so.
 
+### Windows builds from GitHub
+
+GitHub builds and tests QtFugue on Windows after every push
+([.github/workflows/windows.yml](.github/workflows/windows.yml)). To get the
+result, sign in to GitHub, open the newest run with a green tick on the
+[Windows page](https://github.com/aaronw2/qtfugue/actions/workflows/windows.yml)
+and download **QtFugue-windows-x64** under *Artifacts*. Unzip it and start
+`qtfugue.exe` in its `QtFugue` folder; nothing needs installing. GitHub keeps
+these for 90 days.
+
+This build has spell checking (add a [dictionary](#windows)), sounds and
+MCCP compression, but not the password manager. The program isn't signed, so
+Windows may warn about it the first time.
+
 ## Libraries and where to get them
 
 [docs/dependencies.md](docs/dependencies.md) lists everything to download

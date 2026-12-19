@@ -34,7 +34,7 @@
 #include "socket.h"
 #include "output.h"
 #include "attr.h"
-#include "process.h"
+#include "procs.h"
 #include "macro.h"
 #include "keyboard.h"
 #include "cmdlist.h"

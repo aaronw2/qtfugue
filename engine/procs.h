@@ -6,8 +6,10 @@
  *  General Public License.  See the file "COPYING" for details.
  ************************************************************************/
 
-#ifndef PROCESS_H
-#define PROCESS_H
+/* Not "process.h": Windows has a header of that name, which Visual Studio's
+ * C++ library includes. */
+#ifndef PROCS_H
+#define PROCS_H
 
 
 extern void kill_procs_by_world(struct World *world);
@@ -20,4 +22,4 @@ extern int  ch_lpquote(Var *var);
 extern struct timeval proctime;		/* when next process should run */
 
 
-#endif /* PROCESS_H */
+#endif /* PROCS_H */

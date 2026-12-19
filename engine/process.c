@@ -20,7 +20,7 @@
 #include "tfio.h"
 #include "history.h"
 #include "world.h"
-#include "process.h"
+#include "procs.h"
 #include "socket.h"
 #include "expand.h"
 #include "cmdlist.h"
