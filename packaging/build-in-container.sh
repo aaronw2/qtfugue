@@ -1,5 +1,5 @@
 #!/bin/bash
-# Run by package.sh as root in a distribution's container: makes the packages
+# Run by build-packages.sh as root in a distribution's container: makes the packages
 # from /out/qtfugue-$1.tar.gz, and leaves only them in /out.
 set -euo pipefail
 version=$1

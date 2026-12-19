@@ -1,4 +1,4 @@
-# packaging/package.sh fills in @VERSION@ and puts the source beside this.
+# build-packages.sh fills in @VERSION@ and puts the source beside this.
 pkgbase=qtfugue
 pkgname=(qtfugue qtfugue-common qtfugue-tf)
 pkgver=@VERSION@

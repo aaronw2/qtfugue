@@ -1,4 +1,4 @@
-# For Fedora and openSUSE.  packaging/package.sh fills in @VERSION@.
+# For Fedora and openSUSE.  build-packages.sh fills in @VERSION@.
 %global debug_package %{nil}
 
 Name:           qtfugue
@@ -34,6 +34,8 @@ BuildRequires:  dejavu-sans-mono-fonts
 %endif
 Requires:       qtfugue-common = %{version}-%{release}
 Recommends:     hunspell
+# Qt plays sounds through the PulseAudio protocol, which PipeWire speaks too
+Recommends:     (pipewire-pulseaudio or pulseaudio)
 %if 0%{?suse_version}
 # SSL, which nothing else asks for there
 Requires:       qt6-network-tls

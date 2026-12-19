@@ -1,5 +1,5 @@
 #!/bin/bash
-# Run by package.sh as root in a clean container: installs the packages in
+# Run by build-packages.sh as root in a clean container: installs the packages in
 # /out, with only what they say they need, and starts both programs.
 set -euo pipefail
 . /etc/os-release
