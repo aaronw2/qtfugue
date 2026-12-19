@@ -18,8 +18,9 @@
 #include <QPushButton>
 #include <QVBoxLayout>
 
-MacrosDialog::MacrosDialog(const QList<CommandMacro> &macros, const TfStyle *style, QWidget *parent)
-    : QDialog(parent), m_macros(macros)
+MacrosDialog::MacrosDialog(const QList<CommandMacro> &macros, const TfStyle *style,
+                           const QList<HotKeyEdit::Used> &used, QWidget *parent)
+    : QDialog(parent), m_macros(macros), m_used(used)
 {
     setWindowTitle(tr("Macros"));
 
@@ -76,6 +77,8 @@ MacrosDialog::MacrosDialog(const QList<CommandMacro> &macros, const TfStyle *sty
                            "ignores case unless it has a capital letter."));
     m_onButtonBar = new QCheckBox(tr("Sho&w with the command buttons"));
     m_onButtonBar->setObjectName(QStringLiteral("onButtonBar"));
+    m_key = new HotKeyEdit;
+    m_key->setObjectName(QStringLiteral("key"));
     m_problem = new QLabel;
     m_problem->setObjectName(QStringLiteral("problem"));
     m_problem->setWordWrap(true);
@@ -92,6 +95,7 @@ MacrosDialog::MacrosDialog(const QList<CommandMacro> &macros, const TfStyle *sty
     form->addRow(tr("&Stop words:"), m_stopWords);
     form->addRow(QString(), m_regex);
     form->addRow(QString(), m_onButtonBar);
+    form->addRow(tr("&Key:"), m_key);
     form->addRow(QString(), m_problem);
     m_editor = new QWidget;
     m_editor->setLayout(form);
@@ -123,6 +127,7 @@ MacrosDialog::MacrosDialog(const QList<CommandMacro> &macros, const TfStyle *sty
     connect(m_stopWords, &QPlainTextEdit::textChanged, this, &MacrosDialog::editorChanged);
     connect(m_regex, &QCheckBox::toggled, this, &MacrosDialog::editorChanged);
     connect(m_onButtonBar, &QCheckBox::toggled, this, &MacrosDialog::editorChanged);
+    connect(m_key, &QKeySequenceEdit::keySequenceChanged, this, &MacrosDialog::editorChanged);
     connect(buttons, &QDialogButtonBox::accepted, this, [this] {
         if (checkAll())
             accept();
@@ -143,7 +148,7 @@ void MacrosDialog::refreshItem(int row)
     if (m.onButtonBar)
         text += QStringLiteral("   ") + tr("(command buttons)");
     m_list->item(row)->setText(text);
-    m_list->item(row)->setToolTip(CommandMacros::problem(m_macros, row));
+    m_list->item(row)->setToolTip(problem(row));
 }
 
 void MacrosDialog::addMacro()
@@ -200,6 +205,7 @@ void MacrosDialog::loadEditor()
     m_stopWords->setPlainText(m.stopWords);
     m_regex->setChecked(m.regex);
     m_onButtonBar->setChecked(m.onButtonBar);
+    m_key->setKeySequence(HotKeyEdit::fromSetting(m.key));
     m_loading = false;
     refreshProblem();
 }
@@ -215,21 +221,35 @@ void MacrosDialog::editorChanged()
     m.stopWords = m_stopWords->toPlainText();
     m.regex = m_regex->isChecked();
     m.onButtonBar = m_onButtonBar->isChecked();
+    m.key = HotKeyEdit::toSetting(m_key->keySequence());
     for (int i = 0; i < m_macros.size(); ++i)	// a name can clash with another's
         refreshItem(i);
     refreshProblem();
 }
 
+QString MacrosDialog::problem(int index) const
+{
+    const QString p = CommandMacros::problem(m_macros, index);
+    if (!p.isEmpty())
+        return p;
+    QList<HotKeyEdit::Used> used = m_used;
+    for (int i = 0; i < m_macros.size(); ++i)
+        if (i != index)
+            used.append({HotKeyEdit::fromSetting(m_macros.at(i).key),
+                         tr("the macro %1").arg(m_macros.at(i).name.trimmed())});
+    return HotKeyEdit::problem(HotKeyEdit::fromSetting(m_macros.at(index).key), used);
+}
+
 void MacrosDialog::refreshProblem()
 {
-    m_problem->setText(m_current >= 0 ? CommandMacros::problem(m_macros, m_current) : QString());
+    m_problem->setText(m_current >= 0 ? problem(m_current) : QString());
     m_problem->setVisible(!m_problem->text().isEmpty());
 }
 
 bool MacrosDialog::checkAll()
 {
     for (int i = 0; i < m_macros.size(); ++i) {
-        const QString p = CommandMacros::problem(m_macros, i);
+        const QString p = problem(i);
         if (!p.isEmpty()) {
             m_list->setCurrentRow(i);
             const QString name = m_macros.at(i).name.trimmed();

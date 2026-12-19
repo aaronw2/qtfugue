@@ -9,6 +9,7 @@
 #include "core/worlddef.h"
 #include "core/commandmacro.h"
 #include "engine/engine.h"
+#include "hotkeyedit.h"
 #include "tfstyle.h"
 
 #include <QHash>
@@ -76,6 +77,9 @@ private:
     void editButtons();
     void rebuildButtonBar();
     void runButton(const CommandButton &button);
+    // keys for buttons and macros: those QtFugue has a use for itself
+    QList<HotKeyEdit::Used> usedKeys() const;
+    void setKey(QAction *action, const QString &key);
     // macros: commands sent one at a time to a world, stopping at a stop word
     void editMacros();
     void rebuildMacros();	// the actions shared by the menu and the button bar
@@ -111,6 +115,7 @@ private:
     QString m_tfrcSaveTo;
     QString m_libDir;
     QList<CommandButton> m_buttons;
+    QList<QAction *> m_buttonActions;	// one per button
     QToolBar *m_buttonBar = nullptr;
     QList<CommandMacro> m_macros;
     QList<QAction *> m_macroActions;	// one per macro, checked while it runs

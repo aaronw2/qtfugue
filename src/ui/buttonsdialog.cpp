@@ -7,23 +7,32 @@
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
+#include <QMessageBox>
 #include <QPushButton>
+#include <QSignalBlocker>
 #include <QTableWidget>
 #include <QVBoxLayout>
 
-ButtonsDialog::ButtonsDialog(const QList<CommandButton> &buttons, QWidget *parent)
-    : QDialog(parent)
+namespace {
+enum Column { Label, Command, Key, Columns };
+constexpr int KeyRole = Qt::UserRole;	// the key, as settings hold it
+} // namespace
+
+ButtonsDialog::ButtonsDialog(const QList<CommandButton> &buttons, const QList<HotKeyEdit::Used> &used,
+                             QWidget *parent)
+    : QDialog(parent), m_used(used)
 {
     setWindowTitle(tr("Command Buttons"));
     auto *intro = new QLabel(tr("Each button sends its command to the world in the current "
                                 "tab, as if you typed it. Separate several commands with "
-                                "%; as in tf, or use a tf macro."));
+                                "%; as in tf, or use a tf macro. A key presses its "
+                                "button, also when the buttons are hidden."));
     intro->setWordWrap(true);
 
-    m_table = new QTableWidget(0, 2);
-    m_table->setHorizontalHeaderLabels({tr("Label"), tr("Command")});
-    m_table->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
-    m_table->horizontalHeader()->setStretchLastSection(true);
+    m_table = new QTableWidget(0, Columns);
+    m_table->setHorizontalHeaderLabels({tr("Label"), tr("Command"), tr("Key")});
+    m_table->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    m_table->horizontalHeader()->setSectionResizeMode(Command, QHeaderView::Stretch);
     m_table->verticalHeader()->setVisible(false);
     m_table->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_table->setSelectionMode(QAbstractItemView::SingleSelection);
@@ -40,11 +49,24 @@ ButtonsDialog::ButtonsDialog(const QList<CommandButton> &buttons, QWidget *paren
     row->addWidget(m_up);
     row->addWidget(m_down);
 
+    m_key = new HotKeyEdit;
+    m_key->setObjectName(QStringLiteral("key"));
+    auto *keyLabel = new QLabel(tr("&Key for the selected button:"));
+    keyLabel->setBuddy(m_key);
+    auto *keyRow = new QHBoxLayout;
+    keyRow->addWidget(keyLabel);
+    keyRow->addWidget(m_key, 1);
+    m_problem = new QLabel;
+    m_problem->setObjectName(QStringLiteral("problem"));
+    m_problem->setWordWrap(true);
+
     auto *box = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
     auto *layout = new QVBoxLayout(this);
     layout->addWidget(intro);
     layout->addWidget(m_table, 1);
     layout->addLayout(row);
+    layout->addLayout(keyRow);
+    layout->addWidget(m_problem);
     layout->addWidget(box);
 
     for (const CommandButton &b : buttons)
@@ -63,10 +85,14 @@ ButtonsDialog::ButtonsDialog(const QList<CommandButton> &buttons, QWidget *paren
     connect(m_up, &QPushButton::clicked, this, [this] { move(-1); });
     connect(m_down, &QPushButton::clicked, this, [this] { move(1); });
     connect(m_table, &QTableWidget::currentCellChanged, this, &ButtonsDialog::updateButtons);
-    connect(box, &QDialogButtonBox::accepted, this, &QDialog::accept);
+    connect(m_key, &QKeySequenceEdit::keySequenceChanged, this, &ButtonsDialog::keyChanged);
+    connect(box, &QDialogButtonBox::accepted, this, [this] {
+        if (checkAll())
+            accept();
+    });
     connect(box, &QDialogButtonBox::rejected, this, &QDialog::reject);
     updateButtons();
-    resize(520, 400);
+    resize(560, 460);
 }
 
 void ButtonsDialog::addRow(const CommandButton &b)
@@ -75,6 +101,10 @@ void ButtonsDialog::addRow(const CommandButton &b)
     m_table->insertRow(r);
     m_table->setItem(r, 0, new QTableWidgetItem(b.label));
     m_table->setItem(r, 1, new QTableWidgetItem(b.command));
+    auto *key = new QTableWidgetItem(HotKeyEdit::fromSetting(b.key).toString(QKeySequence::NativeText));
+    key->setData(KeyRole, b.key);
+    key->setFlags(key->flags() & ~Qt::ItemIsEditable);	// set below the table
+    m_table->setItem(r, Key, key);
     updateButtons();
 }
 
@@ -83,7 +113,7 @@ void ButtonsDialog::move(int delta)
     const int r = m_table->currentRow(), to = r + delta;
     if (r < 0 || to < 0 || to >= m_table->rowCount())
         return;
-    for (int c = 0; c < 2; ++c) {
+    for (int c = 0; c < Columns; ++c) {
         QTableWidgetItem *a = m_table->takeItem(r, c), *b = m_table->takeItem(to, c);
         m_table->setItem(r, c, b);
         m_table->setItem(to, c, a);
@@ -97,6 +127,47 @@ void ButtonsDialog::updateButtons()
     m_remove->setEnabled(r >= 0);
     m_up->setEnabled(r > 0);
     m_down->setEnabled(r >= 0 && r < m_table->rowCount() - 1);
+    const QTableWidgetItem *key = r >= 0 ? m_table->item(r, Key) : nullptr;
+    m_key->setEnabled(r >= 0);
+    const QSignalBlocker quiet(m_key);
+    m_key->setKeySequence(key ? HotKeyEdit::fromSetting(key->data(KeyRole).toString()) : QKeySequence());
+    m_problem->setText(keyProblem(r));
+}
+
+void ButtonsDialog::keyChanged(const QKeySequence &key)
+{
+    const int r = m_table->currentRow();
+    if (r < 0)
+        return;
+    m_table->item(r, Key)->setText(key.toString(QKeySequence::NativeText));
+    m_table->item(r, Key)->setData(KeyRole, HotKeyEdit::toSetting(key));
+    m_problem->setText(keyProblem(r));
+}
+
+QString ButtonsDialog::keyProblem(int row) const
+{
+    if (row < 0 || !m_table->item(row, Key))
+        return QString();
+    auto key = [this](int r) { return HotKeyEdit::fromSetting(m_table->item(r, Key)->data(KeyRole).toString()); };
+    QList<HotKeyEdit::Used> used = m_used;
+    for (int r = 0; r < m_table->rowCount(); ++r)
+        if (r != row)
+            used.append({key(r), tr("the button %1").arg(m_table->item(r, Label)->text())});
+    return HotKeyEdit::problem(key(row), used);
+}
+
+bool ButtonsDialog::checkAll()
+{
+    for (int r = 0; r < m_table->rowCount(); ++r) {
+        const QString p = keyProblem(r);
+        if (p.isEmpty())
+            continue;
+        m_table->setCurrentCell(r, Key);
+        QMessageBox::warning(this, tr("Command Buttons"),
+                             tr("%1 can't be saved: %2").arg(m_table->item(r, Label)->text(), p));
+        return false;
+    }
+    return true;
 }
 
 QList<CommandButton> ButtonsDialog::buttons() const
@@ -106,6 +177,7 @@ QList<CommandButton> ButtonsDialog::buttons() const
         CommandButton b;
         b.label = m_table->item(r, 0) ? m_table->item(r, 0)->text().trimmed() : QString();
         b.command = m_table->item(r, 1) ? m_table->item(r, 1)->text().trimmed() : QString();
+        b.key = m_table->item(r, Key)->data(KeyRole).toString();
         if (b.command.isEmpty())
             continue;
         if (b.label.isEmpty())

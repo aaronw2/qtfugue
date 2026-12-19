@@ -19,8 +19,11 @@ Windows and macOS.
   before a line passes the server's limit.
 - **Highlights**: colour matching lines or parts of lines. QtFugue edits
   the highlight `/def`s in your `.tfrc` too. Double-click a word in the
-  output and right-click it to add it.
-- **Command buttons** that send commands with one click.
+  output and right-click it to add it, or to whisper to or page a name.
+- **Themes** for the whole window, dark and light, and theme files of your
+  own.
+- **Command buttons** that send commands with one click, or with a key you
+  choose.
 - **Saved, searchable output**: the last 20,000 lines of each world are
   kept, and Ctrl+F searches them.
 - **Links**: web addresses in the output open in your browser.

@@ -836,7 +836,10 @@ void MainWindow::highlightText(const QString &text)
 
 void MainWindow::editMacros()
 {
-    MacrosDialog dlg(m_macros, &m_style, this);
+    QList<HotKeyEdit::Used> used = usedKeys();
+    for (const CommandButton &b : std::as_const(m_buttons))
+        used.append({HotKeyEdit::fromSetting(b.key), tr("the button %1").arg(b.label)});
+    MacrosDialog dlg(m_macros, &m_style, used, this);
     if (dlg.exec() != QDialog::Accepted)
         return;
     m_macros = dlg.macros();
@@ -860,6 +863,7 @@ void MainWindow::rebuildMacros()
         a->setCheckable(true);
         a->setObjectName(QStringLiteral("macro:") + m.name);
         a->setToolTip(tr("Send one at a time: %1").arg(m.commandList().join(QStringLiteral("; "))));
+        setKey(a, m.key);
         connect(a, &QAction::triggered, this, [this, i] { runMacro(i); });
         m_macroActions << a;
     }
@@ -1215,7 +1219,10 @@ void MainWindow::editInputFormats()
 
 void MainWindow::editButtons()
 {
-    ButtonsDialog dlg(m_buttons, this);
+    QList<HotKeyEdit::Used> used = usedKeys();
+    for (const CommandMacro &m : std::as_const(m_macros))
+        used.append({HotKeyEdit::fromSetting(m.key), tr("the macro %1").arg(m.name)});
+    ButtonsDialog dlg(m_buttons, used, this);
     if (dlg.exec() != QDialog::Accepted)
         return;
     m_buttons = dlg.buttons();
@@ -1227,10 +1234,16 @@ void MainWindow::editButtons()
 
 void MainWindow::rebuildButtonBar()
 {
+    qDeleteAll(m_buttonActions);
+    m_buttonActions.clear();
     m_buttonBar->clear();
     for (const CommandButton &b : std::as_const(m_buttons)) {
-        QAction *a = m_buttonBar->addAction(b.label);
+        auto *a = new QAction(b.label, this);
+        a->setObjectName(QStringLiteral("button:") + b.label);
+        m_buttonActions << a;
+        m_buttonBar->addAction(a);
         a->setToolTip(tr("Send: %1").arg(b.command));
+        setKey(a, b.key);
         connect(a, &QAction::triggered, this, [this, b] { runButton(b); });
     }
     bool macros = false;
@@ -1246,6 +1259,68 @@ void MainWindow::rebuildButtonBar()
         m_buttonBar->addSeparator();
     QAction *edit = m_buttonBar->addAction(tr("Edit Buttons..."));
     connect(edit, &QAction::triggered, this, &MainWindow::editButtons);
+}
+
+void MainWindow::setKey(QAction *action, const QString &key)
+{
+    const QKeySequence k = HotKeyEdit::fromSetting(key);
+    if (k.isEmpty())
+        return;
+    action->setShortcut(k);
+    action->setAutoRepeat(false);	// held down, it sends once
+    action->setToolTip(tr("%1 (%2)").arg(action->toolTip(), k.toString(QKeySequence::NativeText)));
+    addAction(action);	// works with the button bar hidden; InputBox looks here too
+}
+
+QList<HotKeyEdit::Used> MainWindow::usedKeys() const
+{
+    QList<HotKeyEdit::Used> used;
+    // the menus, and the letters that open them
+    const auto actions = findChildren<QAction *>();
+    for (const QAction *a : actions) {
+        if (m_buttonActions.contains(a) || m_macroActions.contains(a))
+            continue;
+        const QString name = a->text().section(QLatin1Char('\t'), 0, 0).remove(QLatin1Char('&'));
+        const auto keys = a->shortcuts();
+        for (const QKeySequence &k : keys)
+            used.append({k, name});
+    }
+    const auto menus = menuBar()->actions();
+    for (const QAction *a : menus)
+        used.append({QKeySequence::mnemonic(a->text()),
+                     tr("the %1 menu").arg(QString(a->text()).remove(QLatin1Char('&')))});
+    for (int m = 0; m < InputFormats::ModeCount; ++m)
+        used.append({QKeySequence(QStringLiteral("Ctrl+%1").arg(m + 1)),
+                     InputFormats::modeName(InputFormats::Mode(m))});
+    // what the input box does with keys: its own, then every text box's
+    const QString editing = tr("editing what you type");
+#ifdef Q_OS_MACOS
+    const QString control = QStringLiteral("Meta+");	// the Control key
+#else
+    const QString control = QStringLiteral("Ctrl+");
+#endif
+    for (const char *k : {"A", "B", "D", "E", "K", "T", "U", "W"})
+        used.append({QKeySequence(control + QLatin1String(k)), editing});
+    for (const char *k : {"Ctrl+P", "Ctrl+N", "Alt+P", "Alt+N", "Alt+B", "Alt+D", "Alt+F",
+                          "Alt+Backspace", "Ctrl+Return", "Ctrl+Enter", "Alt+Return", "Alt+Enter"})
+        used.append({QKeySequence(QLatin1String(k)), editing});
+    for (auto k : {QKeySequence::Copy, QKeySequence::Cut, QKeySequence::Paste, QKeySequence::Undo,
+                   QKeySequence::Redo, QKeySequence::SelectAll, QKeySequence::MoveToNextWord,
+                   QKeySequence::MoveToPreviousWord, QKeySequence::MoveToStartOfLine,
+                   QKeySequence::MoveToEndOfLine, QKeySequence::MoveToStartOfBlock,
+                   QKeySequence::MoveToEndOfBlock, QKeySequence::MoveToStartOfDocument,
+                   QKeySequence::MoveToEndOfDocument, QKeySequence::SelectNextWord,
+                   QKeySequence::SelectPreviousWord, QKeySequence::SelectStartOfLine,
+                   QKeySequence::SelectEndOfLine, QKeySequence::SelectStartOfBlock,
+                   QKeySequence::SelectEndOfBlock, QKeySequence::SelectStartOfDocument,
+                   QKeySequence::SelectEndOfDocument, QKeySequence::DeleteStartOfWord,
+                   QKeySequence::DeleteEndOfWord, QKeySequence::DeleteEndOfLine,
+                   QKeySequence::DeleteCompleteLine}) {
+        const auto keys = QKeySequence::keyBindings(k);
+        for (const QKeySequence &s : keys)
+            used.append({s, editing});
+    }
+    return used;
 }
 
 void MainWindow::runButton(const CommandButton &button)

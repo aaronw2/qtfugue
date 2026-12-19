@@ -423,6 +423,15 @@ to change them. Each row has a **Label**, shown on the button, and a
 **Command**. Separate several commands with `%;`, as in `north%;look`. A
 tf command or macro, such as `/recall 20`, works too.
 
+**To give a button a key**, select its row, click in **Key for the selected
+button** and press the key, such as F5, Ctrl+G or Ctrl+Shift+L. The cross
+in the field removes it. The key works from the input box, also while the
+bar is hidden, and is shown when you rest the mouse on the button.
+
+The number pad's digits and signs can be keys too, with Num Lock on: `8`
+for `north`, say. They then no longer type, but the digits above the
+letters do. Keys that type, and keys QtFugue already uses, are refused.
+
 **View › Command Buttons** hides or shows the bar.
 
 ## Macros
@@ -441,6 +450,7 @@ Choose **Options › Macros...** and click **Add**:
 | Stop words | One per line. Each is a whole word or phrase, in any case: `Bob` stops at "Bob arrives." but not "Bobby arrives." |
 | Regular expressions | Treats each stop word as a [regular expression](scripting.md#patterns) |
 | Show with the command buttons | Puts it on the button bar too |
+| Key | Runs it, or stops it. As for [command buttons](#command-buttons) |
 
 **To run one**, choose it from the **Macros** menu or click its button. It
 runs in the current tab's world and stays with that world if you change
@@ -549,6 +559,10 @@ refuses to save over it.
 | F7 | Check Spelling |
 | Ctrl+Tab / Ctrl+Shift+Tab | Next / previous tab |
 | Ctrl+Q | Quit |
+
+You can add keys of your own for [command buttons](#command-buttons) and
+[macros](#macros). [Typing and sending](#typing-and-sending) has more
+editing keys.
 
 On macOS, read Cmd for Ctrl in the menu shortcuts (Find, Copy, Quit).
 

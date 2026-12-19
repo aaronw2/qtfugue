@@ -3,6 +3,7 @@
 #pragma once
 
 #include "core/commandmacro.h"
+#include "hotkeyedit.h"
 
 #include <QDialog>
 
@@ -19,7 +20,9 @@ class TfStyle;
 class MacrosDialog : public QDialog {
     Q_OBJECT
 public:
-    MacrosDialog(const QList<CommandMacro> &macros, const TfStyle *style, QWidget *parent = nullptr);
+    // used: keys the macros can't have
+    MacrosDialog(const QList<CommandMacro> &macros, const TfStyle *style,
+                 const QList<HotKeyEdit::Used> &used, QWidget *parent = nullptr);
     QList<CommandMacro> macros() const { return m_macros; }
 
 private:
@@ -31,9 +34,11 @@ private:
     void editorChanged();
     void refreshItem(int row);
     void refreshProblem();
+    QString problem(int index) const;
     bool checkAll();
 
     QList<CommandMacro> m_macros;
+    QList<HotKeyEdit::Used> m_used;
     int m_current = -1;
     bool m_loading = false;
 
@@ -46,5 +51,6 @@ private:
     QPlainTextEdit *m_stopWords;
     QCheckBox *m_regex;
     QCheckBox *m_onButtonBar;
+    HotKeyEdit *m_key;
     QLabel *m_problem;
 };

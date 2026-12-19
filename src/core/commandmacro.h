@@ -23,6 +23,7 @@ struct CommandMacro {
     QString stopWords;	// one per line
     bool regex = false;	// stop words are regular expressions (tf's), not words
     bool onButtonBar = false;
+    QString key;	// that runs it, as QKeySequence's PortableText
 
     QStringList commandList() const;
     QStringList stopWordList() const;

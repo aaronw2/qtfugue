@@ -12,8 +12,12 @@ class QSettings;
 struct CommandButton {
     QString label;
     QString command;	// one command per line
+    QString key{};	// that presses it, as QKeySequence's PortableText
 
-    bool operator==(const CommandButton &o) const { return label == o.label && command == o.command; }
+    bool operator==(const CommandButton &o) const 
+    {
+        return label == o.label && command == o.command && key == o.key;
+    }
 };
 
 namespace CommandButtons {

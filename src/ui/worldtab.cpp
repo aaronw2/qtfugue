@@ -9,6 +9,7 @@
 #include "core/inputhistory.h"
 #include "core/scrollback.h"
 #include "core/spellchecker.h"
+#include "hotkeyedit.h"
 #include "searchbar.h"
 #include "spelling.h"
 #include "tfstyle.h"
@@ -199,6 +200,16 @@ bool InputBox::event(QEvent *event)
         if (editKey(key, false)) {
             event->accept();
             return true;
+        }
+        // a number pad key types, unless a button or macro has it
+        if (HotKeyEdit::isKeypadCharacter(key->keyCombination())) {
+            const auto actions = window()->actions();
+            for (const QAction *a : actions) {
+                if (a->shortcut() == QKeySequence(key->keyCombination())) {
+                    event->ignore();	// leaves it to them
+                    return true;
+                }
+            }
         }
     }
     return QPlainTextEdit::event(event);

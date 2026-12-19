@@ -35,7 +35,7 @@ QStringList CommandMacro::stopWordList() const
 bool CommandMacro::operator==(const CommandMacro &o) const
 {
     return name == o.name && commands == o.commands && delay == o.delay
-           && stopWords == o.stopWords && regex == o.regex && onButtonBar == o.onButtonBar;
+           && stopWords == o.stopWords && regex == o.regex && onButtonBar == o.onButtonBar && key == o.key;
 }
 
 QList<CommandMacro> CommandMacros::load(QSettings &s)
@@ -51,6 +51,7 @@ QList<CommandMacro> CommandMacros::load(QSettings &s)
         m.stopWords = s.value(QStringLiteral("stopWords")).toString();
         m.regex = s.value(QStringLiteral("regex"), false).toBool();
         m.onButtonBar = s.value(QStringLiteral("onButtonBar"), false).toBool();
+        m.key = s.value(QStringLiteral("key")).toString();
         if (!m.name.isEmpty())
             macros << m;
     }
@@ -71,6 +72,8 @@ void CommandMacros::save(QSettings &s, const QList<CommandMacro> &macros)
         s.setValue(QStringLiteral("stopWords"), m.stopWords);
         s.setValue(QStringLiteral("regex"), m.regex);
         s.setValue(QStringLiteral("onButtonBar"), m.onButtonBar);
+        if (!m.key.isEmpty())
+            s.setValue(QStringLiteral("key"), m.key);
     }
     s.endArray();
 }

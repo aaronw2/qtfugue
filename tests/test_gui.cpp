@@ -11,6 +11,7 @@
 #include "engine/engine.h"
 #include "core/scrollback.h"
 #include "core/spellchecker.h"
+#include "ui/buttonsdialog.h"
 #include "ui/helpwindow.h"
 #include "ui/theme.h"
 #include "ui/highlightdialog.h"
@@ -47,6 +48,7 @@
 #include <QRadioButton>
 #include <QStyle>
 #include <QTabWidget>
+#include <QTableWidget>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTemporaryDir>
@@ -85,6 +87,7 @@ private slots:
     void editingKeys();
     void whisperAndPage();
     void themes();
+    void hotKeys();
 
 public slots:
     void openedUrl(const QUrl &url) { m_opened << url; }
@@ -1327,6 +1330,128 @@ void TestGui::themes()
     QVERIFY(QFile::remove(path));
     AppSettings().remove(QStringLiteral("window/theme"));
     Theme::find(QString()).applyToApplication();
+}
+
+void TestGui::hotKeys()
+{
+    using Used = HotKeyEdit::Used;
+    const QList<Used> used{{QKeySequence(Qt::Key_F1), QStringLiteral("QtFugue Help")}};
+    auto problem = [&](const char *key) { return HotKeyEdit::problem(QKeySequence(QLatin1String(key)), used); };
+    for (const char *ok : {"", "F5", "Shift+F5", "Ctrl+G", "Alt+1", "Ctrl+Shift+A", "Num+8", "Num++"})
+        QVERIFY2(problem(ok).isEmpty(), ok);
+    for (const char *bad : {"A", "Shift+A", "8", "Return", "Up", "Esc", "Shift+Home", "Space"})
+        QVERIFY2(problem(bad).contains(QLatin1String("is for typing")), bad);
+    QCOMPARE(problem("F1"), QStringLiteral("F1 is already used for QtFugue Help."));
+
+    // ---- the dialog ----
+    QList<CommandButton> buttons{{QStringLiteral("wa"), QStringLiteral("wa")},
+                                 {QStringLiteral("north"), QStringLiteral("go north")}};
+    {
+        ButtonsDialog dlg(buttons, used);
+        dlg.show();
+        auto *table = dlg.findChild<QTableWidget *>();
+        auto *key = dlg.findChild<HotKeyEdit *>(QStringLiteral("key"));
+        auto *why = dlg.findChild<QLabel *>(QStringLiteral("problem"));
+        QVERIFY(!key->isEnabled());	// no button selected
+        table->setCurrentCell(0, 0);
+        key->setFocus();
+        QTest::keyClick(key, Qt::Key_F5);
+        QCOMPARE(table->item(0, 2)->text(), QStringLiteral("F5"));
+        QTest::keyClick(key, Qt::Key_F6, Qt::ControlModifier);	// replaces it, at once
+        QCOMPARE(table->item(0, 2)->text(), QStringLiteral("Ctrl+F6"));
+        table->setCurrentCell(1, 0);
+        QVERIFY(key->keySequence().isEmpty());
+        QTest::keyClick(key, Qt::Key_F6, Qt::ControlModifier);
+        QVERIFY(why->text().contains(QStringLiteral("the button wa")));
+        QTest::keyClick(key, Qt::Key_8, Qt::KeypadModifier);
+        QVERIFY2(why->text().isEmpty(), qPrintable(why->text()));
+        // the field's cross takes the key away
+        auto *clear = key->findChild<QAction *>(QStringLiteral("_q_qlineeditclearaction"));
+        QVERIFY(clear);
+        clear->trigger();
+        QVERIFY(table->item(1, 2)->text().isEmpty());
+        QTest::keyClick(key, Qt::Key_8, Qt::KeypadModifier);
+        QCOMPARE(table->item(1, 2)->text(), QStringLiteral("Num+8"));
+        const QString shot = qEnvironmentVariable("QTFUGUE_SCREENSHOT");
+        if (!shot.isEmpty())
+            QTest::qWait(400);	// the cross fades in
+        if (!shot.isEmpty())
+            QVERIFY(dlg.grab().save(QString(shot).replace(QLatin1String(".png"), QLatin1String("-buttons.png"))));
+        buttons = dlg.buttons();
+        QCOMPARE(buttons.at(0).key, QStringLiteral("Ctrl+F6"));
+        QCOMPARE(buttons.at(1).key, QStringLiteral("Num+8"));
+    }
+
+    // ---- kept, and pressed from the input box ----
+    CommandMacro macro;
+    macro.name = QStringLiteral("walk");
+    macro.commands = QStringLiteral("look");
+    macro.key = QStringLiteral("Alt+G");
+    {
+        AppSettings s;
+        CommandButtons::save(s, buttons);
+        QVERIFY(CommandButtons::load(s) == buttons);
+        CommandMacros::save(s, {macro});
+        QVERIFY(CommandMacros::load(s).value(0) == macro);
+    }
+    {
+        Engine engine;
+        MainWindow window(&engine);
+        window.show();
+        window.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        InputBox *in = qobject_cast<WorldTab *>(window.findChild<QTabWidget *>()->widget(0))->input();
+        in->setFocus();
+        int wa = 0, north = 0, walk = 0;
+        auto count = [&](const char *name, int *n) {
+            auto *a = window.findChild<QAction *>(QLatin1String(name));
+            if (a)
+                connect(a, &QAction::triggered, this, [n] { ++*n; });
+            return a != nullptr;
+        };
+        QVERIFY(count("button:wa", &wa) && count("button:north", &north) && count("macro:walk", &walk));
+        for (int pass = 1; pass <= 2; ++pass) {
+            QTest::keyClick(in, Qt::Key_F6, Qt::ControlModifier);
+            QTest::keyClick(in, Qt::Key_8, Qt::KeypadModifier);
+            QTest::keyClick(in, Qt::Key_G, Qt::AltModifier);
+            QCOMPARE(wa, pass);
+            QCOMPARE(north, pass);
+            QCOMPARE(walk, pass);
+            window.findChild<QToolBar *>(QStringLiteral("commandButtons"))->hide();	// still work
+        }
+        QVERIFY(in->toPlainText().isEmpty());
+        QTest::keyClick(in, '8');	// the main keyboard's still types
+        QTest::keyClick(in, '5', Qt::KeypadModifier);	// and a pad key no button has
+        QCOMPARE(in->toPlainText(), QStringLiteral("85"));
+
+        // keys in use are refused when a macro or button wants them
+        auto refused = [&](const char *action, auto choose) {
+            QString why;
+            QTimer::singleShot(0, &window, [&] {
+                auto *dlg = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+                if (!dlg)
+                    return;
+                choose(dlg);
+                why = dlg->findChild<QLabel *>(QStringLiteral("problem"))->text();
+                dlg->reject();
+            });
+            if (action)
+                window.findChild<QAction *>(QLatin1String(action))->trigger();
+            return why;
+        };
+        for (const auto &c : {std::pair<const char *, const char *>{"Ctrl+F6", "the button wa"},
+                              {"F1", "QtFugue Help"}, {"Ctrl+2", "Say"}, {"Alt+O", "the Options menu"},
+                              {"Ctrl+Left", "editing"}, {"Ctrl+.", "Stop Macro"}}) {
+            const QString why = refused("editMacros", [&](QDialog *dlg) {
+                dlg->findChild<HotKeyEdit *>(QStringLiteral("key"))->setKeySequence(QKeySequence(QLatin1String(c.first)));
+            });
+            QVERIFY2(why.contains(QLatin1String(c.second)), qPrintable(QLatin1String(c.first) + QLatin1String(": ") + why));
+        }
+        QVERIFY(refused("editMacros", [](QDialog *) {}).isEmpty());	// its own key is fine
+    }
+    AppSettings s;
+    s.remove(QStringLiteral("buttons"));
+    s.remove(QStringLiteral("macros"));
 }
 
 void TestGui::tfrcEditor()

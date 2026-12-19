@@ -96,6 +96,7 @@ qt_add_library(qtfugue_app STATIC
     src/ui/spelling.cpp src/ui/spelling.h
     src/ui/tfrceditor.cpp src/ui/tfrceditor.h
     src/ui/helpwindow.cpp src/ui/helpwindow.h
+    src/ui/hotkeyedit.cpp src/ui/hotkeyedit.h
     src/ui/watchfordialog.cpp src/ui/watchfordialog.h
     src/ui/tfstyle.cpp src/ui/tfstyle.h
     src/ui/theme.cpp src/ui/theme.h

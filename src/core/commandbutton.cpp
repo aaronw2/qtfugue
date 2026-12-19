@@ -18,7 +18,8 @@ QList<CommandButton> CommandButtons::load(QSettings &s)
     for (int i = 0; i < n; ++i) {
         s.setArrayIndex(i);
         CommandButton b{s.value(QStringLiteral("label")).toString(),
-                        s.value(QStringLiteral("command")).toString()};
+                        s.value(QStringLiteral("command")).toString(),
+                        s.value(QStringLiteral("key")).toString()};
         if (!b.label.isEmpty() && !b.command.isEmpty())
             buttons << b;
     }
@@ -34,6 +35,8 @@ void CommandButtons::save(QSettings &s, const QList<CommandButton> &buttons)
         s.setArrayIndex(i);
         s.setValue(QStringLiteral("label"), buttons.at(i).label);
         s.setValue(QStringLiteral("command"), buttons.at(i).command);
+        if (!buttons.at(i).key.isEmpty())
+            s.setValue(QStringLiteral("key"), buttons.at(i).key);
     }
     s.endArray();
 }
