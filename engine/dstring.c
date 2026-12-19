@@ -359,11 +359,13 @@ int Stringcmp(const conString *s, const conString *t)
     if (!s && t) return -257;
     if (s && !t) return 257;
     if ((retval = strcmp(s->data, t->data)) != 0) return retval;
-    if (!s->charattrs && !t->charattrs) return s->attrs - t->attrs;
+    /* (the difference of two attr_ts may not fit an int) */
+    if (!s->charattrs && !t->charattrs)
+	return (s->attrs > t->attrs) - (s->attrs < t->attrs);
     for (i = 0; i < s->len; i++) {
 	s_attrs = s->charattrs ? adj_attr(s->attrs, s->charattrs[i]) : s->attrs;
 	t_attrs = t->charattrs ? adj_attr(t->attrs, t->charattrs[i]) : t->attrs;
-	if (s_attrs != t_attrs) return s_attrs - t_attrs;
+	if (s_attrs != t_attrs) return s_attrs > t_attrs ? 1 : -1;
     }
     return 0;
 }
