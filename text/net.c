@@ -244,7 +244,8 @@ static void addr_failed(Conn *c, const char *what, const char *why)
     } while (next && ai != next);
 
     if (!next) {
-	conn_failed(c, wbuf, ybuf);
+	/* PENDING has already told the address, and CONFAIL names the host */
+	conn_failed(c, strcmp(wbuf, printai(c->addr)) == 0 ? NULL : wbuf, ybuf);
 	return;
     }
     c->addr = next;
@@ -791,7 +792,9 @@ const char *tfq_conn_error(int id)
 {
     Conn *c = conn(id);
     const char *why = id < 0 ? open_error : c ? c->error : NULL;
-    return why ? why : "";
+    static char buf[1200];	/* it is used after tfq_close() */
+    snprintf(buf, sizeof(buf), "%s", why ? why : "");
+    return buf;
 }
 
 const char *tfq_conn_cipher(int id)

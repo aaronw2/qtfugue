@@ -1,0 +1,165 @@
+#!/usr/bin/env python3
+"""Check tf's connections against small servers of its own on this computer.
+
+Usage: nettest.py TFBINARY TFLIBDIR
+
+SSL is checked when tf has it and the openssl program can make a test
+certificate.  tf's HOME and all files are in a temporary directory.  Exits
+with status 1 if a check fails."""
+import atexit, os, shutil, socket, ssl, subprocess, sys, tempfile, threading, time
+
+if len(sys.argv) < 3:
+    sys.exit(__doc__)
+tf, lib = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
+here = tempfile.mkdtemp(prefix='tf-nettest-')
+atexit.register(shutil.rmtree, here, ignore_errors=True)
+failed = 0
+
+
+def check(name, ok, output=b''):
+    global failed
+    print('ok  ' if ok else 'FAIL', name)
+    if not ok:
+        failed += 1
+        print(output[-1500:].decode('utf-8', 'replace'))
+
+
+def server(handler, context=None):
+    """Serve one connection with handler(socket) in a thread; the port."""
+    listener = socket.create_server(('127.0.0.1', 0))
+
+    def serve():
+        try:
+            c, _ = listener.accept()
+            c.settimeout(20)
+            if context:
+                c = context.wrap_socket(c, server_side=True)
+            handler(c)
+            c.close()
+        except OSError as e:
+            print('     (server: %s)' % e)
+        listener.close()
+    threading.Thread(target=serve, daemon=True).start()
+    return listener.getsockname()[1]
+
+
+def run(script, seconds=25):
+    """Run tf with the script; its output."""
+    path = os.path.join(here, 'test.tf')
+    with open(path, 'w') as f:
+        f.write('/set more=off\n/set visual=off\n/set wrap=off\n' + script +
+                '\n/repeat -%d 1 /quit -y\n' % (seconds - 5))
+    env = dict(os.environ, HOME=here, TERM='xterm', LANG='C')
+    p = subprocess.run([tf, '-L' + lib, '-n', '-f' + path], env=env, cwd=here,
+                       stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                       stderr=subprocess.STDOUT, timeout=seconds + 10)
+    check('tf exits normally', p.returncode == 0, p.stdout)
+    return p.stdout
+
+
+QUIT = '/def -F -hDISCONNECT bye = /repeat -0.2 1 /quit -y\n'
+rows = b''.join(b'row %05d %s\r\n' % (i, b'x' * 60) for i in range(3000))
+
+# a burst larger than every buffer, all of it there before the close
+port = server(lambda c: c.sendall(rows + b'last words'))
+out = run(QUIT + '/connect 127.0.0.1 %d' % port)
+check('all of a burst arrives', out.count(b'row ') == 3000, out)
+check('an unfinished last line arrives', b'last words' in out, out)
+check('the end is noticed', b'closed by foreign host' in out, out)
+
+# a server that doesn't read for a while: nothing sent is lost, tf goes on
+got = bytearray()
+
+
+def slow(c):
+    time.sleep(1.5)
+    while b'the end' not in got:
+        d = c.recv(65536)
+        if not d:
+            break
+        got.extend(d)
+
+
+port = server(slow)
+out = run(QUIT + '/def big = /for i 1 4000 /send -- %%%%{i} $$[strrep("y", 1500)]\n'
+          '/connect 127.0.0.1 %d\n/big\n/send the end\n/echo still here' % port)
+lines = bytes(got).split(b'\r\n')
+check('a slow reader gets everything, in order',
+      [l.split(b' ')[0] for l in lines[:4000]] == [b'%d' % i for i in range(1, 4001)]
+      and lines[4000] == b'the end' and all(len(l) > 1500 for l in lines[:4000]), out)
+check('tf does not wait for a slow reader', b'still here' in out, out)
+
+# failures
+s = socket.socket()
+s.bind(('127.0.0.1', 0))    # not listening
+port = s.getsockname()[1]
+out = run('/def -F -hCONFAIL bye = /repeat -0.2 1 /quit -y\n/connect 127.0.0.1 %d' % port)
+check('a refused connection fails', b'Connection ref' in out and b'failed' in out, out)
+out = run('/def -F -hCONFAIL bye = /repeat -0.2 1 /quit -y\n/connect no-such-host.invalid 4201')
+check('an unknown host fails', b'no-such-host.invalid' in out and b'failed' in out, out)
+
+# disconnecting in the hooks that run while connecting
+port = server(lambda c: c.recv(10))
+out = run('/def -F -hPENDING p = /dc -all\n/def -F -hCONNECT c = /echo connected?\n'
+          '/connect 127.0.0.1 %d\n/repeat -1 1 /quit -y' % port)
+check('/dc while connecting', b'connected?' not in out, out)
+port = server(lambda c: c.recv(10))
+out = run('/def -F -hCONNECT c = /dc -all\n/connect 127.0.0.1 %d\n'
+          '/repeat -1 1 /quit -y' % port)
+check('/dc when connected', b'Connected to' in out, out)
+
+# output of commands
+out = run('/quote -0 /echo -- quoted !echo one; echo two; sleep 0.3; echo three\n'
+          '/repeat -1.5 1 /quit -y')
+check('/quote ! reads all lines', all(b'quoted ' + w in out
+      for w in (b'one', b'two', b'three')), out)
+
+# a server must not be able to run anything here: watchfor.tf puts names that
+# it sends into a /def
+mark = os.path.join(here, 'MARK')
+for attack in ('x"=$[tfopen("touch %s","p")]', 'x)"=$[tfopen("touch %s","p")]%%;',
+               'x)"=$[tfopen(strcat("touch",char(32),"%s"),"p")]%%;',
+               'x" -p9 zz=/quote -S -decho !touch %s', 'x)" zz=/sh touch %s'):
+    text = (attack % mark).encode()
+    port = server(lambda c: (time.sleep(0.2), c.sendall(
+        b'Currently watching for: ' + text + b'\r\nx\r\nx marks\r\nzz\r\n'), time.sleep(0.4)))
+    out = run(QUIT + '/load %s/watchfor.tf\n/addworld w 127.0.0.1 %d\n/connect w' % (lib, port))
+    check('a watchfor list runs nothing: ' + attack, not os.path.exists(mark), out)
+port = server(lambda c: (time.sleep(0.2), c.sendall(
+    b"Currently watching for: Bob O'Neil\r\nAl_2 X-ray\r\n\r\n"), time.sleep(0.4)))
+out = run(QUIT + '/load %s/watchfor.tf\n/def -F -hDISCONNECT l = /list -i watchfor_hl*\n'
+          '/addworld w 127.0.0.1 %d\n/connect w' % (lib, port))
+check('a real watchfor list works', b'](Bob|O' in out and b'|Al_2|X-' in out, out)
+
+# SSL
+has_ssl = b'ssl:1' in run('/echo ssl:$[features("ssl")]\n/quit -y'.replace(
+    '/echo', '/eval /echo'))
+if has_ssl and shutil.which('openssl'):
+    cert, key = os.path.join(here, 'c.pem'), os.path.join(here, 'k.pem')
+    subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2',
+                    '-subj', '/CN=localhost', '-keyout', key, '-out', cert],
+                   check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(cert, key)
+    heard = bytearray()
+
+    def chat(c):
+        while b'\n' not in heard:
+            heard.extend(c.recv(100))
+        c.sendall(rows)
+        time.sleep(1)       # the rows must not wait for the close
+        c.sendall(b'bye\r\n')
+    port = server(chat, context)
+    out = run(QUIT + '/def -F -hCONNECT c = /send hello\n'
+              '/def -t"row 02999*" r = /echo all before the close\n'
+              '/connect -x 127.0.0.1 %d' % port)
+    check('SSL connects', b'using cipher' in out, out)
+    check('SSL sends', bytes(heard) == b'hello\r\n', out)
+    check('SSL receives everything', out.count(b'row ') >= 3000 and
+          out.find(b'all before') < out.find(b'bye'), out)
+    port = server(lambda c: c.sendall(b'this is not SSL\r\n'))
+    out = run('/def -F -hCONFAIL bye = /repeat -0.2 1 /quit -y\n/connect -x 127.0.0.1 %d' % port)
+    check('a server without SSL fails', b'SSL' in out and b'failed' in out, out)
+
+print('%d failed' % failed)
+sys.exit(failed != 0)

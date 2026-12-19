@@ -46,6 +46,12 @@ if(QTFUGUE_BUILD_TESTS)
         execute_process(COMMAND ${TF_TEST_PYTHON} -c "import pyte, wcwidth"
             RESULT_VARIABLE TF_NO_PYTE OUTPUT_QUIET ERROR_QUIET)
     endif()
+    if(TF_TEST_PYTHON)
+        add_test(NAME tf_net COMMAND ${TF_TEST_PYTHON}
+            ${PROJECT_SOURCE_DIR}/tests/nettest.py $<TARGET_FILE:tf>
+            ${PROJECT_SOURCE_DIR}/tf-lib)
+        set_tests_properties(tf_net PROPERTIES TIMEOUT 300)
+    endif()
     if(TF_TEST_PYTHON AND NOT TF_NO_PYTE)
         foreach(mode visual line)
             add_test(NAME tf_${mode} COMMAND ${TF_TEST_PYTHON}
