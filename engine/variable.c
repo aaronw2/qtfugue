@@ -814,6 +814,8 @@ static int set_special_var(Var *var, Value *value, int funcflag,
         var->val.u.ival = valint(value);
         /* validate */
         if (var->val.u.ival < (var->val.type==TYPE_POS)) {
+	    /* the bad value must not affect how the message is printed */
+	    var->val.u.ival = oldval.u.ival;
             eprintf("%s must be an integer greater than or equal to %d",
                 var->val.name, (var->val.type == TYPE_POS));
 	    goto error;

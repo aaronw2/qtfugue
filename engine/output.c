@@ -637,6 +637,9 @@ static const char *parse_statusfield(StatusField *field, const char *s)
 	while (*++s == '-')
 	    field->rightjust = !field->rightjust;
 	field->width = strtoint(s, &s);
+	/* no screen is wider, and the sum of all widths must fit an int */
+	if (field->width > 9999) field->width = 9999;
+	if (field->width < -9999) field->width = -9999;
     }
 
     if (*s == ':') {
@@ -1088,8 +1091,8 @@ static int status_width(StatusField *field, int start)
 int handle_status_width_func(const char *name)
 {
     /* XXX need to be able to specify row */
-    StatusField *field;
-    field = (StatusField*)find_statusfield_by_name(-1, name)->datum;
+    ListEntry *node = find_statusfield_by_name(-1, name);
+    StatusField *field = node ? (StatusField*)node->datum : NULL;
     return field ? status_width(field, statusfield_column(field)) : 0;
 }
 
@@ -1498,6 +1501,7 @@ int wraplen(const char *str, int len, int indent)
     if (emulation == EMUL_RAW) return len;
 
     max = Wrap - indent;
+    if (max < 1) max = 1;	/* or our caller would never finish */
 
     for (visible = total = 0; total < len && visible < max; total++) {
 	if (str[total] == '\t')

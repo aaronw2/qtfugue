@@ -42,7 +42,11 @@ struct Value *handle_help_command(String *args, int offset)
     Stringstriptrail(args);
     Stringtrunc(indexfname, 0);
 
-    name = expand_filename(getvar("TFHELP"));
+    if (!(name = getvar("TFHELP")) || !*name) {
+	eprintf("TFHELP is not set");
+        return shareval(val_zero);
+    }
+    name = expand_filename(name);
     if ((helpfile = tfopen(name, "r")) == NULL) {
         operror(name);
         return shareval(val_zero);
@@ -64,6 +68,7 @@ struct Value *handle_help_command(String *args, int offset)
 
     name = (args->len - offset) ? args->data + offset : "summary";
 
+    buf0[0] = buf1[0] = buf2[0] = '\0';
     input = buf0;
     major_buffer = buf1;
     minor_buffer = buf2;

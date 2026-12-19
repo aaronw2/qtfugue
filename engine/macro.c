@@ -1775,7 +1775,7 @@ static void apply_attrs_of_match(
     int hooknum,	/* hook number */
     String *line)	/* line to which attributes are applied */
 {
-    RegInfo *old, *ri;
+    RegInfo *old = NULL, *ri;
 
     if (!hilite && !gag) return;
 

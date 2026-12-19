@@ -169,7 +169,7 @@ struct Value *handle_ps_command(String *args, int offset)
             oprintf("%5d %s r   %s %5s %S",
                 p->pid, nbuf, obuf, cbuf, p->cmd);
         } else {
-	    char disp;
+	    char disp = '?';
 	    switch (p->disp) {
 	    case DISP_ECHO: disp = 'e'; break;
 	    case DISP_SEND: disp = 's'; break;

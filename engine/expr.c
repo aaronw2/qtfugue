@@ -975,6 +975,8 @@ static Value *function_switch(const ExprFunc *func, int n, const char *parent)
                 case 'o':  tfout = NULL; return shareval(val_zero);
                 case 'e':  eprintf("tferr can not be closed.");
                            return newint(-1);
+                case 'a':  eprintf("tfalert can not be closed.");
+                           return newint(-1);
                 default:   break;
                 }
             }
@@ -1051,7 +1053,7 @@ static Value *function_switch(const ExprFunc *func, int n, const char *parent)
 	    Screen *screen;
             world = (n>=1 && *opdstd(1)) ? find_world(opdstd(1)) : xworld();
 	    screen = (virtscreen && world) ? world->screen : display_screen;
-	    return newint(screen->paused);
+	    return newint(screen ? screen->paused : 0);
 	  }
 
         case FN_moresize:
@@ -1252,7 +1254,11 @@ static Value *function_switch(const ExprFunc *func, int n, const char *parent)
         case FN_strrep:
             constr = opdstr(2);
             i = opdint(1);
-	    if (i < 0) i = 0;
+	    if (i < 0 || constr->len == 0) i = 0;
+	    if (i > 0 && i > (INT_MAX - 1) / constr->len) {
+		eprintf("result would be too long");
+		return shareval(val_blank);
+	    }
             for (Sstr2 = Stringnew(NULL, constr->len * i, 0); i > 0; i--)
                 SStringcat(Sstr2, constr);
             return newSstr(CS(Sstr2));
@@ -1286,8 +1292,7 @@ static Value *function_switch(const ExprFunc *func, int n, const char *parent)
 	if ((var) > (maxval)) { \
 	    (var) = (maxval); \
 	} else if ((var) < 0) { \
-	    (var) = (maxval) + (var); \
-	    if ((var) < 0) (var) = 0; \
+	    (var) = ((var) < -(maxval)) ? 0 : (maxval) + (var); \
 	} \
     } while (0)
 
