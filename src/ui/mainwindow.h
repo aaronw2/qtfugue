@@ -12,6 +12,7 @@
 #include "hotkeyedit.h"
 #include "tfstyle.h"
 
+#include <QElapsedTimer>
 #include <QHash>
 #include <QMainWindow>
 #include <QSet>
@@ -23,6 +24,7 @@ class QMenu;
 class QTabWidget;
 class QTimer;
 class QToolBar;
+class SoundPlayer;
 class SpellChecker;
 class TfrcFile;
 class WorldTab;
@@ -64,6 +66,8 @@ private:
     void rebuildConnectMenu();
     void sendScreenSize();
     void createMenus();
+    void createSoundMenu(QMenu *options);
+    void soundProblem(const QString &name, const QString &problem);
     void runCommand(const QString &command);	// a tf command in tf's own tab
     void applyHighlights();
     // tfrc: the .tfrc as the dialog read it (or as last saved)
@@ -130,6 +134,8 @@ private:
     QStringList m_worlds;			// defined worlds, in definition order
     HelpWindow *m_help = nullptr;	// made when first asked for
     QMenu *m_connectMenu = nullptr;
+    SoundPlayer *m_sound;
+    QHash<QString, QElapsedTimer> m_soundProblems;	// when each was last told
     SpellChecker *m_spell;	// one for all the tabs
     bool m_spellAsYouType = true;
     QAction *m_spellAsYouTypeAction = nullptr;

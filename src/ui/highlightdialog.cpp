@@ -138,6 +138,15 @@ HighlightDialog::HighlightDialog(const QList<HighlightRule> &rules, const QStrin
     for (const QString &w : worlds)
         if (w.compare(QLatin1String("default"), Qt::CaseInsensitive) != 0)
             m_world->addItem(w, w);
+    m_sound = new QComboBox;
+    m_sound->setObjectName(QStringLiteral("sound"));
+    m_sound->addItem(tr("None"), QString());
+    m_playSound = new QPushButton(tr("P&lay"));
+    m_playSound->setObjectName(QStringLiteral("playSound"));
+    m_playSound->setEnabled(false);
+    auto *soundRow = new QHBoxLayout;
+    soundRow->addWidget(m_sound, 1);
+    soundRow->addWidget(m_playSound);
     m_problem = new QLabel;
     m_problem->setObjectName(QStringLiteral("problem"));
     m_problem->setWordWrap(true);
@@ -175,6 +184,9 @@ HighlightDialog::HighlightDialog(const QList<HighlightRule> &rules, const QStrin
     form->addRow(tr("&Colour:"), m_fg);
     form->addRow(tr("Bac&kground:"), m_bg);
     form->addRow(QString(), style2);
+    auto *soundLabel = new QLabel(tr("&Sound:"));
+    soundLabel->setBuddy(m_sound);	// its key goes to the list
+    form->addRow(soundLabel, soundRow);
     form->addRow(tr("&World:"), m_world);
     form->addRow(tr("P&riority:"), m_priority);
     form->addRow(QString(), m_inTfrc);
@@ -217,6 +229,11 @@ HighlightDialog::HighlightDialog(const QList<HighlightRule> &rules, const QStrin
     connect(m_bg, &ColorButton::colorChanged, this, &HighlightDialog::editorChanged);
     connect(m_bold, &QCheckBox::toggled, this, &HighlightDialog::editorChanged);
     connect(m_underline, &QCheckBox::toggled, this, &HighlightDialog::editorChanged);
+    connect(m_sound, &QComboBox::currentIndexChanged, this, &HighlightDialog::editorChanged);
+    connect(m_playSound, &QPushButton::clicked, this, [this] {
+        if (m_play)
+            m_play(m_sound->currentData().toString());
+    });
     connect(m_world, &QComboBox::editTextChanged, this, &HighlightDialog::editorChanged);
     connect(m_priority, &QSpinBox::valueChanged, this, &HighlightDialog::editorChanged);
     connect(m_inTfrc, &QCheckBox::toggled, this, &HighlightDialog::editorChanged);
@@ -256,6 +273,18 @@ void HighlightDialog::setRules(const QList<HighlightRule> &rules)
         select(-1);
     else
         m_list->setCurrentRow(qBound(0, row, int(m_rules.size()) - 1));
+}
+
+void HighlightDialog::setSounds(const QStringList &sounds, const QString &note,
+                                std::function<void(const QString &)> play)
+{
+    m_loading = true;
+    for (const QString &s : sounds)
+        m_sound->addItem(s, s);
+    m_sound->setToolTip(note);
+    m_play = std::move(play);
+    m_loading = false;
+    loadEditor();
 }
 
 void HighlightDialog::refreshItem(int row)
@@ -323,6 +352,13 @@ void HighlightDialog::loadEditor()
     m_bg->setColor(r.background);
     m_bold->setChecked(r.bold);
     m_underline->setChecked(r.underline);
+    int sound = m_sound->findData(r.sound);
+    if (sound < 0) {	// not in the folder (any more): keep it
+        m_sound->addItem(r.sound, r.sound);
+        sound = m_sound->count() - 1;
+    }
+    m_sound->setCurrentIndex(sound);
+    m_playSound->setEnabled(m_play && !r.sound.isEmpty());
     m_priority->setValue(r.priority);
     m_inTfrc->setChecked(r.inTfrc);
     const int w = r.world.isEmpty() ? 0 : m_world->findData(r.world, Qt::UserRole, Qt::MatchFixedString);
@@ -346,6 +382,8 @@ void HighlightDialog::editorChanged()
     r.background = m_bg->color();
     r.bold = m_bold->isChecked();
     r.underline = m_underline->isChecked();
+    r.sound = m_sound->currentData().toString();
+    m_playSound->setEnabled(m_play && !r.sound.isEmpty());
     r.priority = m_priority->value();
     r.inTfrc = m_inTfrc->isChecked();
     const QString w = m_world->currentText().trimmed();

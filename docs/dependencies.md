@@ -18,6 +18,7 @@ fix a few things the first time.
 | Ninja | Optional (faster builds) | Package manager | Comes with Visual Studio | Homebrew |
 | Qt 6.4 or later: Core, Gui, Widgets, Network (and Test, for the tests) | Required | Package manager, or the Qt installer | The Qt installer | Homebrew, or the Qt installer |
 | zlib | Optional: compressed connections (MCCP) | Package manager | vcpkg | Part of macOS |
+| Qt Multimedia | Optional: sounds | Package manager | Qt installer | Homebrew (in `qt`) |
 | Hunspell 1.6 or later | Optional: spell checking | Package manager | vcpkg | Homebrew |
 | pkg-config | Optional: lets CMake find Hunspell | Usually there already | Not needed (vcpkg) | Homebrew (`pkgconf`) |
 | QtKeychain 0.13 or later, for Qt 6 | Optional: logins in the system's password manager | Package manager | Build it from source | Homebrew |
@@ -40,10 +41,10 @@ the optional libraries and an English dictionary:
 
 | Distribution | Command |
 |--------------|---------|
-| openSUSE | `sudo zypper install gcc-c++ cmake ninja qt6-base-devel zlib-devel hunspell-devel qtkeychain-qt6-devel myspell-en_US` |
-| Debian, Ubuntu | `sudo apt install g++ cmake ninja-build qt6-base-dev zlib1g-dev libhunspell-dev qt6keychain-dev hunspell-en-us` |
-| Fedora | `sudo dnf install gcc-c++ cmake ninja-build qt6-qtbase-devel zlib-devel hunspell-devel qtkeychain-qt6-devel hunspell-en-US` |
-| Arch | `sudo pacman -S gcc cmake ninja qt6-base zlib hunspell qtkeychain-qt6 hunspell-en_us` |
+| openSUSE | `sudo zypper install gcc-c++ cmake ninja qt6-base-devel qt6-multimedia-devel zlib-devel hunspell-devel qtkeychain-qt6-devel myspell-en_US` |
+| Debian, Ubuntu | `sudo apt install g++ cmake ninja-build qt6-base-dev qt6-multimedia-dev zlib1g-dev libhunspell-dev qt6keychain-dev hunspell-en-us` |
+| Fedora | `sudo dnf install gcc-c++ cmake ninja-build qt6-qtbase-devel qt6-qtmultimedia-devel zlib-devel hunspell-devel qtkeychain-qt6-devel hunspell-en-US` |
+| Arch | `sudo pacman -S gcc cmake ninja qt6-base qt6-multimedia zlib hunspell qtkeychain-qt6 hunspell-en_us` |
 
 - **Package names** are as of 2026. If one isn't found, search for it
   (`zypper se`, `apt search`, `dnf search`, `pacman -Ss`).
@@ -96,7 +97,7 @@ doesn't bundle it. Most PCs already have it.
 Install MSYS2 from <https://www.msys2.org/>. Then, in its *UCRT64* shell:
 
 ```sh
-pacman -S git mingw-w64-ucrt-x86_64-{gcc,cmake,ninja,qt6-base,zlib,hunspell,qtkeychain-qt6}
+pacman -S git mingw-w64-ucrt-x86_64-{gcc,cmake,ninja,qt6-base,qt6-multimedia,zlib,hunspell,qtkeychain-qt6}
 ./build.sh --test
 ```
 

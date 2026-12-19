@@ -23,12 +23,14 @@
 #include "ui/mainwindow.h"
 #include "ui/searchbar.h"
 #include "ui/tfstyle.h"
+#include "ui/soundplayer.h"
 #include "ui/worldtab.h"
 #include "ui/worldsdialog.h"
 #include "ui/macrosdialog.h"
 #include "core/commandmacro.h"
 #include "core/worlddef.h"
 
+#include <QSignalSpy>
 #include <QAction>
 #include <QComboBox>
 #include <QMenu>
@@ -78,6 +80,7 @@ private slots:
     void spelling();
     void sendUtf8();
     void hoverText();
+    void sounds();
     void worlds();
     void statusLine();
     void macros();
@@ -770,6 +773,96 @@ void TestGui::hoverText()
     }
     QToolTip::hideText();
     AppSettings().remove(QStringLiteral("window/hoverText"));
+}
+
+// /play, a highlight's sound, and the limits.  The files are silent.
+void TestGui::sounds()
+{
+    QTemporaryDir dir;
+    auto wav = [&](const QString &name) {
+        const int n = 800;	// 0.1 s of silence
+        QByteArray b("RIFF");
+        auto num = [&](quint32 v, int bytes) {
+            for (int i = 0; i < bytes; ++i)
+                b += char(v >> (8 * i));
+        };
+        num(36 + n * 2, 4);
+        b += "WAVEfmt ";
+        num(16, 4);
+        num(1, 2);
+        num(1, 2);
+        num(8000, 4);
+        num(16000, 4);
+        num(2, 2);
+        num(16, 2);
+        b += "data";
+        num(n * 2, 4);
+        b += QByteArray(n * 2, '\0');
+        QFile f(dir.filePath(name));
+        return f.open(QIODevice::WriteOnly) && f.write(b) == b.size();
+    };
+    QVERIFY(wav(QStringLiteral("page.wav")) && wav(QStringLiteral("b.wav")) && wav(QStringLiteral("bad%name.wav")));
+    AppSettings().setValue(QStringLiteral("sound/folder"), dir.path());
+    {
+        Engine engine;
+        MainWindow window(&engine);
+        window.show();
+        auto *player = window.findChild<SoundPlayer *>();
+        QVERIFY(player);
+        QCOMPARE(player->sounds(), QStringList({QStringLiteral("b.wav"), QStringLiteral("page.wav")}));
+        QSignalSpy started(player, &SoundPlayer::started);
+        emit engine.playSound(QStringLiteral("page.wav"), 100);
+        QCOMPARE(started.count(), 1);
+        emit engine.playSound(QStringLiteral("page.wav"), 100);	// at once again: left out
+        QCOMPARE(started.count(), 1);
+        // a missing file is told once
+        auto *tab = qobject_cast<WorldTab *>(window.findChild<QTabWidget *>()->widget(0));
+        emit engine.playSound(QStringLiteral("none.wav"), 100);
+        emit engine.playSound(QStringLiteral("none.wav"), 100);
+        QTRY_VERIFY(tab->output()->toPlainText().contains(QStringLiteral("There is no sound none.wav")));
+        QCOMPARE(tab->output()->toPlainText().count(QStringLiteral("none.wav")), 1);
+        QVERIFY(!player->play(QStringLiteral("../page.wav")).isEmpty());
+        // no flood
+        for (int i = 0; i < 3 * SoundPlayer::MaxStarts; ++i) {
+            const QString name = QStringLiteral("f%1.wav").arg(i);
+            QVERIFY(wav(name));
+            QVERIFY(player->play(name).isEmpty());
+        }
+        QCOMPARE(started.count(), int(SoundPlayer::MaxStarts));
+        QTest::qWait(500);	// they end, or have no device to play on
+    }
+    {
+        Engine engine;
+        MainWindow window(&engine);
+        auto *player = window.findChild<SoundPlayer *>();
+        QSignalSpy started(player, &SoundPlayer::started);
+        auto *mute = window.findChild<QAction *>(QStringLiteral("muteSounds"));
+        QCOMPARE(mute != nullptr, SoundPlayer::builtIn());
+        player->setMuted(true);
+        QVERIFY(player->play(QStringLiteral("page.wav")).isEmpty());
+        QCOMPARE(started.count(), 0);
+        player->setMuted(false);
+        QVERIFY(player->play(QStringLiteral("page.wav")).isEmpty());
+        QCOMPARE(started.count(), 1);
+    }
+    {
+        TfStyle style;
+        HighlightRule r;
+        r.pattern = QStringLiteral("Bob");
+        r.sound = QStringLiteral("gone.wav");
+        HighlightDialog dlg({r}, {}, &style);
+        QString heard;
+        dlg.setSounds({QStringLiteral("page.wav")}, QString(), [&](const QString &s) { heard = s; });
+        auto *sound = dlg.findChild<QComboBox *>(QStringLiteral("sound"));
+        QCOMPARE(sound->currentText(), QStringLiteral("gone.wav"));	// kept, though it's missing
+        QCOMPARE(dlg.rules().at(0).sound, QStringLiteral("gone.wav"));
+        sound->setCurrentIndex(sound->findData(QStringLiteral("page.wav")));
+        dlg.findChild<QPushButton *>(QStringLiteral("playSound"))->click();
+        QCOMPARE(heard, QStringLiteral("page.wav"));
+        QCOMPARE(dlg.rules().at(0).sound, QStringLiteral("page.wav"));
+        QVERIFY(dlg.rules().at(0).problem().isEmpty());	// a sound is enough
+    }
+    AppSettings().remove(QStringLiteral("sound"));
 }
 
 void TestGui::worlds()

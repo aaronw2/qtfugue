@@ -122,7 +122,7 @@ if (-not $Qt) {
 }
 if (-not $Qt -or -not (Test-Path (Join-Path $Qt 'lib\cmake\Qt6'))) {
     Fail ("Qt 6.4 or later for MSVC 64-bit is needed. Install it with the Qt online installer " +
-          "(https://www.qt.io/download-qt-installer-oss), choosing 'MSVC 2022 64-bit' under a " +
+          "(https://www.qt.io/download-qt-installer-oss), choosing 'MSVC 2022 64-bit' (and 'Qt Multimedia', for sounds) under a " +
           "Qt 6 version, then give its folder: .\build.ps1 -Qt C:\Qt\6.8.3\msvc2022_64")
 }
 Step "Qt: $Qt"

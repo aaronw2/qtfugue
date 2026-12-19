@@ -24,6 +24,7 @@ struct ParsedDef {
     QString name;
     QString rest;	// what follows the name
     int optionsEnd = 0;	// where the options end in the line
+    int nameEnd = 0;	// and the name
 };
 
 bool isSpace(QChar c)
@@ -95,6 +96,7 @@ bool parseDef(const QString &line, ParsedDef *def)
     def->optionsEnd = i;
     while (i < line.size() && !isSpace(line.at(i)) && line.at(i) != QLatin1Char('='))
         def->name += line.at(i++);
+    def->nameEnd = i;
     def->rest = line.mid(i).trimmed();
     return true;
 }
@@ -148,9 +150,17 @@ bool TfDef::parseHighlight(const QString &line, HighlightRule *rule)
     ParsedDef def;
     if (!parseDef(line, &def))
         return false;
-    if (!def.rest.isEmpty() && def.rest != QLatin1String("="))
-        return false;	// has a body: more than a highlight
     HighlightRule r;
+    if (!def.rest.isEmpty() && def.rest != QLatin1String("=")) {
+        // a body that plays a sound is the dialog's too; any other is more
+        // than a highlight
+        const QString body = def.rest.startsWith(QLatin1Char('=')) ? def.rest.mid(1).trimmed() : QString();
+        if (!body.startsWith(QLatin1String("/play ")))
+            return false;
+        r.sound = body.mid(6).trimmed();
+        if (!Highlights::isSoundName(r.sound))
+            return false;
+    }
     r.enabled = !def.disabled;
     bool trigger = false, regexp = false, attrs = false;
     for (const Option &o : std::as_const(def.options)) {
@@ -212,7 +222,7 @@ bool TfDef::parseHighlight(const QString &line, HighlightRule *rule)
             return false;
         }
     }
-    if (!trigger || !regexp || !attrs || r.pattern.isEmpty())
+    if (!trigger || !regexp || (!attrs && r.sound.isEmpty()) || r.pattern.isEmpty())
         return false;
     r.inTfrc = true;
     *rule = r;
@@ -221,6 +231,8 @@ bool TfDef::parseHighlight(const QString &line, HighlightRule *rule)
 
 static QString attrOption(const HighlightRule &r)
 {
+    if (!r.hasStyle())
+        return QString();	// only a sound
     return r.part == HighlightRule::WholeLine
         ? QStringLiteral("-a") + r.tfAttributes()
         : QStringLiteral("-P%1").arg(r.part) + r.tfAttributes();
@@ -230,17 +242,34 @@ QString TfDef::rewrite(const QString &line, const HighlightRule &r)
 {
     ParsedDef def;
     if (line.isEmpty() || !parseDef(line, &def)) {
-        QString out = QStringLiteral("/def -p%1 -F %2").arg(r.priority).arg(attrOption(r));
+        QString out = QStringLiteral("/def -p%1 -F").arg(r.priority);
+        if (!r.sound.isEmpty())
+            out += QStringLiteral(" -q");	// no "Trigger in world" message
+        if (r.hasStyle())
+            out += QLatin1Char(' ') + attrOption(r);
         if (!r.world.isEmpty())
             out += QStringLiteral(" -w") + r.world;
         out += QStringLiteral(" -mregexp -t") + Highlights::tfQuote(r.effectivePattern());
+        if (!r.sound.isEmpty())
+            out += QStringLiteral(" = /play ") + r.sound;
         return r.enabled ? out : QLatin1Char(';') + out;
     }
     // replace the values in place, from the end so positions hold
     QString out = line;
-    bool hasP = false, hasW = false;
-    for (const Option &o : std::as_const(def.options))
+    bool hasP = false, hasW = false, hasAttrs = false, hasQ = false;
+    for (const Option &o : std::as_const(def.options)) {
         hasW = hasW || o.letter == QLatin1Char('w');
+        hasQ = hasQ || o.letter == QLatin1Char('q');
+        hasAttrs = hasAttrs || o.letter == QLatin1Char('a') || o.letter == QLatin1Char('P');
+    }
+    HighlightRule old;
+    if (!parseHighlight(line, &old) || old.sound != r.sound) {
+        out.truncate(def.nameEnd);
+        while (!out.isEmpty() && isSpace(out.back()))
+            out.chop(1);
+        if (!r.sound.isEmpty())
+            out += QStringLiteral(" = /play ") + r.sound;
+    }
     for (int k = int(def.options.size()) - 1; k >= 0; --k) {
         const Option &o = def.options.at(k);
         QString text;
@@ -257,6 +286,10 @@ QString TfDef::rewrite(const QString &line, const HighlightRule &r)
             // a new -w goes just before -t
             if (!hasW && !r.world.isEmpty())
                 text = QStringLiteral("-w") + r.world + QLatin1Char(' ');
+            if (!hasAttrs && r.hasStyle())
+                text += attrOption(r) + QLatin1Char(' ');
+            if (!hasQ && !r.sound.isEmpty())
+                text += QStringLiteral("-q ");
             text += QStringLiteral("-t")
                 + Highlights::tfQuote(r.effectivePattern(),
                                       o.quote.isNull() ? QLatin1Char('\'') : o.quote);

@@ -58,6 +58,18 @@ if(QTFUGUE_SPELLING)
     endif()
 endif()
 
+# ---- Qt Multimedia, optional: sounds ----
+option(QTFUGUE_SOUNDS "Play sounds with Qt Multimedia, when it is found" ON)
+set(QTFUGUE_SOUND 0)
+if(QTFUGUE_SOUNDS)
+    find_package(Qt6Multimedia 6.4 QUIET)
+    if(TARGET Qt6::Multimedia)
+        set(QTFUGUE_SOUND 1)
+    else()
+        message(STATUS "Qt Multimedia not found: building without sounds (/play beeps)")
+    endif()
+endif()
+
 add_subdirectory(engine)
 
 # ---- the application ----
@@ -85,6 +97,7 @@ qt_add_library(qtfugue_app STATIC
     src/ui/inputformatsdialog.cpp src/ui/inputformatsdialog.h
     src/ui/mainwindow.cpp src/ui/mainwindow.h
     src/ui/searchbar.cpp src/ui/searchbar.h
+    src/ui/soundplayer.cpp src/ui/soundplayer.h
     src/ui/spelling.cpp src/ui/spelling.h
     src/ui/tfrceditor.cpp src/ui/tfrceditor.h
     src/ui/helpwindow.cpp src/ui/helpwindow.h
@@ -99,10 +112,14 @@ target_include_directories(qtfugue_app PUBLIC src)
 qt_add_resources(qtfugue_app "qtfugue_docs" PREFIX "/docs" BASE docs
     FILES docs/help.md docs/scripting.md)
 target_compile_definitions(qtfugue_app PUBLIC QTFUGUE_VERSION="${PROJECT_VERSION}"
-    QTFUGUE_HUNSPELL=${QTFUGUE_HUNSPELL} QTFUGUE_KEYCHAIN=${QTFUGUE_KEYCHAIN})
+    QTFUGUE_HUNSPELL=${QTFUGUE_HUNSPELL} QTFUGUE_KEYCHAIN=${QTFUGUE_KEYCHAIN}
+    QTFUGUE_SOUND=${QTFUGUE_SOUND})
 target_link_libraries(qtfugue_app PUBLIC tfengine Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Network)
 if(QTFUGUE_HUNSPELL)
     target_link_libraries(qtfugue_app PRIVATE ${QTFUGUE_HUNSPELL_TARGET})
+endif()
+if(QTFUGUE_SOUND)
+    target_link_libraries(qtfugue_app PRIVATE Qt6::Multimedia)
 endif()
 if(QTFUGUE_KEYCHAIN)
     target_link_libraries(qtfugue_app PRIVATE Qt6Keychain::Qt6Keychain)

@@ -49,6 +49,13 @@ QString Highlights::tfQuote(const QString &s, QChar quote)
     return out;
 }
 
+bool Highlights::isSoundName(const QString &name)
+{
+    static const QRegularExpression re(QStringLiteral(
+        "\\A[A-Za-z0-9_][A-Za-z0-9 _.,()+'-]*\\.(?i:wav|mp3|ogg|oga|opus|flac|m4a|aiff?)\\z"));
+    return name.size() <= 200 && re.match(name).hasMatch();
+}
+
 QString Highlights::macroPrefix()
 {
     return QStringLiteral("qtfugue_hl_");
@@ -136,8 +143,10 @@ QString HighlightRule::problem() const
             .arg(re.patternErrorOffset() + 1);
     if (part > re.captureCount())
         return QObject::tr("The pattern has no group %1.").arg(part);
-    if (!hasStyle())
-        return QObject::tr("Choose a colour, bold or underline.");
+    if (!hasStyle() && sound.isEmpty())
+        return QObject::tr("Choose a colour, bold, underline or a sound.");
+    if (!sound.isEmpty() && !Highlights::isSoundName(sound))
+        return QObject::tr("The sound's name can have only letters, digits, spaces and _.,()+'- in it.");
     if (world.contains(QRegularExpression(QStringLiteral("[\\s'\"\\\\]"))))
         return QObject::tr("A world name can't contain spaces, quotes or backslashes.");
     return QString();
@@ -169,7 +178,7 @@ bool HighlightRule::sameRule(const HighlightRule &o) const
     return enabled == o.enabled && pattern == o.pattern && caseInsensitive == o.caseInsensitive
         && part == o.part && foreground == o.foreground && background == o.background
         && bold == o.bold && underline == o.underline && world == o.world
-        && priority == o.priority;
+        && priority == o.priority && sound == o.sound;
 }
 
 bool HighlightRule::operator==(const HighlightRule &o) const
@@ -188,7 +197,9 @@ QStringList Highlights::tfCommands(const QList<HighlightRule> &rules)
             continue;
         // -F: fall through, so the user's own triggers still run
         QString def = QStringLiteral("/def -p%1 -F -q").arg(r.priority);
-        if (r.part == HighlightRule::WholeLine)
+        if (!r.hasStyle())
+            ;	// only a sound
+        else if (r.part == HighlightRule::WholeLine)
             def += QStringLiteral(" -a") + r.tfAttributes();
         else
             def += QStringLiteral(" -P%1").arg(r.part) + r.tfAttributes();
@@ -196,6 +207,8 @@ QStringList Highlights::tfCommands(const QList<HighlightRule> &rules)
             def += QStringLiteral(" -w") + r.world;
         def += QStringLiteral(" -mregexp -t") + tfQuote(r.effectivePattern());
         def += QLatin1Char(' ') + macroPrefix() + QString::number(i + 1);
+        if (!r.sound.isEmpty())
+            def += QStringLiteral(" = /play ") + r.sound;
         cmds << def;
     }
     return cmds;
@@ -217,6 +230,7 @@ QList<HighlightRule> Highlights::load(QSettings &s)
         r.bold = s.value(QStringLiteral("bold"), false).toBool();
         r.underline = s.value(QStringLiteral("underline"), false).toBool();
         r.world = s.value(QStringLiteral("world")).toString();
+        r.sound = s.value(QStringLiteral("sound")).toString();
         r.priority = s.value(QStringLiteral("priority"), 10).toInt();
         rules << r;
     }
@@ -245,6 +259,8 @@ void Highlights::save(QSettings &s, const QList<HighlightRule> &rules)
         s.setValue(QStringLiteral("bold"), r.bold);
         s.setValue(QStringLiteral("underline"), r.underline);
         s.setValue(QStringLiteral("world"), r.world);
+        if (!r.sound.isEmpty())
+            s.setValue(QStringLiteral("sound"), r.sound);
     }
     s.endArray();
 }

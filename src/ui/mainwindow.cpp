@@ -7,6 +7,7 @@
 #include "helpwindow.h"
 #include "highlightdialog.h"
 #include "inputformatsdialog.h"
+#include "soundplayer.h"
 #include "spelling.h"
 #include "tfrceditor.h"
 #include "watchfordialog.h"
@@ -18,6 +19,8 @@
 #include "core/tfrc.h"
 #include "worldtab.h"
 
+#include <QUrl>
+#include <QDesktopServices>
 #include <QAction>
 #include <QActionGroup>
 #include <QApplication>
@@ -94,6 +97,7 @@ MainWindow::MainWindow(Engine *engine, QWidget *parent)
     }
     startWorlds();
     applyStatusStyle();
+    m_sound = new SoundPlayer(this);
     m_spell = new SpellChecker(this);
     if (SpellChecker::builtIn())
         m_spell->load(AppSettings().value(QStringLiteral("spelling/language")).toString());
@@ -124,6 +128,10 @@ MainWindow::MainWindow(Engine *engine, QWidget *parent)
     connect(m_engine, &Engine::promptChanged, this, &MainWindow::onPrompt);
     connect(m_engine, &Engine::worldEvent, this, &MainWindow::onWorldEvent);
     connect(m_engine, &Engine::bell, this, [] { QApplication::beep(); });
+    connect(m_engine, &Engine::playSound, this, [this](const QString &name, int percent) {
+        soundProblem(name, m_sound->play(name, percent));
+    });
+    connect(m_engine, &Engine::stopSounds, m_sound, &SoundPlayer::stop);
     connect(m_engine, &Engine::shellRunning, this, [this](bool running) {
         m_shellRunning = running;
         updateMacroActions();
@@ -294,6 +302,9 @@ void MainWindow::createMenus()
         setHoverText(on);
         AppSettings().setValue(QStringLiteral("window/hoverText"), on);
     });
+    // sounds, when QtFugue was built with Qt Multimedia
+    if (SoundPlayer::builtIn())
+        createSoundMenu(options);
     // spelling, when QtFugue was built with Hunspell
     if (SpellChecker::builtIn()) {
         options->addSeparator();
@@ -761,6 +772,66 @@ void MainWindow::restoreSession()
         m_tabs->setCurrentWidget(tab);
 }
 
+// ---- sounds ----
+
+void MainWindow::createSoundMenu(QMenu *options)
+{
+    options->addSeparator();
+    QMenu *menu = options->addMenu(tr("Soun&ds"));
+    menu->setObjectName(QStringLiteral("soundMenu"));
+    QAction *mute = menu->addAction(tr("&Mute"));
+    mute->setObjectName(QStringLiteral("muteSounds"));
+    mute->setCheckable(true);
+    mute->setChecked(m_sound->muted());
+    connect(mute, &QAction::toggled, m_sound, &SoundPlayer::setMuted);
+    QAction *background = menu->addAction(tr("&Only When QtFugue Isn't the Active Window"));
+    background->setObjectName(QStringLiteral("soundsInBackground"));
+    background->setCheckable(true);
+    background->setChecked(m_sound->onlyInBackground());
+    connect(background, &QAction::toggled, m_sound, &SoundPlayer::setOnlyInBackground);
+    QMenu *volume = menu->addMenu(tr("&Volume"));
+    auto *group = new QActionGroup(volume);
+    for (int v : {100, 75, 50, 25}) {
+        QAction *a = volume->addAction(tr("%1%").arg(v));
+        a->setCheckable(true);
+        a->setChecked(m_sound->volume() == v);
+        group->addAction(a);
+        connect(a, &QAction::triggered, this, [this, v] { m_sound->setVolume(v); });
+    }
+    menu->addSeparator();
+    QAction *open = menu->addAction(tr("Open Sounds &Folder"));
+    open->setObjectName(QStringLiteral("openSoundsFolder"));
+    connect(open, &QAction::triggered, this, [this] {
+        QDir().mkpath(m_sound->folder());
+        if (!QDesktopServices::openUrl(QUrl::fromLocalFile(m_sound->folder())))
+            QMessageBox::warning(this, tr("Sounds"),
+                                 tr("Couldn't open %1.").arg(QDir::toNativeSeparators(m_sound->folder())));
+    });
+    QAction *choose = menu->addAction(tr("&Choose Sounds Folder..."));
+    choose->setObjectName(QStringLiteral("chooseSoundsFolder"));
+    connect(choose, &QAction::triggered, this, [this] {
+        const QString dir = QFileDialog::getExistingDirectory(this, tr("Sounds Folder"), m_sound->folder());
+        if (!dir.isEmpty())
+            m_sound->setFolder(dir);
+    });
+}
+
+// Says in tf's tab why a sound can't be played; a trigger may ask for it
+// often, so once a minute for each.
+void MainWindow::soundProblem(const QString &name, const QString &problem)
+{
+    if (problem.isEmpty())
+        return;
+    QElapsedTimer &said = m_soundProblems[name];
+    if (said.isValid() && said.elapsed() < 60000)
+        return;
+    said.start();
+    StyledLine line;
+    line.text = (QStringLiteral("% ") + problem).toUtf8();
+    m_console->appendLine(line, false);
+    markActivity(m_console);
+}
+
 void MainWindow::applyHighlights()
 {
     const QStringList cmds = Highlights::tfCommands(m_rules);
@@ -775,6 +846,13 @@ void MainWindow::editHighlights()
     tfrc.setSaveTo(m_tfrcSaveTo);
     HighlightDialog dlg(tfrc.highlights() + m_rules, m_worlds, &m_style,
                         tfrc.exists() ? tfrc.savePath() : QString(), this);
+    dlg.setSounds(m_sound->sounds(),
+                  tr("Sound files in %1").arg(QDir::toNativeSeparators(m_sound->folder())),
+                  [this](const QString &name) {
+                      const QString problem = m_sound->preview(name);
+                      if (!problem.isEmpty())
+                          QMessageBox::warning(QApplication::activeWindow(), tr("Sounds"), problem);
+                  });
     dlg.setApplier([this, &dlg, &tfrc](const QList<HighlightRule> &rules) {
         QList<HighlightRule> saved;
         if (!saveHighlights(&tfrc, rules, &saved))

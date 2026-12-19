@@ -29,6 +29,7 @@ Windows and macOS.
 - **Links**: web addresses in the output open in your browser.
 - **Spell checking** in the input box with Hunspell, with a choice of
   dictionary.
+- **Sounds** when a highlight matches, or from scripts with `/play`.
 - **Macros**: commands sent one at a time, a pause apart, that stop when
   a word you choose (a friend's name, say) shows up in the output.
 - **tf's status line** under the tabs: the world, activity, the clock, and
@@ -72,9 +73,9 @@ The packages, by system:
 
 | System        | Command |
 |---------------|---------|
-| openSUSE      | `sudo zypper install cmake ninja gcc-c++ qt6-base-devel zlib-devel hunspell-devel qtkeychain-qt6-devel myspell-en_US` |
-| Debian/Ubuntu | `sudo apt install cmake ninja-build g++ qt6-base-dev zlib1g-dev libhunspell-dev qt6keychain-dev hunspell-en-us` |
-| Fedora        | `sudo dnf install cmake ninja-build gcc-c++ qt6-qtbase-devel zlib-devel hunspell-devel qtkeychain-qt6-devel hunspell-en-US` |
+| openSUSE      | `sudo zypper install cmake ninja gcc-c++ qt6-base-devel qt6-multimedia-devel zlib-devel hunspell-devel qtkeychain-qt6-devel myspell-en_US` |
+| Debian/Ubuntu | `sudo apt install cmake ninja-build g++ qt6-base-dev qt6-multimedia-dev zlib1g-dev libhunspell-dev qt6keychain-dev hunspell-en-us` |
+| Fedora        | `sudo dnf install cmake ninja-build gcc-c++ qt6-qtbase-devel qt6-qtmultimedia-devel zlib-devel hunspell-devel qtkeychain-qt6-devel hunspell-en-US` |
 | macOS         | `xcode-select --install`, then `brew install cmake ninja pkgconf qt hunspell qtkeychain` |
 
 The last package on each Linux line is an English dictionary. Install
@@ -140,7 +141,7 @@ below) and put them in the `dictionaries` folder next to `qtfugue.exe`, or
 in `%APPDATA%\QtFugue\QtFugue\dictionaries`.
 
 **MSYS2 (MinGW-w64)** should also work. Install
-`mingw-w64-ucrt-x86_64-{cmake,ninja,gcc,qt6-base,zlib,hunspell}` and
+`mingw-w64-ucrt-x86_64-{cmake,ninja,gcc,qt6-base,qt6-multimedia,zlib,hunspell}` and
 run `./build.sh` from the UCRT64 shell. This hasn't been tried either.
 
 ### Build options
@@ -151,17 +152,19 @@ Pass these to CMake, or after `--` to either script:
 |----------------------------|---------|------|
 | `-DQTFUGUE_BUILD_TESTS=OFF`| ON      | Skip building the tests (they need Qt's Test module) |
 | `-DQTFUGUE_SPELLING=OFF`   | ON      | Build without spell checking, even if Hunspell is found |
+| `-DQTFUGUE_SOUNDS=OFF`     | ON      | Build without sounds, even if Qt Multimedia is found |
 | `-DQTFUGUE_PASSWORD_MANAGER=OFF` | ON | Build without the password manager, even if QtKeychain is found |
 
-zlib, Hunspell and QtKeychain are optional. When CMake doesn't find one,
-QtFugue is built without MCCP compression, spell checking or the password
-manager, and CMake says so.
+zlib, Hunspell, Qt Multimedia and QtKeychain are optional. When CMake
+doesn't find one, QtFugue is built without MCCP compression, spell checking,
+sounds or the password manager, and CMake says so.
 
 ## Libraries and where to get them
 
 [docs/dependencies.md](docs/dependencies.md) lists everything to download
 or install for each platform (Linux, Windows and macOS): the compiler and
-tools, Qt, the optional libraries (zlib, Hunspell, QtKeychain),
+tools, Qt, the optional libraries (zlib, Hunspell, Qt Multimedia,
+QtKeychain),
 dictionaries, and what a Windows PC or Mac needs to run the result.
 
 ## Tests

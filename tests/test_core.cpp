@@ -165,6 +165,26 @@ void TestCore::ruleCommands()
                                         "-t'(?-i)^(\\S+) pages, ' qtfugue_hl_1"));
     QCOMPARE(cmds.at(2), QStringLiteral("/def -p3 -F -q -aCrgb530,Cbggray0 -walpha -mregexp "
                                         "-t'dragon' qtfugue_hl_2"));
+
+    // sounds, with a colour and alone
+    a.sound = QStringLiteral("my page.wav");
+    QCOMPARE(Highlights::tfCommands({a}).at(1),
+             QStringLiteral("/def -p5 -F -q -P1BCbrightblue -mregexp "
+                            "-t'(?-i)^(\\S+) pages, ' qtfugue_hl_1 = /play my page.wav"));
+    HighlightRule only;
+    only.pattern = QStringLiteral("Bob");
+    only.sound = QStringLiteral("a.ogg");
+    QCOMPARE(Highlights::tfCommands({only}).at(1),
+             QStringLiteral("/def -p10 -F -q -mregexp -t'Bob' qtfugue_hl_1 = /play a.ogg"));
+    const QStringList no{QString(), QStringLiteral("a"), QStringLiteral(".a.wav"), QStringLiteral("-s.wav"),
+                         QStringLiteral("../a.wav"), QStringLiteral("a/b.wav"), QStringLiteral("a\\b.wav"),
+                         QStringLiteral("a%;sh x.wav"), QStringLiteral("$(x).wav"), QStringLiteral("a.wav\n"),
+                         QStringLiteral("a.m3u"), QStringLiteral("c:a.wav"), QStringLiteral("http://x/a.wav")};
+    for (const QString &n : no) {
+        QVERIFY2(!Highlights::isSoundName(n), qPrintable(n));
+        only.sound = n;
+        QCOMPARE(Highlights::tfCommands({only}).size(), 1);	// not defined
+    }
 }
 
 void TestCore::ruleProblems()
@@ -284,6 +304,23 @@ void TestCore::rewriteTfrcLine()
     // the trigger as tf holds it, removed exactly
     QCOMPARE(TfDef::purgeCommand(cinfo),
              QStringLiteral("/purge -msimple -p2 -F -t'\\<\\S+ cinfo\\'s you\\>'"));
+    // a sound added, changed and removed
+    QVERIFY(TfDef::parseHighlight(cinfo, &r));
+    r.sound = QStringLiteral("page.wav");
+    const QString loud = TfDef::rewrite(cinfo, r);
+    QCOMPARE(loud, QStringLiteral("/def -p2 -F -P0Cmagenta -mregexp -q -t'\\<\\S+ cinfo\\'s you\\>' = /play page.wav"));
+    QVERIFY(TfDef::parseHighlight(loud, &r));
+    QCOMPARE(r.sound, QStringLiteral("page.wav"));
+    QCOMPARE(TfDef::rewrite(loud, r), loud);
+    r.bold = false;
+    r.foreground = -1;	// only the sound is left
+    const QString quiet = TfDef::rewrite(loud, r);
+    QCOMPARE(quiet, QStringLiteral("/def -p2 -F -mregexp -q -t'\\<\\S+ cinfo\\'s you\\>' = /play page.wav"));
+    QVERIFY(TfDef::parseHighlight(quiet, &r));
+    r.foreground = 1;
+    r.sound.clear();
+    QCOMPARE(TfDef::rewrite(quiet, r), QStringLiteral("/def -p2 -F -mregexp -q -P0Cred -t'\\<\\S+ cinfo\\'s you\\>'"));
+    QVERIFY(!TfDef::parseHighlight(QStringLiteral("/def -mregexp -t'x' -P0Cred = /play a.wav%; /sh x"), &r));
     // a new rule
     HighlightRule n;
     n.pattern = QStringLiteral("Bob");
@@ -569,6 +606,7 @@ void TestCore::rulesSaved()
     r.foreground = 200;
     r.part = 3;
     r.world = QStringLiteral("beta");
+    r.sound = QStringLiteral("ding.wav");
     {
         AppSettings s;
         Highlights::save(s, {r, r});

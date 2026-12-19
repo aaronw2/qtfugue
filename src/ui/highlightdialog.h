@@ -36,6 +36,11 @@ public:
     // after Apply: the rules as saved (the .tfrc's lines may have moved)
     void setRules(const QList<HighlightRule> &rules);
 
+    // The sounds a rule can play, a note about where they are, and how to
+    // hear one
+    void setSounds(const QStringList &sounds, const QString &note,
+                   std::function<void(const QString &)> play);
+
     // Saves and applies the rules (Apply and OK); returns false, keeping
     // the dialog open, when it couldn't.
     void setApplier(std::function<bool(const QList<HighlightRule> &)> apply) { m_apply = std::move(apply); }
@@ -70,6 +75,9 @@ private:
     ColorButton *m_fg, *m_bg;
     QCheckBox *m_bold, *m_underline;
     QComboBox *m_world;
+    QComboBox *m_sound;
+    QPushButton *m_playSound;
+    std::function<void(const QString &)> m_play;
     QLabel *m_problem;
     QPlainTextEdit *m_sample;
     QLabel *m_matches;
