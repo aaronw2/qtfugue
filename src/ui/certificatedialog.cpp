@@ -7,7 +7,6 @@
 
 #include <QCoreApplication>
 #include <QEventLoop>
-#include <QLocale>
 #include <QMessageBox>
 #include <QProgressDialog>
 #include <QPushButton>
@@ -36,9 +35,8 @@ static QString describe(const QSslCertificate &c)
     QString digits = CertificateCheck::fingerprint(c).toUpper();
     for (qsizetype i = digits.size() - 2; i > 0; i -= 2)
         digits.insert(i, i == 32 ? QStringLiteral("<br>") : QStringLiteral(":"));
-    const QLocale locale;
     auto row = [](const QString &label, const QString &value) {
-        return QStringLiteral("<tr><td>%1&nbsp;</td><td>%2</td></tr>").arg(label, value);
+        return QStringLiteral("<tr><td style=\"white-space: nowrap\">%1&nbsp;</td><td>%2</td></tr>").arg(label, value);
     };
     return QStringLiteral("<table>")
            + row(tr("Issued to:"), name(c.subjectInfo(QSslCertificate::CommonName),
@@ -47,8 +45,8 @@ static QString describe(const QSslCertificate &c)
                                        ? tr("itself (self-signed)")
                                        : name(c.issuerInfo(QSslCertificate::CommonName),
                                               c.issuerInfo(QSslCertificate::Organization)))
-           + row(tr("Valid:"), tr("%1 to %2").arg(locale.toString(c.effectiveDate().date(), QLocale::ShortFormat),
-                                                  locale.toString(c.expiryDate().date(), QLocale::ShortFormat)))
+           + row(tr("Valid:"), tr("%1 to %2").arg(c.effectiveDate().date().toString(Qt::ISODate),
+                                                  c.expiryDate().date().toString(Qt::ISODate)))
            + row(tr("SHA-256:"), digits) + QStringLiteral("</table>");
 }
 
