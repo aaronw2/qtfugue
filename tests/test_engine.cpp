@@ -841,7 +841,8 @@ void TestEngine::session()
             {QStringLiteral("badzlib"), compress + QByteArray("not compressed ").repeated(50)},
             {QStringLiteral("rudeoffers"), (offer + "some text ").repeated(400)},
             {QStringLiteral("rudeasks"), (ask + "abc").repeated(400)},
-            {QStringLiteral("longline"), QByteArray(3000000, 'x') + "\r\nafter the long line\r\n"},
+            // a trigger as "(\\S+) pages, " would start again from each of these
+            {QStringLiteral("longline"), QByteArray(3000000, 'p') + "\r\nafter the long line\r\n"},
         };
         QTcpServer rude;
         QVERIFY(rude.listen(QHostAddress::LocalHost));

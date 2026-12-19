@@ -1537,6 +1537,11 @@ int do_hook(int hooknum, const char *fmt, const char *argfmt, ...)
     return ran;
 }
 
+/* Triggers and hooks with a glob or regexp aren't tried on longer text.  Many
+ * ordinary patterns, as "([^ ]+) pages", take time that grows with the square
+ * of a word's length: a server could hang tf with one line of some megabytes. */
+#define MAX_MATCH_TEXT	8192
+
 /* Find and run one or more matches for a hook or trig.
  * text is text to be matched; if NULL, *linep is used.
  * If %Pn subs are to be allowed, text should be NULL.
@@ -1638,7 +1643,10 @@ int find_and_run_matches(String *text, int hooknum, String **linep,
             if (!expr_condition) continue;
         }
         pattern = hooknum>=0 ? &macro->hargs : &macro->trig;
-        if ((hooknum>=0 && !macro->hargs.str) || patmatch(pattern, CS(text), NULL))
+        if ((hooknum>=0 && !macro->hargs.str) ||
+	    (!(text->len > MAX_MATCH_TEXT && (pattern->mflag == MATCH_REGEXP ||
+		pattern->mflag == MATCH_GLOB)) &&
+	    patmatch(pattern, CS(text), NULL)))
 	{
 	    if (exec_list_long == 0) {
 		if (macro->fallthru) {

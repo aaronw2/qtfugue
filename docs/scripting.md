@@ -380,6 +380,10 @@ with one `\`.
 The pattern boxes in QtFugue's Highlights and Macros dialogs take regular
 expressions too, without the quotes and the doubled `\\`.
 
+Glob and regexp patterns aren't tried on lines longer than 8192 bytes, so that
+a server can't hang QtFugue with an enormous line. Simple and substr patterns
+are.
+
 ## Colours and styles
 
 Attributes are letters after `-a`, or after the part in `-P`:
