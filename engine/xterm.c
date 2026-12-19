@@ -199,6 +199,14 @@ attr_t xterm_decode(const char *s, int len, attr_t attrs, int colors,
 	    if (c == 0x1b) {
 		FLUSH();
 		state = ESCAPE;
+	    } else if ((sink->csi8 && c == 0x9b) ||
+		(!sink->csi8 && c == 0xc2 && i + 1 < len &&
+		(unsigned char)s[i+1] == 0x9b))
+	    {
+		FLUSH();
+		if (c == 0xc2) i++;
+		csi_start(&csi);
+		state = CSI_PARAM;
 	    } else if (c < 0x20 || c == 0x7f) {
 		FLUSH();
 		if (c == '\b' || c == '\a' || c == '\t')

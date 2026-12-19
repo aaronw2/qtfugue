@@ -22,7 +22,11 @@ struct feature {
 #define mapchar(c)    ((c) ? (c) & 0xFF : 0x80)
 #define unmapchar(c)  ((char)(((c) == (char)0x80) ? 0x0 : (c)))
 
-/* Map character into set allowed by locale */
+#define utf8mode 1	/* QtFugue's text is always UTF-8 */
+
+/* Whether c can be part of text to show: printable in the locale, or
+ * with UTF-8, a byte of a multibyte character. */
+#define is_text(c)  (is_print(c) || (utf8mode && ((c) & 0x80)))
 
 /* Note STRNDUP works only if src[len] == '\0', ie. len == strlen(src) */
 #define STRNDUP(src, len) \

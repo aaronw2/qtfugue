@@ -869,7 +869,7 @@ struct Decoded {
 Decoded xterm(const QByteArray &in, quint64 attrs = 0, int colors = 1)
 {
     Decoded d;
-    XtermSink sink;
+    XtermSink sink = {};
     sink.ctx = &d;
     sink.text = [](void *ctx, const char *s, int len, attr_t a) {
         auto *d = static_cast<Decoded *>(ctx);
@@ -889,6 +889,9 @@ void TestCore::xtermText()
     const Decoded d = xterm("caf\xc3\xa9 \xc3\x9b!");
     QCOMPARE(d.text, QByteArray("caf\xc3\xa9 \xc3\x9b!"));
     QCOMPARE(d.end, 0u);
+    // ... but the character U+009B is
+    QCOMPARE(xterm("c1 \xc2\x9b" "31mred").text, QByteArray("c1 red"));
+    QCOMPARE(xterm("c1 \xc2\x9b" "31mred").end, F_FGCOLOR | fgcolor2attr(1));
     // DEL is dropped; text after an escape keeps its place
     QCOMPARE(xterm("a\x7f" "b\x1b[1mc").text, QByteArray("abc"));
 }

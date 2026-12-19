@@ -792,6 +792,10 @@ void TestEngine::session()
             QStringLiteral("/set sigfigs=700"),
             QStringLiteral("/eval /echo digits $[strlen(1e-300 / 3) > 600]"),
             QStringLiteral("/set sigfigs=15"),
+            // only an attribute in the upper 32 bits differs
+            QStringLiteral("/eval /echo same $[strcmpattr(decode_attr(\"a\", \"i\"), \"a\") == 0]"),
+            // a server's backspace takes a whole character
+            QStringLiteral("/eval /echo back [$[decode_ansi(strcat(\"caf\u00e9\", char(8), \"x\"))]]"),
             // these never finished
             QStringLiteral("/eval /echo repeated [$[strrep(\"\", 9223372036854775807)]]"),
             QStringLiteral("/eval /echo toolong [$[strrep(\"ab\", 4611686018427387904)]]"),
@@ -808,6 +812,8 @@ void TestEngine::session()
         QVERIFY(waitForLine(none, QStringLiteral("glob [0]")));
         QVERIFY(waitForLine(none, QStringLiteral("closed -1 1")));
         QVERIFY(waitForLine(none, QStringLiteral("digits 1")));
+        QVERIFY(waitForLine(none, QStringLiteral("same 0")));
+        QVERIFY(waitForLine(none, QStringLiteral("back [cafx]")));
         QVERIFY(waitForLine(none, QStringLiteral("repeated []")));
         QVERIFY(waitForLine(none, QStringLiteral("toolong []")));
         QVERIFY(waitForLine(none, QStringLiteral("wrapsize must be an integer")));

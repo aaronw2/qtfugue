@@ -6,9 +6,9 @@
 /* Decoding a server's text as xterm reads it, for a scrolling window of
  * lines: SGR (colours and styles, xterm's 256 colours and 24-bit colour)
  * becomes tf attributes; every other control sequence, string (OSC, DCS,
- * SOS, PM, APC) and escape is recognised and dropped whole.  Text is
- * UTF-8 (or Latin-1), so bytes 0x80-0x9f are text, never C1 controls,
- * as in xterm's UTF-8 mode.
+ * SOS, PM, APC) and escape is recognised and dropped whole.  As in xterm's
+ * UTF-8 mode, the character U+009B is CSI (the same as ESC [), and the
+ * other bytes 0x80-0x9f are text.
  *
  * This file uses no tf globals: the tests call it directly. */
 
@@ -27,6 +27,7 @@ typedef struct XtermSink {
     void (*text)(void *ctx, const char *s, int len, attr_t attrs);
     /* a control that matters to a line: '\b', '\a' or '\t' */
     void (*control)(void *ctx, char c, attr_t attrs);
+    int csi8;	/* text isn't UTF-8: the byte 0x9b is CSI */
 } XtermSink;
 
 /* Decodes len bytes of s, starting with attrs; returns the attributes at

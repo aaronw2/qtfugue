@@ -16,6 +16,7 @@
 #include "output.h"
 #include "attr.h"
 #include "xterm.h"
+#include "utf8.h"
 #include "variable.h"
 #include "parse.h"	/* valstd() */
 
@@ -487,7 +488,12 @@ static void decode_text(void *ctx, const char *s, int len, attr_t attrs)
 {
     DecodeState *st = ctx;
     int orig_len = st->dst->len;
-    Stringfncat(st->dst, s, len);
+    if (utf8mode) {
+	Stringfncat(st->dst, s, len);
+    } else {
+	for ( ; len > 0; s++, len--)
+	    if (is_text(*s)) Stringadd(st->dst, *s);
+    }
     set_attr(st->dst, orig_len, &st->starting_attrs, attrs);
 }
 
@@ -497,15 +503,17 @@ static void decode_control(void *ctx, char c, attr_t attrs)
     String *dst = st->dst;
     if (c == '\t') {
 	int orig_len = dst->len;
-	if (expand_tabs)
-	    Stringnadd(dst, ' ', tabsize - dst->len % tabsize);
-	else
+	if (expand_tabs) {
+	    int col = utf8mode ? u8_width(dst->data, dst->len) : dst->len;
+	    Stringnadd(dst, ' ', tabsize - col % tabsize);
+	} else
 	    Stringadd(dst, c);
 	set_attr(dst, orig_len, &st->starting_attrs, attrs);
     } else if (c == '\b') {
 	/* bug: doesn't handle expanded tabs */
 	if (dst->len > 0)
-	    Stringtrunc(dst, dst->len - 1);
+	    Stringtrunc(dst, utf8mode ? u8_prev(dst->data, dst->len) :
+		dst->len - 1);
     } else if (c == '\a') {
 	dst->attrs |= F_BELL;
     }
@@ -532,6 +540,7 @@ String *decode_ansi(const char *s, attr_t attrs, int emul, attr_t *final_attrs)
     sink.ctx = &st;
     sink.text = decode_text;
     sink.control = decode_control;
+    sink.csi8 = !utf8mode;
 
     if (emul == EMUL_PRINT) {
 	const char *run;
