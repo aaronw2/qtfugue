@@ -1,7 +1,7 @@
 # QtFugue - TinyFugue's engine with a Qt user interface
 # SPDX-License-Identifier: GPL-3.0-or-later
 cmake_minimum_required(VERSION 3.16)
-project(QtFugue VERSION 0.1.0 DESCRIPTION "TinyFugue with a Qt interface"
+project(QtFugue VERSION 0.5.0 DESCRIPTION "TinyFugue with a Qt interface"
     LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)

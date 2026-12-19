@@ -266,6 +266,9 @@ struct Value *handle_version_command(String *args, int offset)
 {
     oprintf("%% %s.", version);
     oprintf("%% %s.", copyright);
+    /* after tf's own, and on one line: /ver takes what is between
+     * "version" and the last "% Copyright" */
+    oprintf("%% %s.  %s.", qtfugue_version, qtfugue_copyright);
     if (*contrib) oprintf("%% %s", contrib);
     if (*mods)    oprintf("%% %s", mods);
     if (*sysname) oprintf("%% Built for %s", sysname);

@@ -323,8 +323,9 @@ void MainWindow::createMenus()
             tr("<p><b>QtFugue %1</b></p>"
                "<p>TinyFugue's engine with a Qt interface, based on "
                "<a href=\"https://tinyfugue.sourceforge.net/\">TinyFugue</a> 5.0 beta 8.</p>"
-               "<p>TinyFugue is copyright 1993-2007 Ken Keys. "
-               "QtFugue is free software under the GNU General Public License, "
+               "<p>TinyFugue is copyright 1993-2007 Ken Keys.<br>"
+               "QtFugue is copyright 2026 Aaron Williams.</p>"
+               "<p>QtFugue is free software under the GNU General Public License, "
                "version 3 or later.</p>")
                 .arg(QApplication::applicationVersion()));
     });

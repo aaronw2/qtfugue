@@ -54,6 +54,10 @@ const char mods[] = "";
 const char copyright[] =
     "Copyright (C) 1993, 1994, 1995, 1996, 1997, 1998, 1999, 2002, 2003, 2004, 2005, 2006-2007 Ken Keys (kenkeys@users.sourceforge.net)";
 
+/* version[] stays TinyFugue's: scripts test it, with /ver and /vercmp. */
+const char qtfugue_version[] = "QtFugue version " QTFUGUE_VERSION;
+const char qtfugue_copyright[] = "Copyright (C) 2026 Aaron Williams";
+
 const char contrib[] =
     "";
 
@@ -72,8 +76,9 @@ int main(int argc, char *argv[])
     String *scratch;
 
     puts("");
-    puts(version);
+    printf("%s, based on %s\n", qtfugue_version, version);
     puts(copyright);
+    puts(qtfugue_copyright);
 
     while (--argc > 0 && (*++argv)[0] == '-') {
         if (!(*argv)[1]) { argc--; argv++; break; }
@@ -144,8 +149,9 @@ int main(int argc, char *argv[])
     init_attrs();			/* attr.c     */
     init_keyboard();			/* keyboard.c */
 
-    oputs(version);
+    oprintf("%s, based on %s", qtfugue_version, version);
     oputs(copyright);
+    oputs(qtfugue_copyright);
     oputs("Type `/help copyright' for more information.");
     if (*contrib) oputs(contrib);
     if (*mods) oputs(mods);

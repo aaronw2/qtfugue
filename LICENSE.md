@@ -1,5 +1,8 @@
 # Licence
 
+QtFugue is copyright 2026 Aaron Williams. It contains TinyFugue, copyright
+1993-2007 Ken Keys (see below).
+
 QtFugue is free software: you can redistribute it and/or modify it under the
 terms of the GNU General Public License as published by the Free Software
 Foundation, either version 3 of the License, or (at your option) any later

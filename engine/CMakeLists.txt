@@ -10,6 +10,7 @@ add_library(tfengine STATIC ${TF_ENGINE_SOURCES})
 # qt/ first: its tfconfig.h replaces the one configure writes
 target_include_directories(tfengine BEFORE PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/qt ${CMAKE_CURRENT_SOURCE_DIR})
+target_compile_definitions(tfengine PRIVATE QTFUGUE_VERSION="${PROJECT_VERSION}")
 # regular expressions: Qt's (qt/tfregex.cpp), in place of PCRE2
 target_link_libraries(tfengine PUBLIC Qt6::Core)
 if(ZLIB_FOUND)

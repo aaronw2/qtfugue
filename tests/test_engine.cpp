@@ -154,6 +154,36 @@ void TestEngine::session()
     engine.start(QStringLiteral(TF_LIB_DIR), QStringLiteral(""), false);
     QVERIFY2(waitForLine(QString(), QStringLiteral("TinyFugue version")),
              "tf's banner never reached the tf tab");
+    QVERIFY(waitForLine(QString(), QStringLiteral("2026 Aaron Williams")));
+    {
+        int version = -1, keys = -1, williams = -1;
+        for (int i = 0; i < m_lines.size(); ++i) {
+            const QByteArray t = m_lines.at(i).line.text;
+            if (t == "QtFugue version " QTFUGUE_VERSION ", based on TinyFugue version 5.0 beta 8")
+                version = i;
+            if (t.startsWith("Copyright (C) 1993") && t.contains("Ken Keys"))
+                keys = i;
+            if (t == "Copyright (C) 2026 Aaron Williams")
+                williams = i;
+        }
+        QVERIFY(version >= 0 && keys == version + 1 && williams == keys + 1);
+        // scripts still see tf's version, not QtFugue's
+        engine.sendLine(QString(), QStringLiteral("/eval /echo ver [$(/ver)]"));
+        QVERIFY(waitForLine(QString(), QStringLiteral("ver [")));
+        QCOMPARE(findLine(QString(), QStringLiteral("ver ["))->line.text, QByteArray("ver [5.0 beta 8]"));
+        engine.sendLine(QString(), QStringLiteral("/version"));
+        QVERIFY(waitForLine(QString(), QStringLiteral("% QtFugue version " QTFUGUE_VERSION)));
+        // $(...) in an expression known when a macro is compiled, traced:
+        // the program must not point into the text it was compiled from
+        engine.sendLine(QString(), QStringLiteral("/def traced = /test regmatch('b(.)', $$(/echo abc)) %; /echo got %{P1}"));
+        engine.sendLine(QString(), QStringLiteral("/set mecho=on"));
+        engine.sendLine(QString(), QStringLiteral("/traced"));
+        engine.sendLine(QString(), QStringLiteral("/set mecho=off"));
+        QVERIFY(waitForLine(QString(), QStringLiteral("got c")));
+        // tf's help, whose index holds places in the file
+        engine.sendLine(QString(), QStringLiteral("/help copyright"));
+        QVERIFY(waitForLine(QString(), QStringLiteral("QtFugue, the version you are running")));
+    }
 
     // ---- tf's integers are long: no wrapping, no trap on LONG_MIN / -1 ----
     {

@@ -49,6 +49,7 @@ for t in "${targets[@]}"; do
     echo "== $t"
     for f in engine/*.c; do
         out=$("${zig[@]}" cc -target "$t" -std=c11 -c -o "$tmp/x.o" -Iengine/qt -Iengine \
+              -DQTFUGUE_VERSION='"0"' \
               -Wall -Wno-pointer-sign -Wno-unused-result -Wno-unused-variable \
               -Wno-unused-function -Wno-unused-but-set-variable -Wno-string-plus-int \
               -Wvla -Wgnu -Wno-gnu-zero-variadic-macro-arguments "$f" 2>&1 \
