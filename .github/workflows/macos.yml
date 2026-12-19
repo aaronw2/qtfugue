@@ -38,21 +38,33 @@ jobs:
           modules: qtmultimedia
           cache: true
 
-      - name: Install the tools and Hunspell
-        env:
-          HOMEBREW_NO_AUTO_UPDATE: 1
-          HOMEBREW_NO_INSTALL_CLEANUP: 1
-        run: brew install --quiet ninja pkgconf hunspell
+      # From its source: Homebrew's is made for the newest macOS only, and on an
+      # Intel Mac Homebrew would build it and all it needs for an hour.
+      - name: Build Hunspell
+        run: |
+          mkdir "$RUNNER_TEMP/hunspell" && cd "$RUNNER_TEMP/hunspell"
+          curl -fsSLo hunspell.tar.gz --retry 3 \
+            https://github.com/hunspell/hunspell/releases/download/v1.7.6/hunspell-1.7.6.tar.gz
+          echo "9c650ace31d4d8cc1da925a9507c3de1d50f1a54857af2f72429f517d5d53467  hunspell.tar.gz" \
+            | shasum -a 256 --check
+          tar xzf hunspell.tar.gz
+          mkdir -p include/hunspell objects
+          cp hunspell-1.7.6/src/hunspell/*.h* include/hunspell/
+          cd objects
+          c++ -O2 -std=c++17 -mmacosx-version-min=12.0 -DBUILDING_LIBHUNSPELL \
+            -c ../hunspell-1.7.6/src/hunspell/*.cxx
+          ar rcs ../libhunspell.a *.o
 
-      # Homebrew's Hunspell is made for this macOS, so the app needs it too.
-      # /bin/bash: the old one every Mac has.
+      # /bin/bash: the old one every Mac has. Qt 6.8 needs macOS 12.
       - name: Build, test and pack
         env:
           # the tests' SSL server: its key not in the user's keychain
           QT_SSL_USE_TEMPORARY_KEYCHAIN: 1
         run: |
           /bin/bash build.sh --qt "$QT_ROOT_DIR" --test --dmg -- \
-            -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 -DQTFUGUE_BUILD_TESTS=ON
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 -DQTFUGUE_BUILD_TESTS=ON \
+            -DHUNSPELL_INCLUDE_DIR="$RUNNER_TEMP/hunspell/include" \
+            -DHUNSPELL_LIBRARY="$RUNNER_TEMP/hunspell/libhunspell.a"
 
       # As on a Mac without Qt or Homebrew: from the disk image, the app opens
       # its window, and everything it loads is macOS' own or in the app.
@@ -70,7 +82,8 @@ jobs:
                       PlugIns/platforms/libqcocoa.dylib PlugIns/tls PlugIns/multimedia; do
             [ -e "$app/Contents/$need" ] || { echo "::error::$need is missing"; exit 1; }
           done
-          ls "$app"/Contents/Frameworks/libhunspell*
+          nm "$app/Contents/MacOS/qtfugue" > "$RUNNER_TEMP/names" 2>/dev/null || true
+          grep -q Hunspell_create "$RUNNER_TEMP/names" || { echo "::error::no spell checking"; exit 1; }
           mkdir "$RUNNER_TEMP/home"
           env -i HOME="$RUNNER_TEMP/home" PATH=/usr/bin:/bin DYLD_PRINT_LIBRARIES=1 \
             "$app/Contents/MacOS/qtfugue" > "$RUNNER_TEMP/log" 2>&1 &
