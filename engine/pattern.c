@@ -318,7 +318,7 @@ int smatch(const char *pat, const char *str)
         switch (*pat) {
 
         case '\\':
-            pat++;
+            if (pat[1]) pat++;	/* a '\' at the end is itself */
             if (lcase(*pat++) != lcase(*str++)) return 1;
             break;
 
@@ -360,7 +360,7 @@ int smatch(const char *pat, const char *str)
             }
 
         case '[':
-            if (inword && is_space(*str)) return 1;
+            if (!*str || (inword && is_space(*str))) return 1;
             if (!(pat = cmatch(pat, *str++))) return 1;
             break;
 

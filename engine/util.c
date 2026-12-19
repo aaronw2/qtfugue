@@ -159,7 +159,11 @@ const conString *print_to_ascii(String *dest, const char *src)
             char c;
             c = strtochr(src, (char**)&src);
             Stringadd(dest, mapchar(c));
-        } else Stringadd(dest, *src++);
+        } else if (*src) {
+            Stringadd(dest, *src++);
+        } else {
+            Stringadd(dest, '\\');	/* a lone '\' at the end */
+        }
     }
     return CS(dest);
 }
