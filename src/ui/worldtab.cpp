@@ -73,8 +73,139 @@ void InputBox::recall(const QString &text)
     m_recalling = false;
 }
 
+bool InputBox::editKey(const QKeyEvent *event, bool act)
+{
+#ifdef Q_OS_MACOS
+    constexpr auto Control = Qt::MetaModifier;	// Qt's ControlModifier is Command
+#else
+    constexpr auto Control = Qt::ControlModifier;
+#endif
+    const Qt::KeyboardModifiers mods = event->modifiers() & ~Qt::KeypadModifier;
+    if (mods != Control && mods != Qt::AltModifier)
+        return false;
+    const bool control = mods == Control;
+    QTextCursor c = textCursor();
+    const QString text = toPlainText();
+    const int at = c.position();
+    int to = at;
+    bool erase = false;
+    auto letter = [&text](int i) { return text.at(i).isLetterOrNumber() || text.at(i) == QLatin1Char('_'); };
+    auto wordBack = [&] {
+        while (to > 0 && !letter(to - 1))
+            --to;
+        while (to > 0 && letter(to - 1))
+            --to;
+    };
+    auto wordForward = [&] {
+        while (to < text.size() && !letter(to))
+            ++to;
+        while (to < text.size() && letter(to))
+            ++to;
+    };
+    switch (event->key()) {
+    case Qt::Key_A:
+        if (!control)
+            return false;
+        to = 0;
+        break;
+    case Qt::Key_E:
+        if (!control)
+            return false;
+        to = int(text.size());
+        break;
+    case Qt::Key_U:
+        if (!control)
+            return false;
+        to = 0;
+        erase = true;
+        break;
+    case Qt::Key_K:
+        if (!control)
+            return false;
+        to = int(text.size());
+        erase = true;
+        break;
+    case Qt::Key_W:	// to a space, as tf's and bash's
+        if (!control)
+            return false;
+        while (to > 0 && text.at(to - 1).isSpace())
+            --to;
+        while (to > 0 && !text.at(to - 1).isSpace())
+            --to;
+        erase = true;
+        break;
+    case Qt::Key_B:
+        if (!control)
+            wordBack();
+        else if (c.movePosition(QTextCursor::PreviousCharacter))
+            to = c.position();
+        break;
+    case Qt::Key_F:	// Ctrl+F is Find
+        if (control)
+            return false;
+        wordForward();
+        break;
+    case Qt::Key_D:
+        if (!control)
+            wordForward();
+        else if (c.movePosition(QTextCursor::NextCharacter))
+            to = c.position();
+        erase = true;
+        break;
+    case Qt::Key_Backspace:
+        if (control)
+            return false;
+        wordBack();
+        erase = true;
+        break;
+    case Qt::Key_T: {	// swap the characters around the cursor
+        if (!control)
+            return false;
+        if (!act)
+            return true;
+        const int second = at == text.size() ? at - 1 : at;
+        if (second < 1)
+            return true;
+        const QString pair = text.mid(second - 1, 2);
+        if (pair.contains(QLatin1Char('\n')) || pair.at(0).isSurrogate() || pair.at(1).isSurrogate())
+            return true;
+        c.setPosition(second - 1);
+        c.setPosition(second + 1, QTextCursor::KeepAnchor);
+        c.insertText(QString(pair.at(1)) + pair.at(0));
+        setTextCursor(c);
+        return true;
+    }
+    default:
+        return false;
+    }
+    if (!act)
+        return true;
+    c.setPosition(at);
+    c.setPosition(to, erase ? QTextCursor::KeepAnchor : QTextCursor::MoveAnchor);
+    if (erase)
+        c.removeSelectedText();	// Ctrl+Z brings it back
+    setTextCursor(c);
+    ensureCursorVisible();
+    return true;
+}
+
+bool InputBox::event(QEvent *event)
+{
+    if (event->type() == QEvent::ShortcutOverride) {
+        auto *key = static_cast<QKeyEvent *>(event);
+        // these keys are the box's, even if a menu or button has the same one
+        if (editKey(key, false)) {
+            event->accept();
+            return true;
+        }
+    }
+    return QPlainTextEdit::event(event);
+}
+
 void InputBox::keyPressEvent(QKeyEvent *event)
 {
+    if (editKey(event, true))
+        return;
     const Qt::KeyboardModifiers mods = event->modifiers() & ~Qt::KeypadModifier;
     const bool plain = mods == Qt::NoModifier;
     QString text;
@@ -210,7 +341,9 @@ WorldTab::WorldTab(const QString &world, const TfStyle *style, const InputFormat
                                                : tr("Command for %1").arg(world));
     m_input->setToolTip(tr("Enter sends. Shift+Enter starts a new line; each line is sent "
                            "on its own. Up and Down (or Ctrl+P and Ctrl+N) go through the lines "
-                           "sent; Alt+P and Alt+N find ones starting with what you typed."));
+                           "sent; Alt+P and Alt+N find ones starting with what you typed. "
+                           "Ctrl+A, Ctrl+E and Ctrl+U go to the start, go to the end, and erase "
+                           "back to the start."));
     m_input->setToolTipDuration(4000);
     m_input->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(m_input, &QWidget::customContextMenuRequested, this, &WorldTab::showInputMenu);
@@ -645,6 +778,11 @@ bool WorldTab::spellCheckAsYouType() const
 void WorldTab::showInputMenu(const QPoint &pos)
 {
     QMenu *menu = m_input->createStandardContextMenu(pos);
+#ifndef Q_OS_MACOS
+    // its "Ctrl+A" isn't so here: that goes to the start
+    if (auto *all = menu->findChild<QAction *>(QStringLiteral("select-all")))
+        all->setText(all->text().section(QLatin1Char('\t'), 0, 0));
+#endif
     // the misspelled word under the pointer, when words are being marked
     const QTextCursor at = m_input->cursorForPosition(pos);
     const QTextBlock block = at.block();

@@ -78,6 +78,7 @@ private slots:
     void watchforDialog();
     void tfrcEditor();
     void helpWindow();
+    void editingKeys();
 
 public slots:
     void openedUrl(const QUrl &url) { m_opened << url; }
@@ -1053,6 +1054,89 @@ void TestGui::helpWindow()
                 QLatin1String(".png"), QStringLiteral("-help-%1.png").arg(QLatin1String(at)))));
         }
     }
+}
+
+void TestGui::editingKeys()
+{
+    TfStyle style;
+    InputFormats formats;
+    WorldTab tab(QStringLiteral("editingtest"), &style, &formats);
+    tab.show();
+    InputBox *in = tab.input();
+    in->setFocus();
+#ifdef Q_OS_MACOS
+    const auto control = Qt::MetaModifier;
+#else
+    const auto control = Qt::ControlModifier;
+#endif
+    auto press = [&](Qt::Key key, Qt::KeyboardModifiers mods) { QTest::keyClick(in, key, mods); };
+    // text and cursor ("|") after each key
+    auto now = [&] { return in->toPlainText().insert(in->textCursor().position(), QLatin1Char('|')); };
+    auto set = [&](const QString &text) {
+        in->setPlainText(QString(text).remove(QLatin1Char('|')));
+        QTextCursor c = in->textCursor();
+        c.setPosition(int(text.indexOf(QLatin1Char('|'))));
+        in->setTextCursor(c);
+    };
+    const struct {
+        Qt::Key key;
+        Qt::KeyboardModifiers mods;
+        const char *before, *after;
+    } cases[] = {
+        {Qt::Key_A, control, "page Bob=hi|", "|page Bob=hi"},
+        {Qt::Key_E, control, "pa|ge Bob=hi", "page Bob=hi|"},
+        {Qt::Key_U, control, "page Bob=|hi", "|hi"},
+        {Qt::Key_U, control, "|hi", "|hi"},
+        {Qt::Key_K, control, "page| Bob=hi", "page|"},
+        {Qt::Key_W, control, "page Bob=hi |there", "page |there"},
+        {Qt::Key_B, control, "page|", "pag|e"},
+        {Qt::Key_D, control, "pa|ge", "pa|e"},
+        {Qt::Key_D, control, "page|", "page|"},
+        {Qt::Key_T, control, "pgae|", "pgea|"},
+        {Qt::Key_T, control, "p|age", "ap|ge"},
+        {Qt::Key_T, control, "|", "|"},
+        {Qt::Key_B, Qt::AltModifier, "page Bob=|hi", "page |Bob=hi"},
+        {Qt::Key_F, Qt::AltModifier, "page| Bob=hi", "page Bob|=hi"},
+        {Qt::Key_D, Qt::AltModifier, "page| Bob=hi", "page|=hi"},
+        {Qt::Key_Backspace, Qt::AltModifier, "page Bob=|hi", "page |hi"},
+        // a box of several lines is one text
+        {Qt::Key_A, control, "one\ntwo|", "|one\ntwo"},
+        {Qt::Key_E, control, "o|ne\ntwo", "one\ntwo|"},
+        {Qt::Key_U, control, "one\ntw|o", "|o"},
+    };
+    for (const auto &c : cases) {
+        set(QString::fromLatin1(c.before));
+        press(c.key, c.mods);
+        const QString got = now(), want = QString::fromLatin1(c.after);
+        const QString what = QStringLiteral("%1 in \"%2\": \"%3\"")
+                                 .arg(QKeySequence(c.mods | c.key).toString(), QString::fromLatin1(c.before), got);
+        QVERIFY2(got == want, qPrintable(what));
+    }
+    set(QStringLiteral("look here|"));
+    press(Qt::Key_U, control);
+    in->undo();
+    QCOMPARE(in->toPlainText(), QStringLiteral("look here"));
+
+    // the same in the whole window, where menus and buttons have keys too
+    Engine engine;
+    MainWindow window(&engine);
+    window.show();
+    in = qobject_cast<WorldTab *>(window.findChild<QTabWidget *>()->widget(0))->input();
+    in->setFocus();
+    QTest::keyClicks(in, QStringLiteral("/echo hi"));
+    press(Qt::Key_A, control);
+    QCOMPARE(now(), QStringLiteral("|/echo hi"));
+    press(Qt::Key_E, control);
+    press(Qt::Key_U, control);
+    QCOMPARE(now(), QStringLiteral("|"));
+    emit in->customContextMenuRequested(QPoint(2, 2));
+    QWidget *menu = QApplication::activePopupWidget();
+    QVERIFY(menu);
+#ifndef Q_OS_MACOS
+    const auto all = menu->findChild<QAction *>(QStringLiteral("select-all"));
+    QVERIFY(all && !all->text().contains(QLatin1String("Ctrl")));	// it isn't Ctrl+A any more
+#endif
+    menu->close();
 }
 
 void TestGui::tfrcEditor()

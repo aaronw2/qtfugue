@@ -218,7 +218,25 @@ with their output, but aren't connected again by themselves.
 | Up, Down | On the first or last line of the box: goes through lines you sent before |
 | Ctrl+P, Ctrl+N | The same, from anywhere in the box |
 | Alt+P, Alt+N | Goes only through sent lines that start with what you typed |
+| Ctrl+A, Ctrl+E | Goes to the start or end of the box |
+| Ctrl+U, Ctrl+K | Erases from the cursor back to the start, or on to the end |
+| Ctrl+W | Erases the word before the cursor |
 | Page Up, Page Down | Scrolls the output |
+
+The editing keys are tf's, and work as in a bash shell. These are the rest
+of them:
+
+| Key | Does |
+|-----|------|
+| Ctrl+B, Alt+B | Back one character, or one word |
+| Alt+F | Forward one word (Ctrl+F is Find) |
+| Ctrl+D, Alt+D | Erases the next character, or the next word |
+| Alt+Backspace | Erases the word before the cursor, stopping at punctuation |
+| Ctrl+T | Swaps the two characters around the cursor |
+
+Ctrl+Z brings back what you erased. To select everything, right-click the
+box and choose **Select All**. On macOS, the Ctrl keys here are the Control
+key, except Ctrl+P, Ctrl+N and Ctrl+Z, which are Cmd.
 
 The last 500 lines you sent to each world are kept, also after you quit.
 Drag the bar above the send-as buttons to make the box taller.
@@ -474,6 +492,9 @@ refuses to save over it.
 | Up / Down, Ctrl+P / Ctrl+N | Earlier / later lines sent |
 | Alt+P / Alt+N | Earlier / later lines starting with what's typed |
 | Page Up / Page Down | Scroll the output |
+| Ctrl+A / Ctrl+E | Start / end of the input box |
+| Ctrl+U / Ctrl+K | Erase to the start / to the end |
+| Ctrl+W | Erase the word before the cursor |
 | Ctrl+1 to Ctrl+6 | Send as Command, Say, Whisper, Page, Spoof, Shout |
 | Ctrl+F | Find in the output |
 | Ctrl+C | Copy |

@@ -26,7 +26,8 @@ class TfStyle;
 // Shift+Enter starts a new line (each line is sent on its own).  As in tf:
 // Up/Down on the first/last line and Ctrl+P/Ctrl+N anywhere go back and
 // forward through the lines sent; Alt+P/Alt+N find earlier/later ones
-// starting with what was typed.
+// starting with what was typed.  Ctrl+A, E, B, D, K, U, W, T and Alt+B, F, D
+// edit as in tf and bash; on macOS that is the Control key, not Command.
 class InputHistory;
 class InputBox : public QPlainTextEdit {
     Q_OBJECT
@@ -42,10 +43,12 @@ signals:
 
 protected:
     void keyPressEvent(QKeyEvent *event) override;
+    bool event(QEvent *event) override;
     QSize sizeHint() const override;
 
 private:
     void recall(const QString &text);
+    bool editKey(const QKeyEvent *event, bool act);	// one of tf's editing keys?
 
     InputHistory *m_history = nullptr;
     QString m_searchPrefix;

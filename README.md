@@ -12,7 +12,8 @@ Windows and macOS.
 - **A tab per world**, plus tf's own tab. Tab titles show when a world is
   connecting or disconnected, and when it has new text.
 - **An input box several lines high**, with tf's history keys (Up/Down,
-  Ctrl+P/N, Alt+P/N). The lines you send are kept between runs.
+  Ctrl+P/N, Alt+P/N) and editing keys (Ctrl+A, Ctrl+E, Ctrl+U and so on).
+  The lines you send are kept between runs.
 - **Send as** Command, Say, Whisper, Page, Spoof or Shout (Ctrl+1 to Ctrl+6), with
   formats you can change to fit your server, and a counter that warns
   before a line passes the server's limit.
