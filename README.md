@@ -41,9 +41,10 @@ What QtFugue has:
   a word you choose (a friend's name, say) shows up in the output.
 - **tf's status line** under the tabs: the world, activity, the clock, and
   whatever fields you add with `/status_add`.
-- **Worlds** set up in a dialog (Options › Worlds...), kept in your
+- **Worlds** added from the World menu, or set up in a dialog, kept in your
   `.tfrc` or QtFugue's settings, with **SSL/TLS** and a choice of whether
-  the server's certificate is verified.
+  the server's certificate is verified. A self-signed one can be trusted for
+  its world.
 - **Logins in the system's password manager** (Secret Service, Keychain or
   Credential Manager), if you want them there.
 - **Text outside ASCII** is sent as Latin-1 by default, which Fuzzball
@@ -213,9 +214,10 @@ There are three packages: `qtfugue` is the window, `qtfugue-tf` is `tf` for a
 terminal, and both need `qtfugue-common`. To leave one out, name the other two
 instead of `*`. The packages aren't signed.
 
-`packaging/package.sh` makes them, each in a container of its own (it needs
-podman or docker): `packaging/package.sh fedora` makes Fedora's only. The
-result is in `packages/`.
+To build them yourself, run `./build-packages.sh`, or `./build-packages.sh deb`
+for Ubuntu's only and `rpm` for openSUSE's and Fedora's. It builds and tests
+each in a container of its distribution, so it runs on any Linux with podman or
+docker. The result is in `packages/`.
 
 ### Windows builds from GitHub
 
@@ -233,7 +235,7 @@ for 90 days.
 
 To publish a release, set the version in `CMakeLists.txt`, describe it in
 `docs/release-notes.md`, commit, and push a tag named after the version:
-`git tag v0.5.0 && git push origin v0.5.0`.
+`git tag v0.5.1 && git push origin v0.5.1`.
 
 This build has spell checking (add a [dictionary](#windows)), sounds and
 MCCP compression, but not the password manager. The program isn't signed, so

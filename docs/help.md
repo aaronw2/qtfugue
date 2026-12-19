@@ -99,6 +99,8 @@ those popping up, untick **Options › Show Hover Text**.
 | Connect | Lists your worlds. Choose one to connect, or to go to its tab if it is already connected |
 | Connect to Address... | Connects to a host and port you type |
 | Disconnect | Disconnects the world in the current tab |
+| Add World... | Adds a [world](#worlds), and checks its certificate |
+| Delete World | Deletes one of your worlds, after asking |
 | Load tf File... | Runs a file of tf commands (tf's `/load`). See [Scripting QtFugue](scripting.md) |
 | Quit | Closes QtFugue. If worlds are connected, it asks first |
 
@@ -161,6 +163,11 @@ On macOS, Quit and About are in the application menu.
 
 ## Worlds
 
+**World › Add World...** asks for what a new world needs: a name for it, the
+server's host and port, whether to connect securely (SSL/TLS) and verify the
+server's certificate, and your character and password. Then it is in **World ›
+Connect**. **World › Delete World** lists your worlds: choose one to delete it.
+
 **Options › Worlds...** lists your worlds on the left. Click **Add** for a
 new one, or select one to change it on the right. **Remove** deletes the
 one selected. Nothing is saved until you click **OK** or **Apply**.
@@ -173,16 +180,26 @@ one selected. Nothing is saved until you click **OK** or **Apply**.
 | Type | How to log in. `tiny` (or `tiny.muck` and so on) sends `connect <character> <password>`; `lp`, `diku` and `telnet` send them on separate lines. You can type a type of your own |
 | Secure connection (SSL/TLS) | Encrypts the connection. The server must offer it on that port |
 | Verify the server's certificate | Connects only if the server proves who it is. See below |
+| Check Certificate... | Asks the server for its certificate now, and whether to trust it if it isn't valid |
 | Keep the character and password in ... | Puts the login in your system's password manager. Shown only if QtFugue was built with support for one |
 | Save in .tfrc | Keeps the world as an `/addworld` line in your [tfrc](#the-tfrc-file), marked **(.tfrc)** in the list. Otherwise QtFugue keeps it in its own settings |
 
 A changed login is used the next time the world connects.
 
-**Certificates.** Many MUDs use a certificate they made themselves, which
-can't be verified. If a world refuses to connect because of that, untick
-**Verify the server's certificate**: the connection is still encrypted,
-but nothing confirms who is at the other end. New worlds have it ticked;
-worlds already in your `.tfrc` don't.
+**Certificates.** With **Verify the server's certificate** ticked, QtFugue
+checks the certificate when you add the world. Many MUDs use one they made
+themselves (self-signed), which can't be verified. QtFugue then shows whose it
+says it is, its dates and its SHA-256 fingerprint, and asks whether to trust it.
+
+- If you can, compare the fingerprint with one the MUD publishes.
+- Once you trust it, QtFugue connects only if the server shows that same
+  certificate. If it ever shows another, QtFugue refuses. The server may have a
+  new one, or someone may be in between. When you know it is the server's, click
+  **Check Certificate...** in **Options › Worlds...** to trust the new one.
+- With the box unticked, the connection is still encrypted, but nothing confirms
+  who is at the other end.
+
+New worlds have the box ticked; worlds already in your `.tfrc` don't.
 
 **Passwords** kept with a world, in the `.tfrc` or in QtFugue's settings,
 are plain text that anyone who can read the file can see. The password

@@ -1,6 +1,6 @@
 {
   "name": "qtfugue",
-  "version-string": "0.5.0",
+  "version-string": "0.5.1",
   "description": "TinyFugue with a Qt interface: the libraries vcpkg builds for it (Qt comes from the Qt installer)",
   "dependencies": [
     "zlib",

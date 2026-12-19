@@ -1,7 +1,7 @@
 # QtFugue and tf - TinyFugue's engine with a Qt window, or in a terminal
 # SPDX-License-Identifier: GPL-3.0-or-later
 cmake_minimum_required(VERSION 3.16)
-project(QtFugue VERSION 0.5.0 DESCRIPTION "TinyFugue with a Qt interface"
+project(QtFugue VERSION 0.5.1 DESCRIPTION "TinyFugue with a Qt interface"
     LANGUAGES C)
 
 # ---- what to build ----
