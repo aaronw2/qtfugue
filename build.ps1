@@ -195,6 +195,11 @@ function Deploy-Dlls([string]$program) {
             Copy-Item (Join-Path $bin '*.dll') (Split-Path $program) -Force
         }
     }
+    # the C++ runtime, for PCs without Visual Studio's
+    if ($env:VCToolsRedistDir -and $Config -ne 'Debug') {
+        Get-ChildItem (Join-Path $env:VCToolsRedistDir 'x64\Microsoft.VC*.CRT\*.dll') |
+            Copy-Item -Destination (Split-Path $program) -Force
+    }
 }
 
 # ---- test ----

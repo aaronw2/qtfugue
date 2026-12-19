@@ -1,0 +1,7 @@
+# The same line endings everywhere: tf-lib/tf-help.idx holds places in
+# tf-lib/tf-help, which a Windows checkout would otherwise move.
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.ogg binary
+tf-lib/tf-help -text
+tf-lib/tf-help.idx -text

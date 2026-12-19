@@ -1,0 +1,60 @@
+# Builds QtFugue for Windows with build.ps1, tests it, and keeps the folder
+# that runs on a PC without Qt: the run's page has it under "Artifacts".
+name: Windows
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    env:
+      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}\.vcpkg-cache
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
+        with:
+          version: '6.8.3'
+          arch: win64_msvc2022_64
+          modules: qtmultimedia
+          cache: true
+
+      - name: Keep the libraries vcpkg builds
+        uses: actions/cache@v6
+        with:
+          path: .vcpkg-cache
+          key: vcpkg-${{ runner.os }}-${{ hashFiles('vcpkg.json') }}-${{ github.run_id }}
+          restore-keys: vcpkg-${{ runner.os }}-${{ hashFiles('vcpkg.json') }}-
+
+      - name: Build and test
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force $env:VCPKG_DEFAULT_BINARY_CACHE | Out-Null
+          .\build.ps1 -Qt $env:QT_ROOT_DIR -Vcpkg $env:VCPKG_INSTALLATION_ROOT -Test -Deploy -Prefix "$pwd\dist\QtFugue"
+
+      # its own folder only: Qt and the libraries must come from there
+      - name: Start the result
+        shell: pwsh
+        run: |
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          $p = Start-Process dist\QtFugue\qtfugue.exe --version -PassThru -Wait
+          if ($p.ExitCode -ne 0) { throw "qtfugue.exe --version: exit code $($p.ExitCode)" }
+          Get-ChildItem dist\QtFugue | Format-Table Name, Length
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: QtFugue-windows-x64
+          path: dist
+          if-no-files-found: error
