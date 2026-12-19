@@ -1,6 +1,7 @@
 # QtFugue
 
-TinyFugue's engine with a Qt user interface.
+TinyFugue's engine with a Qt user interface, and TinyFugue itself for a
+terminal.
 
 [TinyFugue](https://tinyfugue.sourceforge.net/) (tf) is a long-standing,
 scriptable client for MUDs and MUCKs. QtFugue is based on TinyFugue 5.0
@@ -8,6 +9,12 @@ beta 8, whose home page is <https://tinyfugue.sourceforge.net/>. It keeps
 tf's engine unchanged in what it does (worlds, triggers, macros,
 `/commands` and your `.tfrc`) and puts it in a desktop window for Linux,
 Windows and macOS.
+
+This repository also builds **`tf`**, the terminal program, brought up to
+date for current Linux: see [tf in a terminal](#tf-in-a-terminal). Both
+programs share the engine, the macro library and their fixes.
+
+What QtFugue has:
 
 - **A tab per world**, plus tf's own tab. Tab titles show when a world is
   connecting or disconnected, and when it has new text.
@@ -62,6 +69,8 @@ then:
 ```sh
 ./build.sh                  # release build in ./build
 ./build.sh --test           # build, then run the tests
+./build.sh --text           # tf, the terminal program, instead
+./build.sh --both           # both
 ./build.sh --prefix ~/.local --install
 ./build.sh --qt ~/Qt/6.8.3/gcc_64   # a Qt from the Qt installer
 ./build.sh --help           # all the options
@@ -150,6 +159,8 @@ Pass these to CMake, or after `--` to either script:
 
 | Option                     | Default | Does |
 |----------------------------|---------|------|
+| `-DFRONTEND=text`          | qt      | Which programs to build: `qt`, `text` or `both` |
+| `-DTF_SSL=OFF`             | ON      | Build `tf` without SSL, even if OpenSSL is found |
 | `-DQTFUGUE_BUILD_TESTS=OFF`| ON      | Skip building the tests (they need Qt's Test module) |
 | `-DQTFUGUE_SPELLING=OFF`   | ON      | Build without spell checking, even if Hunspell is found |
 | `-DQTFUGUE_SOUNDS=OFF`     | ON      | Build without sounds, even if Qt Multimedia is found |
@@ -158,6 +169,27 @@ Pass these to CMake, or after `--` to either script:
 zlib, Hunspell, Qt Multimedia and QtKeychain are optional. When CMake
 doesn't find one, QtFugue is built without MCCP compression, spell checking,
 sounds or the password manager, and CMake says so.
+
+### tf in a terminal
+
+`tf` is TinyFugue 5.0 beta 8 for Linux (and probably macOS and the BSDs),
+written in C. It doesn't need Qt, only PCRE2 and pkg-config, and OpenSSL for
+SSL and zlib for MCCP if you want those:
+
+| System        | Command |
+|---------------|---------|
+| openSUSE      | `sudo zypper install cmake ninja gcc pkg-config pcre2-devel libopenssl-devel zlib-devel` |
+| Debian/Ubuntu | `sudo apt install cmake ninja-build gcc pkg-config libpcre2-dev libssl-dev zlib1g-dev` |
+| Fedora        | `sudo dnf install cmake ninja-build gcc pkgconf-pkg-config pcre2-devel openssl-devel zlib-devel` |
+
+```sh
+./build.sh --text                                  # build/tf
+./build.sh --text --prefix ~/.local --install      # ~/.local/bin/tf
+```
+
+It reads the same `~/.tfrc`. `/help` in tf is its manual, and
+[text/README](text/README) has the rest. The window's own features (the
+dialogs, spelling, saved output and so on) are only in QtFugue.
 
 ### Windows builds from GitHub
 
@@ -183,7 +215,7 @@ dictionaries, and what a Windows PC or Mac needs to run the result.
 
 ## Tests
 
-`./build.sh --test` (or `.\build.ps1 -Test`) runs four test programs:
+`./build.sh --test` (or `.\build.ps1 -Test`) runs these:
 
 - `engine`: tf's engine against fake servers on 127.0.0.1, SSL and the
   status line included.
@@ -193,6 +225,11 @@ dictionaries, and what a Windows PC or Mac needs to run the result.
   spelling, the Worlds and Macros dialogs and the status line.
 - `startup`: the window as tf starts and connects from a `.tfrc`. It is a
   program of its own because tf's engine can run only once per process.
+- `tf_net`, for `tf` (Python 3): connections, SSL, and what a hostile server
+  may not do.
+- `tf_visual` and `tf_line`, for `tf`: typing, editing and UTF-8 in a
+  pseudo-terminal. They need Python's `pyte` and `wcwidth` and the
+  `en_US.UTF-8` locale, and are left out without them.
 
 They run with an empty home folder and Qt's test folders, so they never
 read your `.tfrc`, settings or saved output, and never connect beyond
@@ -208,8 +245,9 @@ building on those systems.
 
 | Folder         | What |
 |----------------|------|
-| `engine/`      | TinyFugue 5.0 beta 8's engine, built as a library (`engine/qt/` holds its configuration for the Qt build, and its regular expressions on Qt's) |
-| `tf-lib/`      | tf's macro library (`stdlib.tf` and friends), copied next to the program |
+| `engine/`      | TinyFugue 5.0 beta 8's engine, for both programs (`engine/qt/` holds its configuration for the Qt build, and its regular expressions on Qt's) |
+| `text/`        | `tf`: the terminal, its connections and regular expressions (PCRE2) |
+| `tf-lib/`      | tf's macro library (`stdlib.tf` and friends), copied next to the programs |
 | `src/engine/`  | The bridge between tf's engine and Qt (it runs in its own thread) |
 | `src/core/`    | The parts with no window: highlight rules, input formats, history, saved output, links, spelling, `.tfrc` editing |
 | `src/ui/`      | The windows and dialogs |

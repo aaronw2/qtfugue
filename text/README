@@ -26,17 +26,22 @@
                        ABOUT THIS VERSION
 
 This is TinyFugue 5.0 beta 8, the last release by Ken Keys (2007), brought
-up to date so that it builds on current Linux systems.  The home page of the
-original TinyFugue is https://tinyfugue.sourceforge.net/ .  What differs
-from the original:
+up to date by Aaron Williams so that it builds on current Linux systems.
+The home page of the original TinyFugue is https://tinyfugue.sourceforge.net/ .
+
+It comes with QtFugue, the same program in a window, and shares its engine
+(../engine), its macro library (../tf-lib) and its fixes.  Only what a
+terminal needs is in this folder.  What differs from the original:
 
   - It uses the system's PCRE2 library for regular expressions, instead
     of the copy of PCRE 2.08 (from 1999) that came with it.
-  - OS/2 support has been removed, along with code for other systems that
-    no longer exist (old System V terminals, systems without getaddrinfo(),
-    select() or POSIX signals, and so on).  TF now needs a POSIX system
-    and a C99 compiler.
-  - The build uses current autoconf, pkg-config, and a single Makefile.
+  - Text can be UTF-8; see "/help %utf8".
+  - Text from a server can't run commands on your computer or open its files,
+    even through a trigger, unless you allow it; see "/help server_access".
+  - Mail checking and OS/2 support have been removed, along with code for
+    other systems that no longer exist.  TF now needs a POSIX system and a
+    C11 compiler.
+  - It is built with CMake.
   - A number of bugs have been fixed.  The git history describes each one.
 
 It should still build on the BSDs and macOS, but has been tested only on
@@ -45,71 +50,29 @@ Linux.
 
                        INSTALLING TINYFUGUE
 
-What you need
--------------
+You need a C compiler (GCC or Clang), CMake, pkg-config, and PCRE2 (the 8-bit
+library, libpcre2-8).  OpenSSL (for SSL connections) and zlib (for MCCP, the
+MUD Client Compression Protocol) are optional.  The README in the folder above
+has the commands that install them.  Then, in that folder:
 
-  - A C compiler (GCC or Clang) and make.
-  - PCRE2 (the 8-bit library, libpcre2-8), and pkg-config.
-  - Optionally, OpenSSL (for SSL connections) and zlib (for MCCP, the
-    MUD Client Compression Protocol).
+    ./build.sh --text
+    ./build.sh --text --prefix ~/.local --install
 
-On Debian or Ubuntu:
-    sudo apt install build-essential pkg-config libpcre2-dev \
-        libssl-dev zlib1g-dev
-On Fedora:
-    sudo dnf install gcc make pkgconf-pkg-config pcre2-devel \
-        openssl-devel zlib-devel
-On openSUSE:
-    sudo zypper install gcc make pkg-config pcre2-devel \
-        libopenssl-devel zlib-devel
-On Arch:
-    sudo pacman -S base-devel pcre2 openssl zlib
+The first makes build/tf, which runs from there.  The second also installs
+bin/tf, share/qtfugue/tf-lib and the manual page in ~/.local; leave --prefix
+out for /usr/local (with sudo).  Without the script:
 
-Building
---------
+    cmake -S . -B build -DFRONTEND=text -DCMAKE_BUILD_TYPE=Release
+    cmake --build build
+    cmake --install build --prefix ~/.local
 
-    ./configure
-    make
-    sudo make install
+Options for cmake: -DTF_SSL=OFF builds without SSL, and -DTF_CORE=ON lets tf
+dump core, for debugging.
 
-This installs tf in /usr/local/bin, its library in /usr/local/share/tf-lib,
-and its manual page.  To install somewhere else, for example in your home
-directory, use "./configure --prefix=$HOME/.local".  "make install" also
-accepts DESTDIR, for packaging.
-
-configure's options for tf include:
-
-  --disable-ssl           disable SSL support
-  --disable-mccp          disable MCCP (zlib) support
-  --disable-inet6         disable IPv6 support
-  --disable-mailcheck     disable mail checking
-  --enable-mailcheck=DIR  check for mail in directory DIR
-  --disable-history       disable /recall and other history features
-  --disable-process       disable /quote and /repeat
-  --disable-float         disable floating point arithmetic and functions
-  --enable-version        put the version number in the installed names
-  --enable-symlink[=NAME] make a symlink NAME to the executable [BINDIR/tf]
-  --enable-core           allow core dumps, for debugging
-  --enable-development    core dumps, assertions, and more compiler warnings
-
-"./configure --help" lists them all.  If your libraries are somewhere the
-compiler doesn't look, set CPPFLAGS and LDFLAGS, or PKG_CONFIG_PATH.
-
-The configure script is included.  If you change configure.ac, regenerate
-it with "AUTOHEADER=true autoreconf -fi" (this needs autoconf 2.69 or later;
-without AUTOHEADER=true, it would overwrite src/tfconfig.h.in).
-
-"Make" targets
---------------
-
- all		Compile, but do not install.
- install	Compile (if you haven't already) and install.
- uninstall	Remove the tf executable, manual page, and library.
- clean		Remove object files and other build output.
- distclean	Also remove what configure made.
-
-If you move tf's library after installing, tell tf where it is with the
-TFLIBDIR environment variable or the -L option.
+tf looks for its library beside the program, then in ../share/qtfugue from
+there, then where it was to be installed.
+If it is anywhere else, tell tf with the TFLIBDIR environment variable or
+the -L option.
 
 
 Public Installation
@@ -162,23 +125,21 @@ has been removed.)
 Testing
 -------
 
-tests/utf8test.py runs tf in a pseudo-terminal against a small server of its
-own and checks UTF-8 input, output and editing.  It needs Python 3 with the
-pyte and wcwidth packages, and the en_US.UTF-8 locale:
-
-    tests/utf8test.py src/tf tf-lib
-    tests/utf8test.py src/tf tf-lib line
+"./build.sh --text --test" runs tf against small servers of its own, and in a
+pseudo-terminal to check UTF-8 input, output and editing.  That needs Python 3,
+and for the terminal part its pyte and wcwidth packages and the en_US.UTF-8
+locale.
 
 
 Reporting Problems
 ------------------
 
 Report problems with this version at
-https://github.com/aaronw2/tinyfugue/issues, not to Ken Keys.  Please
+https://github.com/aaronw2/qtfugue/issues, not to Ken Keys.  Please
 include:
 
     The version of TF (type "/version" in tf).
     The operating system version ("uname -a" in the shell).
-    If tf won't compile, the output of configure and make.
+    If tf won't compile, the output of build.sh.
     If you have a bug or crash, ALL error messages from tf, what you did
         before the problem, and whether it happens again.

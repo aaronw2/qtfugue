@@ -3,7 +3,7 @@
 .SH NAME
 tf \- TinyFugue, a MUD client
 .SH SYNOPSIS
-.B "tf [-f\fIfile\fB] [-lnq] [\fIworld\fB]"
+.B "tf [-L\fIdir\fB] [-f\fIfile\fB] [-c\fIcommand\fB] [-lnqv] [\fIworld\fB]"
 .br
 .B "tf [-f\fIfile\fB] \fIhost\fB \fIport\fB"
 .SH DESCRIPTION
@@ -58,6 +58,12 @@ Disable automatic login.
 Do not connect to any world at startup.
 .IP "-q"
 Quiet login (overrides %{quiet} flag).
+.IP "-v"
+Do not start in visual mode.
+.IP "-c\fIcommand\fR"
+Run \fIcommand\fR after loading the configuration file.
+.IP "-L\fIdir\fR"
+Use \fIdir\fR as the library directory, %{TFLIBDIR}.
 
 .SH FEATURES
 Among other things, \fITF\fR allows you to:

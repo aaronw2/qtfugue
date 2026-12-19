@@ -13,8 +13,14 @@ If you have custom code to do any of the following in older versions,
 
 Updated for modern Linux (2026), based on 5.0 beta 8
 ----------------------------------------------------
+Now part of QtFugue, which shares its engine: https://github.com/aaronw2/qtfugue
+Built with CMake instead of configure.  Finds its library beside the program.
+Text from a server can't run commands or open files unless %server_access is
+  on; see "/help server_access".
+New command /play, and %sound_player and %sound_dir; see "/help /play".
+Removed mail checking.
 Uses the system's PCRE2 library instead of the bundled PCRE 2.08.
-Builds with current autoconf, pkg-config, GCC and Clang, as C99 on POSIX.
+Builds with current GCC and Clang, as C11 on POSIX.
 Removed OS/2, Cygwin beta, termio, sgtty, SOCKS, and getaddrinfo emulation.
 "make install" installs the manual page, and supports DESTDIR.
 SSL uses OpenSSL's default protocols and ciphers, and sends SNI.

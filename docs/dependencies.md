@@ -3,11 +3,14 @@
 This lists everything to download or install before building QtFugue, by
 platform. How to run the build is in the [README](../README.md#building).
 
-**Status.** Linux builds and passes its tests. **Windows and macOS have
-not been built on those systems yet.** QtFugue's C and C++ code compiles
-for Windows (MinGW, 64-bit) and macOS (Apple Silicon and Intel) in a cross
-check from Linux, but nobody has linked, run or tested it there. Expect to
-fix a few things the first time.
+**Status.** Linux builds and passes its tests, and so does Windows, where
+GitHub builds it after every push. **macOS has not been tried on a Mac yet.**
+The code compiles for it in a cross check from Linux, but nobody has linked,
+run or tested it there. Expect to fix a few things the first time.
+
+This is about QtFugue, the window. `tf`, the terminal program, needs only a
+C compiler, CMake, pkg-config and PCRE2, and optionally OpenSSL and zlib:
+the README has [the commands](../README.md#tf-in-a-terminal).
 
 ## At a glance
 
@@ -29,7 +32,7 @@ fix a few things the first time.
 QtFugue still builds when an optional library is missing. It just leaves
 out that feature, and CMake's output says which.
 
-PCRE2 isn't needed. tf's regular expressions use Qt's
+PCRE2 isn't needed for QtFugue. tf's regular expressions use Qt's
 `QRegularExpression`, which has PCRE2 inside it.
 
 ## Linux
