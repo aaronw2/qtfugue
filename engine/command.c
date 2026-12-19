@@ -27,6 +27,7 @@
 #include "macro.h"
 #include "keyboard.h"	/* find_key(), find_efunc() */
 #include "expand.h"     /* macro_run() */
+#include "tfqt.h"
 #include "signals.h"    /* suspend(), shell() */
 #include "variable.h"
 
@@ -654,6 +655,57 @@ int do_file_load(const char *args, int tinytalk)
 /**************************
  * Toggles with arguments *
  **************************/
+
+/* A name that /play takes: a sound file, without a folder.  A server's text
+ * may choose it, so nothing else will do. */
+static int is_sound_name(const char *name)
+{
+    static const char *const types[] = { "wav", "mp3", "ogg", "oga", "opus",
+	"flac", "m4a", "aiff", "aif", NULL };
+    const char *p, *dot = NULL;
+    int i;
+
+    if (*name == '.' || *name == '-') return 0;
+    for (p = name; *p; p++) {
+	if (is_cntrl(*p) || *p == '/' || *p == '\\' || *p == ':') return 0;
+	if (*p == '.') dot = p;
+    }
+    if (!dot || p - name > 200) return 0;
+    for (i = 0; types[i]; i++)
+	if (cstrcmp(dot + 1, types[i]) == 0) return 1;
+    return 0;
+}
+
+struct Value *handle_play_command(String *args, int offset)
+{
+    int opt, volume = 100;
+    ValueUnion uval;
+
+    startopt(CS(args), "sv#");
+    while ((opt = nextopt(NULL, &uval, NULL, &offset))) {
+	switch (opt) {
+	case 's':
+	    tfq_stop_sounds();
+	    return shareval(val_one);
+	case 'v':
+	    volume = uval.ival < 0 ? 0 : uval.ival > 100 ? 100 : (int)uval.ival;
+	    break;
+	default:
+	    return shareval(val_zero);
+	}
+    }
+    Stringstriptrail(args);
+    if (args->len <= offset) {
+	eprintf("missing file name");
+	return shareval(val_zero);
+    }
+    if (!is_sound_name(args->data + offset)) {
+	eprintf("%s: not the name of a sound file in the sounds folder",
+	    args->data + offset);
+	return shareval(val_zero);
+    }
+    return newint(tfq_play(args->data + offset, volume));
+}
 
 struct Value *handle_beep_command(String *args, int offset)
 {

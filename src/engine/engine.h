@@ -79,6 +79,9 @@ signals:
     void promptChanged(const QString &world, const StyledLine &prompt);
     void worldEvent(const QString &world, Engine::WorldEvent event);
     void bell();
+    // /play: a file of the sounds folder, and a percentage of the volume
+    void playSound(const QString &name, int percent);
+    void stopSounds();
     // /sh started a command, or it ended; tf waits for it in between
     void shellRunning(bool running);
     // row <row> of tf's status line, which has <rows> rows (0: none)

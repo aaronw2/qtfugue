@@ -211,6 +211,17 @@ void TestEngine::session()
         QVERIFY(!findLine(QString(), QStringLiteral("never")) ||
                 findLine(QString(), QStringLiteral("never"))->line.text.contains("sleep"));
 #endif
+        // /play: from a trigger too, but only a sound file's name
+        QSignalSpy played(&engine, &Engine::playSound);
+        engine.sendLine(QString(), QStringLiteral("/play -v50 my page.wav"));
+        engine.sendLine(QString(), QStringLiteral("/play ../x.wav"));
+        engine.sendLine(QString(), QStringLiteral("/play /etc/passwd"));
+        engine.sendLine(QString(), QStringLiteral("/play http://example.org/x.mp3"));
+        engine.sendLine(QString(), QStringLiteral("/echo played all"));
+        QVERIFY(waitForLine(QString(), QStringLiteral("played all")));
+        QCOMPARE(played.count(), 1);
+        QCOMPARE(played.at(0).at(0).toString(), QStringLiteral("my page.wav"));
+        QCOMPARE(played.at(0).at(1).toInt(), 50);
         // tf's help, whose index holds places in the file
         engine.sendLine(QString(), QStringLiteral("/help copyright"));
         QVERIFY(waitForLine(QString(), QStringLiteral("QtFugue is Copyright (C) 2026")));

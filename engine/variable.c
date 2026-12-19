@@ -493,11 +493,12 @@ Var *set_str_var_by_namehash(const char *name, unsigned int hash,
 	exportflag);
 }
 
-/* %server_access: a trigger can't allow itself anything */
+/* %server_access, and what /play runs: a trigger can't allow itself
+ * anything */
 int ch_server_access(Var *var)
 {
     if (!from_server) return 1;
-    restricted_error();
+    eprintf("a trigger can not set %s: see /help server_access", var->val.name);
     return 0;
 }
 

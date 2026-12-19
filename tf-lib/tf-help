@@ -2613,6 +2613,35 @@ mapping
 
   See: [1mprompts[22;0m, [1mhooks[22;0m (PROMPT) 
 
+&/play
+
+/play
+
+  Usage: 
+
+  [1m/PLAY[22;0m [-v<[4mvolume[24m>] <[4mfile[24m>
+  [1m/PLAY[22;0m -s
+  ____________________________________________________________________________
+
+  Plays a sound, and does not wait for it to end.  <[4mFile[24m> is the name of a 
+  sound file (.wav, .mp3, .ogg, .oga, .opus, .flac, .m4a, .aiff or .aif) in 
+  your sounds folder, without a path.  <[4mVolume[24m> is 0 to 100.  -s stops 
+  what is playing.  
+
+  In QtFugue, the folder, the volume and more are in the Options menu, under 
+  Sounds, and a highlight can play a sound too.  In tf, [1m/play[22;0m runs the 
+  program [1m%sound_player[22;0m on the file in the folder [1m%sound_dir[22;0m, one sound at 
+  a time, and beeps if either is not set.  For example, in your .tfrc: 
+
+    [1m/set[22;0m sound_dir=~/sounds
+    [1m/set[22;0m sound_player=paplay
+
+  Triggers can use [1m/play[22;0m without [1m%server_access[22;0m:
+
+    [1m/def[22;0m -mregexp -t"^[^ ]+ pages" = /play page.wav
+
+  See: [1m/beep[22;0m, [1mserver_access[22;0m 
+
 &/ps
 
 /ps
@@ -9392,9 +9421,9 @@ Special global variables
           an exported variable such as PATH.  What you type, your .tfrc, key 
           bindings and other hooks are not affected, and "/log off" always 
           works.  
-          Turn it on (in your .tfrc) if you have triggers that play sounds or 
-          open logs, and be sure that none of them puts text from the server 
-          into a command.  A trigger can not turn it on.  
+          Turn it on (in your .tfrc) if you have triggers that run programs or 
+          open logs ([1m/play[22;0m works without it), and be sure that none of 
+          them puts text from the server into a command.  A trigger can not turn it on.  
 
 #secho
 #%secho
@@ -9435,6 +9464,15 @@ Special global variables
           socketf", "[1m/dokey[22;0m socketb", or "[1m/fg[22;0m").  Normally, a world's [1mmacro[22;0m 
           file is loaded only when TF first connects to it.  (Note: the WORLD 
           [1mhook[22;0m is more useful than sockmload).  
+
+#sound_dir
+#%sound_dir
+#sound_player
+#%sound_player
+  [1msound_dir[22m=, [1msound_player[22m= 
+          In tf, not QtFugue: the folder of [1m/play[22;0m's sound files, and the 
+          program (with options, if any) that plays one.  A trigger can not 
+          set them.  
 
 #sprefix
 #%sprefix

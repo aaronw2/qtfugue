@@ -752,6 +752,17 @@ void tfq_set_keepalive(int id, int on)
         c->socket->setSocketOption(QAbstractSocket::KeepAliveOption, on ? 1 : 0);
 }
 
+int tfq_play(const char *name, int volume)
+{
+    emit g_worker->m_engine->playSound(QString::fromUtf8(name), volume);
+    return 1;	// the window says so if there's no such file
+}
+
+void tfq_stop_sounds(void)
+{
+    emit g_worker->m_engine->stopSounds();
+}
+
 int tfq_shell(const char *cmd)
 {
     return g_worker->shell(QString::fromLocal8Bit(cmd));

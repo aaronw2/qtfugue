@@ -104,6 +104,13 @@ void tfq_bell(void);
  * none).  Sent when it changes; attrs as for tfq_line. */
 void tfq_status(int row, int rows, const char *text, int len, const uint64_t *attrs);
 
+/* ---- /play ----
+ * Start <name>, a file of the user's sounds folder, at <volume> percent, and
+ * don't wait for it.  The caller has checked that it names no other folder.
+ * Returns 1, or 0 if it is known that it can't be played. */
+int  tfq_play(const char *name, int volume);
+void tfq_stop_sounds(void);
+
 /* ---- /sh (QtFugue only) ----
  * Run <cmd> with the system's shell and pass each line of its output to
  * tfq_shell_line().  Returns its exit status, or -1 if it didn't start,
