@@ -29,7 +29,7 @@ extern Value *getvarval(Var *var);
 extern const char *getvar(const char *name);
 extern Var *ffindglobalvar(const char *name);
 extern void set_str_var_direct(Var *var, int type, conString *value);
-extern void set_int_var_direct(Var *var, int type, int value);
+extern void set_int_var_direct(Var *var, int type, long value);
 extern void set_time_var_direct(Var *var, int type, struct timeval *value);
 extern void set_float_var_direct(Var *var, int type, double value);
 extern Var *hsetnearestvar(const Value *idval, conString *value);

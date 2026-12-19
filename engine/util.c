@@ -652,6 +652,12 @@ success:
     return val;
 
 fail:
+    /* some callers use *val anyway: leave no part of it unset */
+    val->type = TYPE_INT;
+    val->u.ival = 0;
+    val->count = 1;
+    val->name = NULL;
+    val->sval = NULL;
     if (allocated)
 	freeval(val);
     return NULL;

@@ -447,7 +447,7 @@ void set_str_var_direct(Var *var, int type, conString *value)
 }
 
 /* set type and value directly into variable */
-void set_int_var_direct(Var *var, int type, int value)
+void set_int_var_direct(Var *var, int type, long value)
 {
     set_var_direct_start(var, TYPE_INT|TYPE_POS);
     var->val.u.ival = value;
@@ -503,6 +503,8 @@ Var *setvar(Var *var, Value *value, int exportflag)
 	type_t type = value->type & TYPES_BASIC;
 	if (type & (TYPE_STR))
 	    set_str_var_direct(var, type, value->sval);
+	else if (type & TYPE_ENUM)	/* copied from a special variable */
+	    set_str_var_direct(var, TYPE_STR, CS(Stringdup(valstr(value))));
 	else if (type & (TYPE_INT|TYPE_POS))
 	    set_int_var_direct(var, type, value->u.ival);
 	else if (type & (TYPE_DECIMAL|TYPE_DTIME|TYPE_ATIME))
