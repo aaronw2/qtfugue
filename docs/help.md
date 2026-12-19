@@ -258,8 +258,8 @@ of them:
 | Ctrl+T | Swaps the two characters around the cursor |
 
 Ctrl+Z brings back what you erased. To select everything, right-click the
-box and choose **Select All**. On macOS, the Ctrl keys here are the Control
-key, except Ctrl+P, Ctrl+N and Ctrl+Z, which are Cmd.
+box and choose **Select All**. A Mac has [keys of its own](#on-a-mac) for some
+of these.
 
 The last 500 lines you sent to each world are kept, also after you quit.
 Drag the bar above the send-as buttons to make the box taller.
@@ -675,7 +675,27 @@ You can add keys of your own for [command buttons](#command-buttons) and
 [macros](#macros). [Typing and sending](#typing-and-sending) has more
 editing keys.
 
-On macOS, read Cmd for Ctrl in the menu shortcuts (Find, Copy, Quit).
+### On a Mac
+
+QtFugue uses the Mac's usual keys. Read **Cmd** for Ctrl in the table above and
+in the rest of this help, except for these:
+
+| Keys | Does |
+|------|------|
+| Cmd+Left / Cmd+Right | Start / end of the line |
+| Option+Left / Option+Right | Back / forward one word |
+| Cmd+Up / Cmd+Down | Start / end of the input box |
+| Option+Delete | Erase the word before the cursor |
+| Cmd+A | Select everything in the input box |
+| Control+Tab / Control+Shift+Tab | Next / previous tab (also Cmd+} and Cmd+{) |
+| Cmd+? | QtFugue Help (also F1) |
+| Cmd+: | Check Spelling (also F7) |
+| Control+P / Control+N | Earlier / later lines sent |
+| Control+Option+P / Control+Option+N | Earlier / later lines starting with what's typed |
+| Control+A, E, B, F, D, K, T | As in other Mac programs: start, end, back, forward, erase the next character, erase to the end, swap two characters |
+| Control+U / Control+W | Erase to the start / the word before the cursor, as in Terminal |
+
+Option with a letter types a special character, as everywhere on a Mac.
 
 ## Starting QtFugue from a command line
 

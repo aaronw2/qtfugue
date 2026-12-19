@@ -575,6 +575,13 @@ void TestGui::links()
 // tf's ways through the lines sent, in a tab's input box.
 void TestGui::commandHistory()
 {
+#ifdef Q_OS_MACOS
+    const auto control = Qt::MetaModifier;	// the Control key
+    const auto searchSent = Qt::MetaModifier | Qt::AltModifier;
+#else
+    const auto control = Qt::ControlModifier;
+    const auto searchSent = Qt::AltModifier;
+#endif
     TfStyle style;
     InputFormats formats;
     QStringList sent;
@@ -594,9 +601,9 @@ void TestGui::commandHistory()
         QCOMPARE(in->toPlainText(), QStringLiteral("page Ann=yo"));
         QTest::keyClick(in, Qt::Key_Up);
         QCOMPARE(in->toPlainText(), QStringLiteral("north"));
-        QTest::keyClick(in, Qt::Key_P, Qt::ControlModifier);	// tf's ^P
+        QTest::keyClick(in, Qt::Key_P, control);	// tf's ^P
         QCOMPARE(in->toPlainText(), QStringLiteral("page Bob=hi"));
-        QTest::keyClick(in, Qt::Key_N, Qt::ControlModifier);	// ^N
+        QTest::keyClick(in, Qt::Key_N, control);	// ^N
         QTest::keyClick(in, Qt::Key_Down);
         QTest::keyClick(in, Qt::Key_Down);
         QCOMPARE(in->toPlainText(), QStringLiteral("draft"));	// what was being typed
@@ -610,11 +617,11 @@ void TestGui::commandHistory()
 
         // Alt+P: earlier lines starting with what's typed (tf's Esc-p)
         QTest::keyClicks(in, QStringLiteral("pa"));
-        QTest::keyClick(in, Qt::Key_P, Qt::AltModifier);
+        QTest::keyClick(in, Qt::Key_P, searchSent);
         QCOMPARE(in->toPlainText(), QStringLiteral("page Ann=yo"));
-        QTest::keyClick(in, Qt::Key_P, Qt::AltModifier);
+        QTest::keyClick(in, Qt::Key_P, searchSent);
         QCOMPARE(in->toPlainText(), QStringLiteral("page Bob=hi"));
-        QTest::keyClick(in, Qt::Key_N, Qt::AltModifier);
+        QTest::keyClick(in, Qt::Key_N, searchSent);
         QCOMPARE(in->toPlainText(), QStringLiteral("page Ann=yo"));
         in->clear();
 
@@ -1351,8 +1358,10 @@ void TestGui::editingKeys()
     in->setFocus();
 #ifdef Q_OS_MACOS
     const auto control = Qt::MetaModifier;
+    const bool mac = true;
 #else
     const auto control = Qt::ControlModifier;
+    const bool mac = false;
 #endif
     auto press = [&](Qt::Key key, Qt::KeyboardModifiers mods) { QTest::keyClick(in, key, mods); };
     // text and cursor ("|") after each key
@@ -1390,6 +1399,8 @@ void TestGui::editingKeys()
         {Qt::Key_U, control, "one\ntw|o", "|o"},
     };
     for (const auto &c : cases) {
+        if (mac && c.mods == Qt::AltModifier && c.key != Qt::Key_Backspace)
+            continue;	// there they type a character
         set(QString::fromLatin1(c.before));
         press(c.key, c.mods);
         const QString got = now(), want = QString::fromLatin1(c.after);
@@ -1721,7 +1732,12 @@ void TestGui::hotKeys()
             return why;
         };
         for (const auto &c : {std::pair<const char *, const char *>{"Ctrl+F6", "the button wa"},
-                              {"F1", "QtFugue Help"}, {"Ctrl+2", "Say"}, {"Alt+O", "the Options menu"},
+                              {"F1", "QtFugue Help"}, {"Ctrl+2", "Say"},
+#ifdef Q_OS_MACOS	// no letters open menus; the Control key edits
+                              {"Meta+A", "editing"}, {"Meta+Tab", "Next Tab"}, {"Ctrl+?", "QtFugue Help"},
+#else
+                              {"Alt+O", "the Options menu"}, {"Ctrl+A", "editing"},
+#endif
                               {"Ctrl+Left", "editing"}, {"Ctrl+.", "Stop Macro"}}) {
             const QString why = refused("editMacros", [&](QDialog *dlg) {
                 dlg->findChild<HotKeyEdit *>(QStringLiteral("key"))->setKeySequence(QKeySequence(QLatin1String(c.first)));

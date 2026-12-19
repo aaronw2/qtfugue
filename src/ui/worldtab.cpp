@@ -76,17 +76,26 @@ void InputBox::recall(const QString &text)
     m_recalling = false;
 }
 
+// On a Mac, Option with a letter types a character (Option+F is \u0192), and
+// Option or Command with an arrow moves by word or line, which Qt does.
+#ifdef Q_OS_MACOS
+static constexpr bool Mac = true;
+static constexpr auto Control = Qt::MetaModifier;	// Qt's ControlModifier is Command
+static constexpr auto SearchSent = Qt::MetaModifier | Qt::AltModifier;
+#else
+static constexpr bool Mac = false;
+static constexpr auto Control = Qt::ControlModifier;
+static constexpr auto SearchSent = Qt::KeyboardModifiers(Qt::AltModifier);
+#endif
+
 bool InputBox::editKey(const QKeyEvent *event, bool act)
 {
-#ifdef Q_OS_MACOS
-    constexpr auto Control = Qt::MetaModifier;	// Qt's ControlModifier is Command
-#else
-    constexpr auto Control = Qt::ControlModifier;
-#endif
     const Qt::KeyboardModifiers mods = event->modifiers() & ~Qt::KeypadModifier;
     if (mods != Control && mods != Qt::AltModifier)
         return false;
     const bool control = mods == Control;
+    if (Mac && !control && event->key() != Qt::Key_Backspace)
+        return false;
     QTextCursor c = textCursor();
     const QString text = toPlainText();
     const int at = c.position();
@@ -143,10 +152,13 @@ bool InputBox::editKey(const QKeyEvent *event, bool act)
         else if (c.movePosition(QTextCursor::PreviousCharacter))
             to = c.position();
         break;
-    case Qt::Key_F:	// Ctrl+F is Find
-        if (control)
+    case Qt::Key_F:	// Ctrl+F is Find; on a Mac that is Command+F
+        if (control && !Mac)
             return false;
-        wordForward();
+        if (!control)
+            wordForward();
+        else if (c.movePosition(QTextCursor::NextCharacter))
+            to = c.position();
         break;
     case Qt::Key_D:
         if (!control)
@@ -264,12 +276,12 @@ void InputBox::keyPressEvent(QKeyEvent *event)
     case Qt::Key_P:
     case Qt::Key_N: {
         const bool p = event->key() == Qt::Key_P;
-        if (mods == Qt::ControlModifier) {	// tf's ^P and ^N
+        if (mods == Control) {	// tf's ^P and ^N
             if (p ? back() : forward())
                 recall(text);
             return;
         }
-        if (mods == Qt::AltModifier) {	// tf's Esc-p and Esc-n
+        if (mods == SearchSent) {	// tf's Esc-p and Esc-n
             if (search(p))
                 recall(text);
             m_searching = true;	// recall() kept it; keep it after no match too
@@ -325,9 +337,10 @@ WorldTab::WorldTab(const QString &world, const TfStyle *style, const InputFormat
     m_mode = new QButtonGroup(this);
     for (int m = 0; m < InputFormats::ModeCount; ++m) {
         auto *b = new QRadioButton(InputFormats::modeName(InputFormats::Mode(m)));
-        b->setToolTip(tr("Send typed lines this way (Ctrl+%1). "
+        b->setToolTip(tr("Send typed lines this way (%1). "
                          "A line starting with / is always a tf command.")
-                          .arg(m + 1));
+                          .arg(QKeySequence(QStringLiteral("Ctrl+%1").arg(m + 1))
+                                   .toString(QKeySequence::NativeText)));
         b->setFocusPolicy(Qt::NoFocus);	// typing stays in the input box
         m_mode->addButton(b, m);
         modes->addWidget(b);
@@ -354,10 +367,11 @@ WorldTab::WorldTab(const QString &world, const TfStyle *style, const InputFormat
     m_input->setAccessibleName(world.isEmpty() ? tr("Command for tf")
                                                : tr("Command for %1").arg(world));
     m_input->setToolTip(tr("Enter sends. Shift+Enter starts a new line; each line is sent "
-                           "on its own. Up and Down (or Ctrl+P and Ctrl+N) go through the lines "
-                           "sent; Alt+P and Alt+N find ones starting with what you typed. "
-                           "Ctrl+A, Ctrl+E and Ctrl+U go to the start, go to the end, and erase "
-                           "back to the start."));
+                           "on its own. Up and Down (or %1+P and %1+N) go through the lines "
+                           "sent; %2+P and %2+N find ones starting with what you typed. "
+                           "%1+A, %1+E and %1+U go to the start, go to the end, and erase "
+                           "back to the start.")
+                            .arg(Mac ? tr("Control") : tr("Ctrl"), Mac ? tr("Control+Option") : tr("Alt")));
     m_input->setToolTipDuration(4000);
     m_input->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(m_input, &QWidget::customContextMenuRequested, this, &WorldTab::showInputMenu);

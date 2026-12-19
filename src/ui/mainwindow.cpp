@@ -255,11 +255,20 @@ void MainWindow::createMenus()
     connect(m_themeMenu, &QMenu::aboutToShow, this, &MainWindow::rebuildThemeMenu);
     rebuildThemeMenu();
     QAction *next = view->addAction(tr("&Next Tab"));
+#ifdef Q_OS_MACOS	// Command+Tab, which Qt would also give, is the system's
+    next->setShortcuts({QKeySequence(Qt::META | Qt::Key_Tab), QKeySequence(Qt::CTRL | Qt::Key_BraceRight)});
+#else
     next->setShortcut(QKeySequence::NextChild);
+#endif
     connect(next, &QAction::triggered, this,
             [this] { m_tabs->setCurrentIndex((m_tabs->currentIndex() + 1) % m_tabs->count()); });
     QAction *prev = view->addAction(tr("&Previous Tab"));
+#ifdef Q_OS_MACOS
+    prev->setShortcuts({QKeySequence(Qt::META | Qt::SHIFT | Qt::Key_Tab),
+                        QKeySequence(Qt::CTRL | Qt::Key_BraceLeft)});
+#else
     prev->setShortcut(QKeySequence::PreviousChild);
+#endif
     connect(prev, &QAction::triggered, this, [this] {
         m_tabs->setCurrentIndex((m_tabs->currentIndex() + m_tabs->count() - 1) % m_tabs->count());
     });
@@ -326,7 +335,11 @@ void MainWindow::createMenus()
         connect(m_spellAsYouTypeAction, &QAction::toggled, this, &MainWindow::setSpellCheckAsYouType);
         QAction *check = options->addAction(tr("Check &Spelling..."));
         check->setObjectName(QStringLiteral("checkSpelling"));
+#ifdef Q_OS_MACOS
+        check->setShortcuts({QKeySequence(Qt::CTRL | Qt::Key_Colon), QKeySequence(Qt::Key_F7)});
+#else
         check->setShortcut(QKeySequence(Qt::Key_F7));
+#endif
         connect(check, &QAction::triggered, this, &MainWindow::checkSpelling);
         m_dictionaryMenu = options->addMenu(tr("&Dictionary"));
         m_dictionaryMenu->setObjectName(QStringLiteral("dictionaryMenu"));
@@ -338,7 +351,11 @@ void MainWindow::createMenus()
     QMenu *help = menuBar()->addMenu(tr("&Help"));
     QAction *guide = help->addAction(tr("&QtFugue Help"));
     guide->setObjectName(QStringLiteral("qtfugueHelp"));
+#ifdef Q_OS_MACOS
+    guide->setShortcuts({QKeySequence(Qt::CTRL | Qt::Key_Question), QKeySequence(Qt::Key_F1)});
+#else
     guide->setShortcut(QKeySequence(Qt::Key_F1));
+#endif
     connect(guide, &QAction::triggered, this, [this] { showHelp(QStringLiteral("help.md")); });
     QAction *scripting = help->addAction(tr("&Scripting Guide"));
     scripting->setObjectName(QStringLiteral("scriptingGuide"));
@@ -1458,13 +1475,16 @@ QList<HotKeyEdit::Used> MainWindow::usedKeys() const
     const QString editing = tr("editing what you type");
 #ifdef Q_OS_MACOS
     const QString control = QStringLiteral("Meta+");	// the Control key
+    for (const char *k : {"Meta+F", "Meta+Alt+P", "Meta+Alt+N"})
+        used.append({QKeySequence(QLatin1String(k)), editing});
 #else
     const QString control = QStringLiteral("Ctrl+");
+    for (const char *k : {"Alt+P", "Alt+N", "Alt+B", "Alt+D", "Alt+F"})
+        used.append({QKeySequence(QLatin1String(k)), editing});
 #endif
-    for (const char *k : {"A", "B", "D", "E", "K", "T", "U", "W"})
+    for (const char *k : {"A", "B", "D", "E", "K", "N", "P", "T", "U", "W"})
         used.append({QKeySequence(control + QLatin1String(k)), editing});
-    for (const char *k : {"Ctrl+P", "Ctrl+N", "Alt+P", "Alt+N", "Alt+B", "Alt+D", "Alt+F",
-                          "Alt+Backspace", "Ctrl+Return", "Ctrl+Enter", "Alt+Return", "Alt+Enter"})
+    for (const char *k : {"Alt+Backspace", "Ctrl+Return", "Ctrl+Enter", "Alt+Return", "Alt+Enter"})
         used.append({QKeySequence(QLatin1String(k)), editing});
     for (auto k : {QKeySequence::Copy, QKeySequence::Cut, QKeySequence::Paste, QKeySequence::Undo,
                    QKeySequence::Redo, QKeySequence::SelectAll, QKeySequence::MoveToNextWord,

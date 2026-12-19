@@ -15,7 +15,8 @@ HotKeyEdit::HotKeyEdit(QWidget *parent) : QKeySequenceEdit(parent)
     if (auto *field = findChild<QLineEdit *>())
         for (QAction *cross : field->findChildren<QAction *>())
             connect(cross, &QAction::triggered, this, &QKeySequenceEdit::clear);
-    setToolTip(tr("Click here and press the key or keys together, such as F5 or Ctrl+Shift+L"));
+    setToolTip(tr("Click here and press the key or keys together, such as F5 or %1")
+                   .arg(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_L).toString(QKeySequence::NativeText)));
 }
 
 // Only characters: on macOS the arrow keys count as the keypad's too.
@@ -53,7 +54,11 @@ QString HotKeyEdit::problem(const QKeySequence &key, const QList<Used> &used)
     // alone, only function keys and the like aren't for typing and moving
     if (!(k.keyboardModifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier))
         && k.key() < Qt::Key_F1 && !isKeypadCharacter(k))
+#ifdef Q_OS_MACOS
+        return tr("%1 is for typing. Add Command or Control, or use a function key or the number pad.").arg(name);
+#else
         return tr("%1 is for typing. Add Ctrl or Alt, or use a function key or the number pad.").arg(name);
+#endif
     for (const Used &u : used)
         if (u.key == key)
             return tr("%1 is already used for %2.").arg(name, u.by);
