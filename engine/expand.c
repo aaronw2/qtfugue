@@ -1077,17 +1077,23 @@ static void vcode_add(Program *prog, opcode_t op, int use_mark, va_list ap)
 		int i, n;
 		int old_stacktop = stacktop;
 		n = inst->arg.i;
+		if (n > prog->len - 1) return;
 		for (i = prog->len - n - 1; i < prog->len - 1; i++) {
 		    if (!inst_is_const(prog->code+i) || prog->code[i+1].comefroms)
 			return;
 		}
+		/* The operands stay in the code until we know it worked. */
 		for (i = prog->len - n - 1; i < prog->len - 1; i++) {
+		    prog->code[i].arg.val->count++;
 		    if (!pushval(prog->code[i].arg.val))
 			goto const_expr_error;
-		    prog->code[i].arg.val = NULL;
 		}
 		if (!reduce(inst->op, n))
 		    goto const_expr_error;
+		for (i = prog->len - n - 1; i < prog->len - 1; i++) {
+		    freeval(prog->code[i].arg.val);
+		    prog->code[i].arg.val = NULL;
+		}
 		prog->len -= n;
 		inst = &prog->code[prog->len - 1];
 		/* inst->op = OP_PUSH; */ /* already true */
@@ -1096,7 +1102,7 @@ static void vcode_add(Program *prog, opcode_t op, int use_mark, va_list ap)
 	    const_expr_error:
 		while (stacktop > old_stacktop)
 		    freeval(popval());
-		return /* 0 */; /* XXX */
+		return;		/* it will fail again, when it is run */
 	    }
 	    return;
 
@@ -1199,6 +1205,7 @@ static void vcode_add(Program *prog, opcode_t op, int use_mark, va_list ap)
 			inst->arg.i = inst[1].arg.i;
 		    } else {
 			prog->len--;
+			if (prog->len == 0) return;	/* nothing is left */
 			inst--;
 		    }
 		    continue;
@@ -1459,10 +1466,11 @@ static int list(Program *prog, int subs)
                     block = oldblock;
                     goto list_exit;
                 }
+		oldlen = prog->len;
 		code_add_nomecho(prog, is_a_condition ? OP_JZ : OP_JRZ,
 		    ENDIF_PLACEHOLDER);
 		code_mark(prog, ip);
-		if (prog->len > 0 &&
+		if (prog->len > 0 && prog->len >= oldlen &&
 		    op_type_is(prog->code[prog->len - 1].op, JUMP))
 		{
 		    jump_point = prog->len - 1;
@@ -1564,7 +1572,11 @@ static int list(Program *prog, int subs)
 		} else {
 		    /* expression is fixed, can compile it now */
 		    const char *saved_ip = ip;
-		    int exprstart = prog->len; /* start of expr code in prog */
+		    conString *saved_src = prog->src;
+		    int i, exprstart = prog->len; /* start of expr code in prog */
+		    /* ip must point into prog->src: substitutions in the
+		     * expression take their text by its offset there. */
+		    prog->src = CS(dest);
 		    ip = dest->data;
 		    eat_space(prog);
 		    if (!*ip) {
@@ -1578,7 +1590,15 @@ static int list(Program *prog, int subs)
 			val = shareval(val_zero);
 		    }
 		    ip = saved_ip; /* XXX need to restore line number too */
-		    /* XXX is this safe? prog may have debug ptrs into dest. */
+		    prog->src = saved_src;
+		    /* prog outlives dest: drop mecho's pointers into it */
+		    for (i = 0; i < prog->len; i++) {
+			Instruction *in = &prog->code[i];
+			if (in->start >= dest->data && in->start <= dest->data + dest->len)
+			    in->start = in->end = NULL;
+			else if (in->end >= dest->data && in->end <= dest->data + dest->len)
+			    in->end = NULL;
+		    }
 		    Stringfree(dest);
 		}
 		switch (block) {

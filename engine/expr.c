@@ -1620,7 +1620,7 @@ static int assignment_expr(Program *prog)
 
 static int conditional_expr(Program *prog)
 {
-    int jump_point;
+    int jump_point, oldlen;
 
     if (!or_expr(prog)) return 0;
     if (*ip == '?') {
@@ -1631,8 +1631,11 @@ static int conditional_expr(Program *prog)
 	    jump_point = prog->len - 1;
 	    code_add(prog, OP_POP, 1);	/* discard dup'd value */
         } else {
+	    oldlen = prog->len;
 	    code_add(prog, OP_JZ, -1);	/* place holder */
-	    jump_point = prog->len - 1;
+	    /* With a constant true condition, both the condition and the
+	     * jump are optimized away, and there is no jump to fill in. */
+	    jump_point = (prog->len >= oldlen) ? prog->len - 1 : -1;
             if (!comma_expr(prog)) return 0;
             if (*ip != ':') {
                 parse_error(prog, "expression", "':' after '?...'");
