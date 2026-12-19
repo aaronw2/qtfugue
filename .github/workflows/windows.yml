@@ -31,8 +31,10 @@ jobs:
           modules: qtmultimedia
           cache: true
 
-      - name: Keep the libraries vcpkg builds
-        uses: actions/cache@v6
+      # they take ten minutes to build
+      - name: Get the libraries vcpkg built before
+        id: vcpkg
+        uses: actions/cache/restore@v6
         with:
           path: .vcpkg-cache
           key: vcpkg-${{ runner.os }}-${{ hashFiles('vcpkg.json') }}-${{ github.run_id }}
@@ -43,6 +45,13 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force $env:VCPKG_DEFAULT_BINARY_CACHE | Out-Null
           .\build.ps1 -Qt $env:QT_ROOT_DIR -Vcpkg $env:VCPKG_INSTALLATION_ROOT -Test -Deploy -Prefix "$pwd\dist\QtFugue"
+
+      - name: Keep the libraries vcpkg built
+        if: ${{ !cancelled() && hashFiles('.vcpkg-cache/**') != '' }}
+        uses: actions/cache/save@v6
+        with:
+          path: .vcpkg-cache
+          key: ${{ steps.vcpkg.outputs.cache-primary-key }}
 
       # its own folder only: Qt and the libraries must come from there
       - name: Start the result

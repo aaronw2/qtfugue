@@ -19,9 +19,11 @@
 #include <stdarg.h>
 #include <sys/types.h>
 #include <sys/stat.h>
-#ifndef S_IROTH
+#ifndef S_IWUSR
 # define S_IWUSR 00200
 # define S_IRUSR 00400
+#endif
+#ifndef S_IROTH
 # define S_IRGRP 00040
 # define S_IROTH 00004
 #endif

@@ -847,7 +847,9 @@ static int set_special_var(Var *var, Value *value, int funcflag,
     case TYPE_ATIME:
     case TYPE_DTIME:
         valtime(&var->val.u.tval, value);
-        funcflag = funcflag & timercmp(&var->val.u.tval, &oldval.u.tval, ==);
+        funcflag = funcflag &
+	    (var->val.u.tval.tv_sec != oldval.u.tval.tv_sec ||
+	    var->val.u.tval.tv_usec != oldval.u.tval.tv_usec);
         break;
 
     default:

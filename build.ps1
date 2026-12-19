@@ -176,7 +176,9 @@ if ($LASTEXITCODE -ne 0) {
 
 # ---- build ----
 Step 'Building'
-Run $cmake @('--build', $BuildDir, '--config', $Config, '--parallel', "$Jobs")
+$build = @('--build', $BuildDir, '--config', $Config, '--parallel', "$Jobs")
+if (-not $multiConfig) { $build += @('--', '-k', '0') }	# show every error, not just the first
+Run $cmake $build
 
 $exe = Join-Path $BuildDir 'qtfugue.exe'
 if ($multiConfig) { $exe = Join-Path $BuildDir "$Config\qtfugue.exe" }
