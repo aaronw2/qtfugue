@@ -111,6 +111,9 @@ target_include_directories(qtfugue_app PUBLIC src)
 # Help > QtFugue Help and Scripting Guide show these
 qt_add_resources(qtfugue_app "qtfugue_docs" PREFIX "/docs" BASE docs
     FILES docs/help.md docs/scripting.md)
+# sounds to choose from without finding any first
+qt_add_resources(qtfugue_app "qtfugue_sounds" PREFIX "/sounds" BASE sounds
+    FILES sounds/paper.ogg sounds/sniffs.ogg)
 target_compile_definitions(qtfugue_app PUBLIC QTFUGUE_VERSION="${PROJECT_VERSION}"
     QTFUGUE_HUNSPELL=${QTFUGUE_HUNSPELL} QTFUGUE_KEYCHAIN=${QTFUGUE_KEYCHAIN}
     QTFUGUE_SOUND=${QTFUGUE_SOUND})

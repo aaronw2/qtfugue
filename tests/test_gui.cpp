@@ -809,7 +809,17 @@ void TestGui::sounds()
         window.show();
         auto *player = window.findChild<SoundPlayer *>();
         QVERIFY(player);
-        QCOMPARE(player->sounds(), QStringList({QStringLiteral("b.wav"), QStringLiteral("page.wav")}));
+        QCOMPARE(player->sounds(), QStringList({QStringLiteral("b.wav"), QStringLiteral("page.wav"),
+                                               QStringLiteral("paper.ogg"), QStringLiteral("sniffs.ogg")}));
+        for (const QString &own : {QStringLiteral("paper.ogg"), QStringLiteral("sniffs.ogg")}) {
+            QVERIFY(QFile::exists(QStringLiteral(":/sounds/") + own));
+            QVERIFY(player->preview(own).isEmpty());
+#if QTFUGUE_SOUND
+            auto *media = player->findChildren<QObject *>(Qt::FindDirectChildrenOnly).last();
+            QTRY_VERIFY(media->property("duration").toLongLong() > 900);	// it could be read
+#endif
+        }
+        player->stop();
         QSignalSpy started(player, &SoundPlayer::started);
         emit engine.playSound(QStringLiteral("page.wav"), 100);
         QCOMPARE(started.count(), 1);

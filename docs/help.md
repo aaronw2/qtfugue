@@ -408,7 +408,8 @@ QtFugue can play a sound when a [highlight](#highlights) matches, for example
 when a friend's name appears or someone pages you:
 
 1. Choose **Options › Sounds › Open Sounds Folder** and put sound files there
-   (WAV, MP3, OGG, Opus, FLAC, M4A or AIFF).
+   (WAV, MP3, OGG, Opus, FLAC, M4A or AIFF). Two come with QtFugue:
+   `sniffs.ogg`, a dog's three quick sniffs, and `paper.ogg`, rustling paper.
 2. In **Options › Highlights...**, select a rule and choose its **Sound**. A
    rule can have a sound and no colour.
 
@@ -423,7 +424,7 @@ when a friend's name appears or someone pages you:
 In scripts and buttons, `/play page.wav` plays a file of that folder,
 `/play -v50 page.wav` at half the volume, and `/play -s` stops.
 
-Only files in that folder are played, whatever a server sends, and at most 8
+Only files in that folder, and the two that come with QtFugue, are played, whatever a server sends, and at most 8
 sounds in 10 seconds, so nobody can flood you with noise.
 
 ### Example: a page you see and hear, without the noise

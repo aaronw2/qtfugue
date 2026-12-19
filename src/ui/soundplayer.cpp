@@ -71,7 +71,10 @@ void SoundPlayer::setOnlyInBackground(bool on)
 QStringList SoundPlayer::sounds() const
 {
     QStringList names = QDir(m_folder).entryList(QDir::Files, QDir::Name | QDir::IgnoreCase);
+    names += QDir(QStringLiteral(":/sounds")).entryList(QDir::Files);
     names.removeIf([](const QString &n) { return !Highlights::isSoundName(n); });
+    names.sort(Qt::CaseInsensitive);
+    names.removeDuplicates();
     return names;
 }
 
@@ -82,6 +85,8 @@ QString SoundPlayer::find(const QString &name, QString *path) const
         || name.contains(QLatin1Char('\\')) || name.contains(QLatin1Char(':')))
         return tr("%1 isn't the name of a file in the sounds folder.").arg(name);
     *path = QDir(m_folder).filePath(name);
+    if (!QFileInfo(*path).isFile())
+        *path = QStringLiteral(":/sounds/") + name;	// one of QtFugue's own?
     if (!QFileInfo(*path).isFile())
         return tr("There is no sound %1 in %2.").arg(name, QDir::toNativeSeparators(m_folder));
     return QString();
@@ -143,7 +148,8 @@ void SoundPlayer::start(const QString &path, int percent)
             finished();
     });
     connect(player, &QMediaPlayer::errorOccurred, this, finished);
-    player->setSource(QUrl::fromLocalFile(path));
+    player->setSource(path.startsWith(QLatin1Char(':')) ? QUrl(QStringLiteral("qrc") + path)
+                                                        : QUrl::fromLocalFile(path));
     player->play();
 }
 

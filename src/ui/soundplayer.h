@@ -11,8 +11,8 @@
 class QMediaPlayer;
 
 // Plays sound files for tf's /play and for highlight rules.  A server's text
-// can cause that, so only files of the sounds folder are played, by name, and
-// only so many at a time.  Without Qt Multimedia it beeps.
+// can cause that, so only files of the sounds folder (or QtFugue's own) are
+// played, by name, and only so many at a time.  Without Qt Multimedia it beeps.
 class SoundPlayer : public QObject {
     Q_OBJECT
 public:
@@ -33,7 +33,7 @@ public:
     bool onlyInBackground() const { return m_background; }	// not while QtFugue is the active window
     void setOnlyInBackground(bool on);
 
-    // the folder's sound files
+    // the folder's sound files, and those that come with QtFugue
     QStringList sounds() const;
     // Plays one, at a percentage of the volume.  Returns why it can't, or
     // nothing (also when it is muted or too many were played).
