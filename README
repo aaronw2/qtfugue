@@ -50,21 +50,20 @@ What you need
 
   - A C compiler (GCC or Clang) and make.
   - PCRE2 (the 8-bit library, libpcre2-8), and pkg-config.
-  - A terminal library with termcap functions (ncurses or its tinfo).
   - Optionally, OpenSSL (for SSL connections) and zlib (for MCCP, the
     MUD Client Compression Protocol).
 
 On Debian or Ubuntu:
     sudo apt install build-essential pkg-config libpcre2-dev \
-        libncurses-dev libssl-dev zlib1g-dev
+        libssl-dev zlib1g-dev
 On Fedora:
     sudo dnf install gcc make pkgconf-pkg-config pcre2-devel \
-        ncurses-devel openssl-devel zlib-devel
+        openssl-devel zlib-devel
 On openSUSE:
     sudo zypper install gcc make pkg-config pcre2-devel \
-        ncurses-devel libopenssl-devel zlib-devel
+        libopenssl-devel zlib-devel
 On Arch:
-    sudo pacman -S base-devel pcre2 ncurses openssl zlib
+    sudo pacman -S base-devel pcre2 openssl zlib
 
 Building
 --------
@@ -83,8 +82,6 @@ configure's options for tf include:
   --disable-ssl           disable SSL support
   --disable-mccp          disable MCCP (zlib) support
   --disable-inet6         disable IPv6 support
-  --disable-termcap       use hardcoded vt100 codes instead of termcap
-  --enable-termcap=LIB    take termcap functions from library LIB
   --disable-256colors     disable 256 color support
   --disable-mailcheck     disable mail checking
   --enable-mailcheck=DIR  check for mail in directory DIR
@@ -100,7 +97,8 @@ configure's options for tf include:
 compiler doesn't look, set CPPFLAGS and LDFLAGS, or PKG_CONFIG_PATH.
 
 The configure script is included.  If you change configure.ac, regenerate
-it with "autoreconf -fi" (this needs autoconf 2.69 or later).
+it with "AUTOHEADER=true autoreconf -fi" (this needs autoconf 2.69 or later;
+without AUTOHEADER=true, it would overwrite src/tfconfig.h.in).
 
 "Make" targets
 --------------
@@ -139,9 +137,9 @@ using one of these /restrict commands in %{TFLIBDIR}/local.tf:
 Terminal Handling
 -----------------
 
-tf uses the termcap functions of your terminal library (ncurses or tinfo)
-to find out what your terminal can do.  If that doesn't work, configure
-tf with --disable-termcap to use vt100 codes.
+tf needs a terminal that understands ANSI escape codes as xterm does.  All
+current terminal programs do, and so do the Linux console, screen and tmux.
+tf doesn't use termcap or terminfo, or look at the TERM variable.
 
 
 Compression

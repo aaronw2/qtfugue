@@ -274,58 +274,6 @@
 /~keyseq tab		^I
 /~keyseq shift_tab	^[[Z		# on some terminals
 
-;;; Named keys with character sequences defined in termcap/terminfo.
-; Many of these will redefine hardcoded sequences above
-/def -i -ag -hREDEF ~gag_redef
-/set warn_def_B=0
-/def -i ~keyname = /if (keycode({1}) !~ "") /def -iB'%{1}' = /key_%2%; /endif
-
-; termcap name		tf name
-/~keyname Up		up
-/~keyname Down		down
-/~keyname Right		right
-/~keyname Left		left
-
-;/~keyname Backspace	backspace
-/~keyname Insert	insert
-/~keyname Delete	delete
-/~keyname Home		home
-/~keyname PgDn		pgdn
-/~keyname PgUp		pgup
-
-/~keyname F1		f1
-/~keyname F2		f2
-/~keyname F3		f3
-/~keyname F4		f4
-/~keyname F5		f5
-/~keyname F6		f6
-/~keyname F7		f7
-/~keyname F8		f8
-/~keyname F9		f9
-/~keyname F10		f10
-/~keyname F11		f11
-/~keyname F12		f12
-/~keyname F13		f13
-/~keyname F14		f14
-/~keyname F15		f15
-/~keyname F16		f16
-/~keyname F17		f17
-/~keyname F18		f18
-/~keyname F19		f19
-
-;; Termcap definitions of these keys are questionable.  The hardcoded defaults
-;; defined elsewhere are correct for vt100/xterm, so it's best to omit these.
-; /~keyname KP1		nkp1
-; /~keyname KP2		nkp2
-; /~keyname KP3		nkp3
-; /~keyname KP4		nkp0
-; /~keyname KP5		nkp.
-
-/set warn_def_B=1
-/undef ~gag_redef
-
-
-
 ;;; Define each named key with the function it performs.
 
 /def -i key_up		= /kb_up_or_recallb

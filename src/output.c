@@ -13,10 +13,6 @@
  * Handles all screen-related phenomena.
  *****************************************************************/
 
-#define TERM_vt100	1
-#define TERM_vt220	2
-#define TERM_ansi	3
-
 #include "tfconfig.h"
 #include "port.h"
 #include "tf.h"
@@ -28,7 +24,7 @@
 #include "utf8.h"
 #include "output.h"
 #include "attr.h"
-#include "macro.h"	/* add_ibind(), rebind_key_macros() */
+#include "macro.h"	/* add_ibind() */
 #include "tty.h"	/* init_tty(), get_window_wize() */
 #include "variable.h"
 #include "expand.h"	/* current_command */
@@ -36,67 +32,26 @@
 #include "keyboard.h"	/* keyboard_pos */
 #include "cmdlist.h"
 
-/* Terminal codes and capabilities.
- * Visual mode requires at least clear_screen and cursor_address.  The other
- *   codes are good to have, but are not strictly necessary.
- * Scrolling in visual mode requires set_scroll_region (preferred), or
- *   insert_line and delete_line (may appear jumpy).
- * Fast insert in visual mode requires insert_start and insert_end (preferred),
- *   or insert_char.
- * Fast delete in visual mode requires delete_char.
- * Attributes require the appropriate attribute code and attr_off; but if
- *   attr_off is not defined, underline and standout (replacement for bold)
- *   can still be used if underline_off and standout_off are defined.
- */
-
 #define DEFAULT_LINES   24
 #define DEFAULT_COLUMNS 80
 
-#if HARDCODE
-# define origin 1      /* top left corner is (1,1) */
-# if HARDCODE == TERM_vt100
-#  define TERMCODE(id, vt100, vt220, ansi)   static const char *(id) = (vt100);
-# elif HARDCODE == TERM_vt220
-#  define TERMCODE(id, vt100, vt220, ansi)   static const char *(id) = (vt220);
-# elif HARDCODE == TERM_ansi
-#  define TERMCODE(id, vt100, vt220, ansi)   static const char *(id) = (ansi);
-# endif
-#else /* !HARDCODE */
-# define origin 0      /* top left corner is (0,0) */
-# define TERMCODE(id, vt100, vt220, ansi)   static const char *(id) = NULL;
-#endif /* HARDCODE */
-
-/*				vt100		vt220		ansi */
-/*				-----		-----		---- */
-TERMCODE (clear_screen,		"\033[H\033[J", "\033[H\033[J", "\033[H\033[J")
-TERMCODE (clear_to_eos,		"\033[J",	"\033[J",	"\033[J")
-TERMCODE (clear_to_eol,		"\033[K",	"\033[K",	"\033[K")
-TERMCODE (cursor_address,	"\033[%d;%dH",	"\033[%d;%dH",	"\033[%d;%dH")
-TERMCODE (enter_ca_mode,	NULL,		NULL,		NULL)
-TERMCODE (exit_ca_mode,		NULL,		NULL,		NULL)
-TERMCODE (set_scroll_region,	"\033[%d;%dr",	"\033[%d;%dr",	NULL)
-TERMCODE (insert_line,		NULL,		"\033[L",	"\033[L")
-TERMCODE (delete_line,		NULL,		"\033[M",	"\033[M")
-TERMCODE (delete_char,		NULL,		"\033[P",	"\033[P")
-TERMCODE (insert_char,		NULL,		"\033[@",	"\033[@")
-TERMCODE (insert_start,		NULL,		NULL,		"\033[4h")
-TERMCODE (insert_end,		NULL,		NULL,		"\033[4l")
-TERMCODE (keypad_on,		"\033[?1h\033=",NULL,		NULL)
-TERMCODE (keypad_off,		"\033[?1l\033>",NULL,		NULL)
-TERMCODE (bell,			"\007",		"\007",		"\007")
-TERMCODE (underline,		"\033[4m",	"\033[4m",	"\033[4m")
-TERMCODE (reverse,		"\033[7m",	"\033[7m",	"\033[7m")
-TERMCODE (flash,		"\033[5m",	"\033[5m",	"\033[5m")
-TERMCODE (dim,			NULL,		NULL,		NULL)
-TERMCODE (bold,			"\033[1m",	"\033[1m",	"\033[1m")
-TERMCODE (attr_off,		"\033[m",	"\033[m",	"\033[m")
-TERMCODE (attr_on,		NULL,		NULL,		NULL)
-/* these are only used if others are missing */
-TERMCODE (underline_off,	NULL,		NULL,		NULL)
-TERMCODE (standout,		NULL,		NULL,		NULL)
-TERMCODE (standout_off,		NULL,		NULL,		NULL)
-
-/* end HARDCODE section */
+/* tf writes the escape codes of ANSI terminals, as xterm and the programs
+ * that copy it (and the Linux console, screen and tmux) understand them. */
+#define CLEAR_SCREEN	"\033[H\033[J"
+#define CLEAR_TO_EOS	"\033[J"
+#define CLEAR_TO_EOL	"\033[K"
+#define CURSOR_ADDRESS	"\033[%d;%dH"		/* row, column */
+#define SCROLL_REGION	"\033[%d;%dr"		/* top, bottom */
+#define ENTER_ALT	"\033[?1049h"		/* to the alternate screen */
+#define EXIT_ALT	"\033[?1049l"
+#define INSERT_LINE	"\033[L"
+#define DELETE_LINE	"\033[M"
+#define INSERT_CHAR	"\033[@"
+#define DELETE_CHAR	"\033[P"
+#define KEYPAD_ON	"\033[?1h\033="
+#define KEYPAD_OFF	"\033[?1l\033>"
+#define BELL		"\007"
+#define ATTR_OFF	"\033[m"
 
 
 /* If var==NULL and internal<0, the status is a constant string */
@@ -120,11 +75,7 @@ static Var bogusvar;   /* placeholder for StatusField->var */
 #define sidescroll \
     (intvar(VAR_sidescroll) <= Wrap/2 ? intvar(VAR_sidescroll) : Wrap/2)
 
-static void  init_term(void);
-static int   fbufputc(int c);
 static void  bufflush(void);
-static void  tbufputs(const char *str);
-static void  tdirectputs(const char *str);
 static void  xy(int x, int y);
 static void  clr(void);
 static void  clear_line(void);
@@ -143,18 +94,8 @@ static void  hwrite(conString *line, int start, int len, int indent);
 static int   check_more(Screen *screen);
 static int   next_physline(Screen *screen);
 static void  output_novisual(PhysLine *pl);
-#ifdef SCREEN
 static void  output_noscroll(PhysLine *pl);
 static void  output_scroll(PhysLine *pl);
-#endif
-
-static void  (*tp)(const char *str);
-
-#if TERMCAP
-#define tpgoto(seq,x,y)  tp(tgoto(seq, (x)-1+origin, (y)-1+origin))
-#else
-#define tpgoto(seq,x,y)  Sappendf(outbuf,seq,(y)-1+origin,(x)-1+origin)
-#endif
 
 #define ipos()		xy(ix, iy)
 
@@ -201,11 +142,8 @@ static int out_bot;		    /* bottom line # of output window */
 static int stat_top, stat_bot;	    /* top & bottom line # of status area */
 static int istarty, iendy, iendx;   /* start/end of current input line */
 static conString *prompt;           /* current prompt */
-static attr_t have_attr = 0;        /* available attributes */
 static int screen_mode = -1;        /* -1=unset, 0=nonvisual, 1=visual */
 static int output_disabled = 1;     /* is it safe to oflush()? */
-static int can_have_visual = FALSE;
-static int can_have_expnonvis = FALSE;
 static List statusfield_list[max_status_height][1];
 static int status_left[max_status_height];  /* size of status line left part */
 static int status_right[max_status_height]; /* size of status line right part */
@@ -215,80 +153,57 @@ static int alert_len = 0;	    /* length of current alert message */
 
 STATIC_STRING(moreprompt, "--More--", F_BOLD | F_REVERSE);  /* pager prompt */
 
-#define has_scroll_region (set_scroll_region != NULL)
-
-
-#if HARDCODE
-# if HARDCODE == TERM_vt100
-#  define KEYCODE(vt100, vt220, ansi)   (vt100)
-# else
-#  if HARDCODE == TERM_vt220
-#   define KEYCODE(vt100, vt220, ansi)   (vt220)
-#  else
-#   if HARDCODE == TERM_ansi
-#    define KEYCODE(vt100, vt220, ansi)   (ansi)
-#   endif
-#  endif
-# endif
-#else
-# define KEYCODE(vt100, vt220, ansi)   NULL
-#endif
-
 typedef struct Keycode {
-    const char *name, *capname, *code;
+    const char *name, *code;
 } Keycode;
 
-static Keycode keycodes[] = {  /* this list is sorted by tolower(name)! */
-/*                                     vt100       vt220       ansi      */
-/*                                     -----       -----       ----      */
-/*  { "Back Tab",       "kB", KEYCODE( NULL,       NULL,       NULL ) }, */
-    { "Backspace",      "kb", KEYCODE( "\010",     "\010",     "\010" ) },
-/*  { "Clear All Tabs", "ka", KEYCODE( NULL,       NULL,       NULL ) }, */
-    { "Clear EOL",      "kE", KEYCODE( NULL,       NULL,       NULL ) },
-    { "Clear EOS",      "kS", KEYCODE( NULL,       NULL,       NULL ) },
-    { "Clear Screen",   "kC", KEYCODE( NULL,       NULL,       NULL ) },
-/*  { "Clear Tab",      "kt", KEYCODE( NULL,       NULL,       NULL ) }, */
-    { "Delete",         "kD", KEYCODE( NULL,       "\033[3~",  NULL ) },
-    { "Delete Line",    "kL", KEYCODE( NULL,       NULL,       NULL ) },
-    { "Down",           "kd", KEYCODE( "\033OB",   "\033[B",   "\033[B" ) },
-/*  { "End Insert",     "kM", KEYCODE( NULL,       NULL,       NULL ) }, */
-    { "F0",             "k0", KEYCODE( "\033Oy",   NULL,       NULL ) },
-    { "F1",             "k1", KEYCODE( "\033OP",   "\033OP",   "\033[M" ) },
-    { "F10",            "k;", KEYCODE( NULL,       NULL,       NULL ) },
-    { "F11",            "F1", KEYCODE( NULL,       NULL,       NULL ) },
-    { "F12",            "F2", KEYCODE( NULL,       NULL,       NULL ) },
-    { "F13",            "F3", KEYCODE( NULL,       NULL,       NULL ) },
-    { "F14",            "F4", KEYCODE( NULL,       NULL,       NULL ) },
-    { "F15",            "F5", KEYCODE( NULL,       NULL,       NULL ) },
-    { "F16",            "F6", KEYCODE( NULL,       NULL,       NULL ) },
-    { "F17",            "F7", KEYCODE( NULL,       NULL,       NULL ) },
-    { "F18",            "F8", KEYCODE( NULL,       NULL,       NULL ) },
-    { "F19",            "F9", KEYCODE( NULL,       NULL,       NULL ) },
-    { "F2",             "k2", KEYCODE( "\033OQ",   "\033OQ",   "\033[N" ) },
-    { "F3",             "k3", KEYCODE( "\033OR",   "\033OR",   "\033[O" ) },
-    { "F4",             "k4", KEYCODE( "\033OS",   "\033OS",   "\033[P" ) },
-    { "F5",             "k5", KEYCODE( "\033Ot",   "\033[17~", "\033[Q" ) },
-    { "F6",             "k6", KEYCODE( "\033Ou",   "\033[18~", "\033[R" ) },
-    { "F7",             "k7", KEYCODE( "\033Ov",   "\033[19~", "\033[S" ) },
-    { "F8",             "k8", KEYCODE( "\033Ol",   "\033[20~", "\033[T" ) },
-    { "F9",             "k9", KEYCODE( "\033Ow",   "\033[21~", "\033[U" ) },
-    { "Home",           "kh", KEYCODE( NULL,       "\033[H",   "\033[H" ) },
-    { "Home Down",      "kH", KEYCODE( NULL,       NULL,       NULL ) },
-    { "Insert",         "kI", KEYCODE( NULL,       "\033[2~",  "\033[L" ) },
-    { "Insert Line",    "kA", KEYCODE( NULL,       NULL,       NULL ) },
-    { "KP1",            "K1", KEYCODE( "\033Oq",   NULL,       NULL ) },
-    { "KP2",            "K2", KEYCODE( "\033Or",   NULL,       NULL ) },
-    { "KP3",            "K3", KEYCODE( "\033Os",   NULL,       NULL ) },
-    { "KP4",            "K4", KEYCODE( "\033Op",   NULL,       NULL ) },
-    { "KP5",            "K5", KEYCODE( "\033Oq",   NULL,       NULL ) },
-    { "Left",           "kl", KEYCODE( "\033OD",   "\033[D",   "\033[D" ) },
-    { "PgDn",           "kN", KEYCODE( NULL,       "\033[6~",  NULL ) },
-    { "PgUp",           "kP", KEYCODE( NULL,       "\033[5~",  NULL ) },
-    { "Right",          "kr", KEYCODE( "\033OC",   "\033[C",   "\033[C" ) },
-    { "Scroll Down",    "kF", KEYCODE( NULL,       NULL,       NULL ) },
-    { "Scroll Up",      "kR", KEYCODE( NULL,       NULL,       NULL ) },
-/*  { "Set Tab",        "kT", KEYCODE( NULL,       NULL,       NULL ) }, */
-    { "Up",             "ku", KEYCODE( "\033OA",   "\033[A",   "\033[A" ) }
+/* The key names /def -B and keycode() know, with xterm's codes for them
+ * (those it sends with %keypad on, for the keys where that matters).
+ * This list is sorted by tolower(name)! */
+static Keycode keycodes[] = {
+    { "Backspace",     "\177" },
+    { "Clear EOL",     NULL },
+    { "Clear EOS",     NULL },
+    { "Clear Screen",  NULL },
+    { "Delete",        "\033[3~" },
+    { "Delete Line",   NULL },
+    { "Down",          "\033OB" },
+    { "F0",            NULL },
+    { "F1",            "\033OP" },
+    { "F10",           "\033[21~" },
+    { "F11",           "\033[23~" },
+    { "F12",           "\033[24~" },
+    { "F13",           "\033[25~" },
+    { "F14",           "\033[26~" },
+    { "F15",           "\033[28~" },
+    { "F16",           "\033[29~" },
+    { "F17",           "\033[31~" },
+    { "F18",           "\033[32~" },
+    { "F19",           "\033[33~" },
+    { "F2",            "\033OQ" },
+    { "F3",            "\033OR" },
+    { "F4",            "\033OS" },
+    { "F5",            "\033[15~" },
+    { "F6",            "\033[17~" },
+    { "F7",            "\033[18~" },
+    { "F8",            "\033[19~" },
+    { "F9",            "\033[20~" },
+    { "Home",          "\033OH" },
+    { "Home Down",     NULL },
+    { "Insert",        "\033[2~" },
+    { "Insert Line",   NULL },
+    { "KP1",           "\033Ow" },
+    { "KP2",           "\033Ou" },
+    { "KP3",           "\033Oy" },
+    { "KP4",           "\033Oq" },
+    { "KP5",           "\033Os" },
+    { "Left",          "\033OD" },
+    { "PgDn",          "\033[6~" },
+    { "PgUp",          "\033[5~" },
+    { "Right",         "\033OC" },
+    { "Scroll Down",   NULL },
+    { "Scroll Up",     NULL },
+    { "Up",            "\033OA" }
 };
 
 #define N_KEYCODES	(sizeof(keycodes)/sizeof(Keycode))
@@ -301,16 +216,6 @@ struct timeval alert_timeout = { 0, 0 };    /* when to clear alert */
 unsigned long alert_id = 0;
 struct timeval clock_update ={0,0}; /* when clock needs to be updated */
 PhysLine *plpool = NULL;	    /* freelist of PhysLines */
-
-#if TERMCAP
-extern int   tgetent(char *buf, const char *name);
-extern int   tgetnum(const char *id);
-extern char *tgetstr(const char *id, char **area);
-extern char *tgoto(const char *code, int destcol, int destline);
-extern char *tparm(const char *code, ...);
-extern int   tputs(const char *cp, int affcnt, int (*outc)(int));
-static int   func_putchar(int c);
-#endif
 
 /****************************
  * BUFFERED OUTPUT ROUTINES *
@@ -330,31 +235,16 @@ static void bufflush(void)
     Stringtrunc(outbuf, 0);
 }
 
-static int fbufputc(int c)
-{
-    Stringadd(outbuf, c);
-    return c;
-}
-
 void dobell(int n)
 {
     if (beep) {
 	if (n > 100) n = 100;	/* a huge number could not be interrupted */
-        while (n-- > 0) bufputs(bell);
+        while (n-- > 0) bufputs(BELL);
         bufflush();
     }
 }
 
 /********************/
-
-int change_term(Var *var)
-{
-    fix_screen();
-    init_term();
-    redraw();
-    rebind_key_macros();
-    return 1;
-}
 
 static void init_line_numbers(void)
 {
@@ -371,15 +261,20 @@ void init_output(void)
     const char *str;
     int i;
 
-    tp = tbufputs;
     init_tty();
 
     /* Window size: clear defaults, then try:
-     * environment, ioctl TIOCGWINSZ, termcap, defaults.
+     * environment, ioctl TIOCGWINSZ, defaults.
      */
     lines = ((str = getvar("LINES"))) ? atoi(str) : 0;
     columns = ((str = getvar("COLUMNS"))) ? atoi(str) : 0;
     if (lines <= 0 || columns <= 0) get_window_size();
+    if (columns <= 0) columns = DEFAULT_COLUMNS;
+    if (lines   <= 0) lines   = DEFAULT_LINES;
+    set_var_by_id(VAR_wrapsize, columns - 1);
+    set_var_by_id(VAR_scroll, 1);
+    set_var_by_id(VAR_keypad, 1);
+    ix = 1;
     init_line_numbers();
     top_margin = 1;
     bottom_margin = lines;
@@ -387,7 +282,6 @@ void init_output(void)
     prompt = fgprompt();
     old_ix = -1;
 
-    init_term();
     for (i = 0; i < max_status_height; i++) {
 	init_list(statusfield_list[i]);
 	Stringninit(status_line[i], columns);
@@ -398,161 +292,14 @@ void init_output(void)
     output_disabled = 0;
 }
 
-/********************
- * TERMCAP ROUTINES *
- ********************/
-
-static void init_term(void)
-{
-#if TERMCAP
-    int i;
-    const char *term;
-    /* Termcap entries are supposed to fit in 1024 bytes.  But, if a 'tc'
-     * field is present, some termcap libraries will just append the second
-     * entry to the original.  Also, some overzealous versions of tset will
-     * also expand 'tc', so there might be *2* entries appended to the
-     * original.  And, newer termcap databases have additional fields (e.g.,
-     * linux adds 'li' and 'co'), so it could get even longer.  To top it all
-     * off, some termcap libraries don't do any length checking in tgetent().
-     * We should be safe with 4096.
-     */
-    char termcap_entry[4096];
-    /* termcap_buffer will hold at most 1 copy of any field; 1024 is enough. */
-    static char termcap_buffer[1024];
-    char *area = termcap_buffer;
-
-    have_attr = 0;
-    can_have_visual = FALSE;
-    can_have_expnonvis = FALSE;
-    clear_screen = clear_to_eos = clear_to_eol = NULL;
-    set_scroll_region = insert_line = delete_line = NULL;
-    delete_char = insert_char = insert_start = insert_end = NULL;
-    enter_ca_mode = exit_ca_mode = cursor_address = NULL;
-    keypad_on = keypad_off = NULL;
-    standout = underline = reverse = flash = dim = bold = bell = NULL;
-    standout_off = underline_off = attr_off = attr_on = NULL;
-
-    {
-	/* Sanity check:  a valid termcap entry should end in ':'.  In
-	 * particular, csh and tcsh put a limit of 1023 bytes on the TERMCAP
-	 * variable, which may cause libpcap to give us garbage.  (I really
-	 * hate it when people blame tf for a bug in another program,
-	 * especially when it's the evil csh or tcsh.)
-	 */
-	const char *str, *shell;
-	int len, is_csh;
-	if ((str = getvar("TERMCAP")) && (len = strlen(str)) > 0) {
-	    is_csh = ((shell = getenv("SHELL")) && smatch("*csh", shell) == 0);
-	    if (str[len-1] != ':') {
-		warnprintf("unsetting invalid TERMCAP variable%s.",
-		    is_csh ?  ", which appears to have been corrupted by your "
-		    "broken *csh shell" : "");
-		unsetvar(ffindglobalvar("TERMCAP"));
-	    } else if (len == 1023 && (!getenv("TF_FORCE_TERMCAP")) && is_csh) {
-		warnprintf("unsetting the TERMCAP environment variable because "
-		    "it looks like it has been truncated by your broken *csh "
-		    "shell.  To force TF to use TERMCAP, restart TF with the "
-		    "TF_FORCE_TERMCAP environment variable set.");
-		unsetvar(ffindglobalvar("TERMCAP"));
-	    }
-	}
-    }
-
-    term = TERM;
-    if (!term || !*term) {
-        warnprintf("TERM undefined.");
-    } else if (tgetent(termcap_entry, term) <= 0) {
-        warnprintf("\"%s\" terminal unsupported.", term);
-    } else {
-        if (columns <= 0) columns = tgetnum("co");
-        if (lines   <= 0) lines   = tgetnum("li");
-
-        clear_screen         = tgetstr("cl", &area);
-        clear_to_eol         = tgetstr("ce", &area);
-        clear_to_eos         = tgetstr("cd", &area);
-        enter_ca_mode        = tgetstr("ti", &area);
-        exit_ca_mode         = tgetstr("te", &area);
-        cursor_address       = tgetstr("cm", &area);
-        set_scroll_region    = tgetstr("cs", &area);
-        delete_char          = tgetstr("dc", &area);
-        insert_char          = tgetstr("ic", &area);
-        insert_start         = tgetstr("im", &area);
-        insert_end           = tgetstr("ei", &area);
-        insert_line          = tgetstr("al", &area);
-        delete_line          = tgetstr("dl", &area);
-        keypad_on            = tgetstr("ks", &area);
-        keypad_off           = tgetstr("ke", &area);
-
-        bell		= tgetstr("bl", &area);
-        underline	= tgetstr("us", &area);
-        reverse		= tgetstr("mr", &area);
-        flash		= tgetstr("mb", &area);
-        dim		= tgetstr("mh", &area);
-        bold		= tgetstr("md", &area);
-        standout	= tgetstr("so", &area);
-        underline_off	= tgetstr("ue", &area);
-        standout_off	= tgetstr("se", &area);
-        attr_off	= tgetstr("me", &area);
-        attr_on		= tgetstr("sa", &area);
-
-        if (!attr_off) {
-            /* can't exit all attrs, but maybe can exit underline/standout */
-            reverse = flash = dim = bold = NULL;
-            if (!underline_off) underline = NULL;
-            if (!standout_off) standout = NULL;
-        }
-
-        for (i = 0; i < N_KEYCODES; i++) {
-            keycodes[i].code = tgetstr(keycodes[i].capname, &area);
-        }
-
-	if (!keypad_off) keypad_on = NULL;
-
-        if (strcmp(term, "xterm") == 0) {
-            /* Many old "xterm" termcaps mistakenly omit "cs". */
-            if (!set_scroll_region)
-                set_scroll_region = "\033[%i%d;%dr";
-        }
-        if (strcmp(term, "linux") == 0) {
-            /* Many "linux" termcaps mistakenly omit "ks" and "ke". */
-            if (!keypad_on && !keypad_off) {
-		keypad_on = "\033[?1h\033=";
-		keypad_off = "\033[?1l\033>";
-	    }
-        }
-    }
-
-    if (!bell) bell = "\007";
-
-#endif /* TERMCAP */
-
-    /* The insert_start code in iput() is apparently buggy.  Until it is
-     * fixed, we ignore the insert_start capability. */
-    insert_start = NULL;
-    if (!insert_end) insert_start = NULL;
-
-    if (columns <= 0) columns = DEFAULT_COLUMNS;
-    if (lines   <= 0) lines   = DEFAULT_LINES;
-    set_var_by_id(VAR_wrapsize, columns - 1);
-    ix = 1;
-    can_have_visual = (clear_screen || clear_to_eol) && cursor_address;
-    can_have_expnonvis = delete_char && cursor_address;
-    set_var_by_id(VAR_scroll, has_scroll_region||(insert_line&&delete_line));
-    set_var_by_id(VAR_keypad, !!keypad_on);
-    have_attr = F_BELL;
-    if (underline) have_attr |= F_UNDERLINE;
-    if (reverse)   have_attr |= F_REVERSE;
-    if (flash)     have_attr |= F_FLASH;
-    if (dim)       have_attr |= F_DIM;
-    if (bold)      have_attr |= F_BOLD;
-    if (standout)  have_attr |= F_BOLD;
-}
+/*********************
+ * TERMINAL ROUTINES *
+ *********************/
 
 static void setscroll(int top, int bottom)
 {
     if (top_margin == top && bottom_margin == bottom) return; /* optimization */
-    if (!set_scroll_region) return;
-    tpgoto(set_scroll_region, (bottom), (top));
+    Sappendf(outbuf, SCROLL_REGION, top, bottom);
     cx = cy = -1;   /* cursor position is undefined */
     bottom_margin = bottom;
     top_margin = top;
@@ -563,7 +310,7 @@ static void xy(int x, int y)
 {
     if (x == cx && y == cy) return;                    /* already there */
     if (cy < 0 || cx < 0 || cx > columns) {            /* direct movement */
-        tpgoto(cursor_address, x, y);
+        Sappendf(outbuf, CURSOR_ADDRESS, y, x);
     } else if (x == 1 && y == cy) {                    /* optimization */
         bufputc('\r');
     } else if (x == 1 && y > cy && y < cy + 5 &&       /* optimization... */
@@ -577,19 +324,14 @@ static void xy(int x, int y)
     } else if (y == cy && x < cx && x > cx - 7) {      /* optimization */
         bufputnc('\010', cx - x);
     } else {                                           /* direct movement */
-        tpgoto(cursor_address, x, y);
+        Sappendf(outbuf, CURSOR_ADDRESS, y, x);
     }
     cx = x;  cy = y;
 }
 
 static void clr(void)
 {
-    if (clear_screen)
-        tp(clear_screen);
-    else {
-        clear_lines(1, lines);
-        xy(1, 1);
-    }
+    bufputs(CLEAR_SCREEN);
     cx = 1;  cy = 1;
 }
 
@@ -597,41 +339,7 @@ static void clear_line(void)
 {
     if (cx != 1) bufputc('\r');
     cx = 1;
-    if (clear_to_eol) {
-        tp(clear_to_eol);
-    } else {
-        bufputnc(' ', Wrap);
-        bufputc('\r');
-    }
-}
-
-#if TERMCAP
-/* in case broken lib defines a putchar macro but not a putchar function */
-/* Note: WATCOM compiler (QNX) has a function named fputchar. */
-static int func_putchar(int c)
-{
-    return putchar(c);
-}
-#endif
-
-static void tdirectputs(const char *str)
-{
-    if (str)
-#if TERMCAP
-        tputs(str, 1, func_putchar);
-#else
-        puts(str);
-#endif
-}
-
-static void tbufputs(const char *str)
-{
-    if (str)
-#if TERMCAP
-        tputs(str, 1, fbufputc);
-#else
-        bufputs(str);
-#endif
+    bufputs(CLEAR_TO_EOL);
 }
 
 const char *get_keycode(const char *name)
@@ -652,10 +360,7 @@ void setup_screen(void)
     setscroll(1, lines);
     output_disabled++;
 
-    if (visual && (!can_have_visual)) {
-        eprintf("Visual mode is not supported on this terminal.");
-        set_var_by_id(VAR_visual, 0);  /* XXX recursion problem?? */
-    } else if (visual && lines < 1/*input*/ + 1/*status*/ + 2/*output*/) {
+    if (visual && lines < 1/*input*/ + 1/*status*/ + 2/*output*/) {
         eprintf("Screen is too small for visual mode.");
         set_var_by_id(VAR_visual, 0);  /* XXX recursion problem?? */
     }
@@ -665,7 +370,6 @@ void setup_screen(void)
         prompt = display_screen->paused ? moreprompt : fgprompt();
 	old_ix = -1;
 
-#ifdef SCREEN
     } else {
         prompt = fgprompt();
 	if (isize + status_height + 2 > lines) {
@@ -677,20 +381,15 @@ void setup_screen(void)
 	    }
 	}
 	init_line_numbers();
-        if (enter_ca_mode) tp(enter_ca_mode);
-    
-        if (scroll && !(has_scroll_region || (insert_line && delete_line))) {
-            set_var_by_id(VAR_scroll, 0);
-        }
+        bufputs(ENTER_ALT);
         update_status_line(NULL);
         ix = iendx = oy = 1;
         iy = iendy = istarty = in_top;
         ipos();
-#endif
     }
 
-    if (keypad && keypad_on)
-	tp(keypad_on);
+    if (keypad)
+	bufputs(KEYPAD_ON);
 
     set_refresh_pending(REF_LOGICAL);
     output_disabled--;
@@ -2090,13 +1789,11 @@ int ch_visual(Var *var)
 	alert_len = 0;
     } else if (var == &special_var[VAR_isize]) {      /* %isize changed */
         need_redraw = resized = visual;
-#ifdef SCREEN
     } else {                              /* SIGWINCH */
         need_redraw = 1;
 	resized = 1;
         cx = cy = -1;  /* unknown */
         top_margin = bottom_margin = -1;  /* unknown */
-#endif
     }
 
     if (need_redraw)
@@ -2119,10 +1816,6 @@ int ch_status_height(Var *var)
 
 int ch_expnonvis(Var *var)
 {
-    if (!can_have_expnonvis && expnonvis) {
-        eprintf("expnonvis mode is not supported on this terminal.");
-	return 0;
-    }
     if (!visual) {
 	old_ix = -1;
 	redraw();
@@ -2155,45 +1848,44 @@ int ch_wrap(Var *var)
 void fix_screen(void)
 {
     oflush();
-    if (keypad && keypad_off)
-	tp(keypad_off);
+    if (keypad)
+	bufputs(KEYPAD_OFF);
     if (screen_mode <= 0) {
         clear_line();
-#ifdef SCREEN
     } else {
 	top_margin = bottom_margin = -1;  /* force scroll region reset */
         setscroll(1, lines);
         clear_lines(stat_top, lines);
         xy(1, stat_top);
-        if (exit_ca_mode) tp(exit_ca_mode);
-#endif
+        bufputs(EXIT_ALT);
     }
     cx = cy = -1;
     bufflush();
     screen_mode = -1;
 }
 
-/* minimal_fix_screen() avoids use of possibly corrupted structures. */
+/* minimal_fix_screen() is for crashes: it uses nothing that may be corrupted. */
 void minimal_fix_screen(void)
 {
-    tp = tdirectputs;
-    fg_screen = default_screen;
-    default_screen->pline.head = default_screen->pline.tail = NULL;
-    default_screen->top = default_screen->bot = NULL;
-    outbuf->data = NULL;
-    outbuf->len = 0;
-    outbuf->size = 0;
+    static const char line[] = ATTR_OFF KEYPAD_OFF "\r" CLEAR_TO_EOL;
+    static const char full[] = ATTR_OFF KEYPAD_OFF "\033[r\033[999;1H\r\n"
+	EXIT_ALT;
+
     output_disabled++;
-    fix_screen();
-    fflush(stdout);
+    if (screen_mode > 0)
+	(void)!write(STDOUT_FILENO, full, sizeof(full) - 1);
+    else
+	(void)!write(STDOUT_FILENO, line, sizeof(line) - 1);
+    cx = cy = -1;
+    screen_mode = -1;
 }
 
 static void clear_lines(int start, int end)
 {
     if (start > end) return;
     xy(1, start);
-    if (end >= lines && clear_to_eos) {
-        tp(clear_to_eos);  /* cx,cy were set by xy() */
+    if (end >= lines) {
+        bufputs(CLEAR_TO_EOS);  /* cx,cy were set by xy() */
     } else {
         clear_line();
         while (start++ < end) {
@@ -2230,15 +1922,10 @@ static void scroll_input(int n)
     if (n > isize) {
         clear_lines(in_top, lines);
         iendy = in_top;
-    } else if (delete_line) {
+    } else {
         xy(1, in_top);
         for (iendy = lines + 1; iendy > lines - n + 1; iendy--)
-            tp(delete_line);
-    } else if (has_scroll_region) {
-        setscroll(in_top, lines);
-        xy(1, lines);
-        crnl(n);  /* DON'T: cy += n; */
-        iendy = lines - n + 1;
+            bufputs(DELETE_LINE);
     }
     xy(iendx = 1, iendy);
 }
@@ -2605,8 +2292,7 @@ void iput(int len)
     if (visual) physical_refresh();
 
     if (keybuf->len - keyboard_pos > 8 &&     /* faster than redisplay? */
-        visual && insert && clear_to_eol &&
-        (insert_char || insert_start) &&      /* can insert */
+        visual && insert &&
         cy + (cx + len) / Wrap <= lines &&    /* new text will fit in window */
         Wrap - len > 8)                       /* faster than redisplay? */
     {
@@ -2617,8 +2303,7 @@ void iput(int len)
         iendx = (iendx - 1 + len) % Wrap + 1;
         if (iendy > lines) { iendy = lines; iendx = Wrap + 1; }
         if (cx + len <= Wrap) {
-            if (insert_start) tp(insert_start);
-            else for (count = len; count; count--) tp(insert_char);
+            for (count = len; count; count--) bufputs(INSERT_CHAR);
             ictrl_put(s, len);
             s += Wrap - (cx - 1);
             cx += len;
@@ -2626,21 +2311,18 @@ void iput(int len)
             ictrl_put(s, Wrap - (cx - 1));
             s += Wrap - (cx - 1);
             cx = Wrap + 1;
-            if (insert_start) tp(insert_start);
         }
         while (s < keybuf->data + keybuf->len) {
             if (Wrap < columns && cx <= Wrap) {
                 xy(Wrap + 1, cy);
-                tp(clear_to_eol);
+                bufputs(CLEAR_TO_EOL);
             }
             if (cy == lines) break;
             xy(1, cy + 1);
-            if (!insert_start)
-                for (count = len; count; count--) tp(insert_char);
+            for (count = len; count; count--) bufputs(INSERT_CHAR);
             ictrl_put(s, len);  cx += len;
             s += Wrap;
         }
-        if (insert_start) tp(insert_end);
         ipos();
         bufflush();
         return;
@@ -2664,7 +2346,7 @@ void iput(int len)
 		    hwrite(prompt, prompt->len - prompt_len, prompt_len, 0);
 		}
 		for (i = 0; i < sidescroll; i++)
-		    tp(delete_char);
+		    bufputs(DELETE_CHAR);
 		iendx -= i;
 		cx = cy = -1;
 		xy(iendx, lines);
@@ -2773,7 +2455,7 @@ void idel(int place)
 
     if (len < 0) len = -len;
 
-    if (visual && delete_char &&
+    if (visual &&
         keybuf->len - keyboard_pos > 3 && len < Wrap/3)
     {
         /* hardware method */
@@ -2781,7 +2463,7 @@ void idel(int place)
 
         iendy = iy;
         if (ix + len <= Wrap) {
-            for (i = len; i; i--) tp(delete_char);
+            for (i = len; i; i--) bufputs(DELETE_CHAR);
             iendx = Wrap + 1 - len;
         } else {
             iendx = ix;
@@ -2792,7 +2474,7 @@ void idel(int place)
             if ((space = Wrap - iendx + 1) <= 0) {
                 if (iendy == lines) break;   /* at end of window */
                 xy(iendx = 1, ++iendy);
-                for (i = len; i; i--) tp(delete_char);
+                for (i = len; i; i--) bufputs(DELETE_CHAR);
                 space = Wrap - len;
                 if (space > keybuf->len - pos) space = keybuf->len - pos;
             } else {
@@ -2818,10 +2500,10 @@ void idel(int place)
 
         /* erase tail */
         if (len > Wrap - cx + 1) len = Wrap - cx + 1;
-        if (visual && clear_to_eos && (len > 2 || cy < oiey)) {
-            tp(clear_to_eos);
-        } else if (clear_to_eol && len > 2) {
-            tp(clear_to_eol);
+        if (visual && (len > 2 || cy < oiey)) {
+            bufputs(CLEAR_TO_EOS);
+        } else if (len > 2) {
+            bufputs(CLEAR_TO_EOL);
             if (visual && cy < oiey) clear_lines(cy + 1, oiey);
         } else {
             bufputnc(' ', len);  cx += len;
@@ -2864,7 +2546,7 @@ int igoto(int place)
 	int prompt_len = prompt ? prompt->len % Wrap : 0;
         ix += diff;
         if (ix-1 < prompt_len) { /* off left edge of screen/prompt */
-	    if (expnonvis && insert_char && prompt_len - (ix-1) <= Wrap/2) {
+	    if (expnonvis && prompt_len - (ix-1) <= Wrap/2) {
 		/* can scroll, and amount of scroll needed is <= half screen */
 		int i, n;
 		bufputc('\r');
@@ -2874,7 +2556,7 @@ int igoto(int place)
 		if (sidescroll > n) n = sidescroll; /* bring up to minimum */
 		if (n > keyboard_pos-diff) n = keyboard_pos-diff; /* too far? */
 		for (i = 0; i < n; i++)
-		    tp(insert_char);
+		    bufputs(INSERT_CHAR);
 		ix += i;
 		ictrl_put(keybuf->data + keyboard_pos + prompt_len - (ix-1), i);
                 bufputnc('\010', (prompt_len + i) - (ix - 1));
@@ -2895,7 +2577,7 @@ int igoto(int place)
 		    if (prompt)
 			hwrite(prompt, prompt->len - prompt_len, prompt_len, 0);
 		    for (i = 0; i < sidescroll || i < ix - Wrap; i++)
-			tp(delete_char);
+			bufputs(DELETE_CHAR);
 		    iendx -= i;
 		    ix -= i;
 		    cx = prompt_len + 1;
@@ -3081,13 +2763,7 @@ static void attributes_off(attr_t attrs)
     const char *ctlseq;
 
     if (attrs & F_HILITE) attrs |= hiliteattr;
-    if (have_attr & attrs & F_SIMPLE) {
-        if (attr_off) tp(attr_off);
-        else {
-            if (have_attr & attrs & F_UNDERLINE) tp(underline_off);
-            if (have_attr & attrs & F_BOLD     ) tp(standout_off);
-        }
-    }
+    if (attrs & F_SIMPLE) bufputs(ATTR_OFF);
     if ((attrs & F_COLORS) && (ctlseq = getvar("end_color"))) {
         print_to_ascii(outbuf, ctlseq);
     }
@@ -3098,14 +2774,12 @@ static void attributes_on(attr_t attrs)
     if (attrs & F_HILITE)
         attrs |= hiliteattr;
 
-    {
-        /* Some emulators only show the last, so we do most important last. */
-        if (have_attr & attrs & F_DIM)       tp(dim);
-        if (have_attr & attrs & F_BOLD)      tp(bold ? bold : standout);
-        if (have_attr & attrs & F_UNDERLINE) tp(underline);
-        if (have_attr & attrs & F_REVERSE)   tp(reverse);
-        if (have_attr & attrs & F_FLASH)     tp(flash);
-    }
+    /* Some emulators only show the last, so we do most important last. */
+    if (attrs & F_DIM)       bufputs("\033[2m");
+    if (attrs & F_BOLD)      bufputs("\033[1m");
+    if (attrs & F_UNDERLINE) bufputs("\033[4m");
+    if (attrs & F_REVERSE)   bufputs("\033[7m");
+    if (attrs & F_FLASH)     bufputs("\033[5m");
 
     if (attrs & F_FGCOLOR)  color_on("", attr2fgcolor(attrs));
     if (attrs & F_BGCOLOR)  color_on("bg", attr2bgcolor(attrs));
@@ -3233,7 +2907,7 @@ int clear_more(int new)
 
     if (new < 0) {
 	if (!visual /* XXX || !can_scrollback */) return 0;
-	use_insert = insert_line && -new < winlines();
+	use_insert = -new < winlines();
 	setscroll(1, out_bot);
 	while (scrolled > new && prevtop(display_screen)) {
 	    pl = display_screen->top->datum;
@@ -3249,7 +2923,7 @@ int clear_more(int new)
 		display_screen->outcount = 0;
 		if (use_insert) {
 		    xy(1, 1);
-		    tp(insert_line);
+		    bufputs(INSERT_LINE);
 		    hwrite(pl->str, pl->start,
 			pl->len < Wrap-pl->indent ? pl->len : Wrap-pl->indent,
 			pl->indent);
@@ -3266,7 +2940,7 @@ int clear_more(int new)
 	    display_screen->outcount = 0;
 	    if (use_insert) {
 		xy(1, 1);
-		tp(insert_line);
+		bufputs(INSERT_LINE);
 	    } else {
 		need_redraw++;
 	    }
@@ -3324,12 +2998,9 @@ int tog_more(Var *var)
 
 int tog_keypad(Var *var)
 {
-    if (!keypad_on) {
-	if (keypad)
-	    eprintf("don't know how to enable keypad on %s terminal", TERM);
-	return 0;
-    }
-    tp(keypad ? keypad_on : keypad_off);
+    if (screen_mode < 0)	/* called by init_output(): setup_screen() does it */
+	return 1;
+    bufputs(keypad ? KEYPAD_ON : KEYPAD_OFF);
     return 1;
 }
 
@@ -3530,17 +3201,15 @@ void oflush(void)
 		    if (!need_refresh)
 			old_ix = ix; /* physical_refresh() will restore ix */
                     clear_input_line();
-                } else if (scroll && has_scroll_region) {
+                } else if (scroll) {
                     setscroll(1, out_bot);
                     if (cy != out_bot)
 			xy(columns, out_bot);
                 }
             }
             if (screen_mode < 1) output_novisual(pl);
-#ifdef SCREEN
             else if (scroll) output_scroll(pl);
             else output_noscroll(pl);
-#endif
             set_refresh_pending(REF_PHYSICAL);
             bufflush();
         }
@@ -3570,7 +3239,6 @@ static void output_novisual(PhysLine *pl)
     crnl(1);  cx = 1; cy++;
 }
 
-#ifdef SCREEN
 static void output_noscroll(PhysLine *pl)
 {
     setscroll(1, lines);   /* needed after scroll_input(), etc. */
@@ -3583,19 +3251,11 @@ static void output_noscroll(PhysLine *pl)
 
 static void output_scroll(PhysLine *pl)
 {
-    if (has_scroll_region) {
-        crnl(1);
-        /* Some brain damaged emulators lose attributes under cursor
-         * when that '\n' is printed.  Too bad. */
-    } else {
-        xy(1, 1);
-        tp(delete_line);
-        xy(1, out_bot);
-        tp(insert_line);
-    }
+    crnl(1);
+    /* Some brain damaged emulators lose attributes under cursor
+     * when that '\n' is printed.  Too bad. */
     hwrite(pl->str, pl->start, pl->len, pl->indent);
 }
-#endif
 
 void hide_screen(Screen *screen)
 {

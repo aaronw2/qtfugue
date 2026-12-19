@@ -67,6 +67,10 @@ Fixed: assigning an enumerated variable to another, as in (x := visual), was
   an internal error; and assigning integers cut them to 32 bits.
 Fixed: strings longer than 2 gigabytes wrote outside their buffers; now tf
   stops with an error message.
+tf now always uses the escape codes of ANSI terminals, as xterm understands
+  them.  It no longer uses termcap or terminfo, needs no terminal library,
+  and ignores TERM.  configure's --enable-termcap and --disable-termcap are
+  gone.
 See the git history for details.
 
 5.0 beta 8 (2007-01-14)

@@ -27,7 +27,6 @@ extern int    add_hook(char *name, const char *body);
 extern int    remove_macro_by_name(const char *name);
 extern void   nuke_dead_macros(void);
 extern void   kill_macro(struct Macro *macro);
-extern void   rebind_key_macros(void);
 extern void   remove_world_macros(struct World *w);
 extern int    save_macros(String *args, int offset);
 extern int    do_macro(Macro *macro, String *args, int offset,

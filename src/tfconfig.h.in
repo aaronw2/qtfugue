@@ -45,12 +45,6 @@
 /* Define for MCCP support. */
 #undef HAVE_MCCP
 
-/* Define to use termcap. */
-#undef TERMCAP
-
-/* Define to the terminal whose codes are hardcoded, without termcap. */
-#undef HARDCODE
-
 /* Number of colors. */
 #undef NCOLORS
 
@@ -77,12 +71,6 @@
 #endif
 #ifndef HAVE_MCCP
 # define HAVE_MCCP 0
-#endif
-#ifndef TERMCAP
-# define TERMCAP 0
-#endif
-#ifndef HARDCODE
-# define HARDCODE 0
 #endif
 #ifndef ENABLE_INET6
 # define ENABLE_INET6 0

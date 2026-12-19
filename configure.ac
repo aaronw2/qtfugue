@@ -48,12 +48,6 @@ AC_ARG_ENABLE([mccp],
     [AS_HELP_STRING([--disable-mccp],
 	[disable MUD Client Compression Protocol (zlib)])],
     [], [enable_mccp=yes])
-AC_ARG_ENABLE([termcap],
-    [AS_HELP_STRING([--disable-termcap],
-	[use hardcoded vt100 codes instead of termcap])
-AS_HELP_STRING([--enable-termcap=LIB],
-	[take termcap functions from library LIB (e.g. "tinfo")])],
-    [], [enable_termcap=yes])
 AC_ARG_ENABLE([256colors],
     [AS_HELP_STRING([--disable-256colors],
 	[disable 256 color support (uses less memory)])],
@@ -152,19 +146,6 @@ if test "$enable_mccp" = "yes"; then
 	     enable_mccp=no])])
 fi
 
-dnl ### termcap
-if test "$enable_termcap" = "no"; then
-    AC_DEFINE([HARDCODE], [TERM_vt100],
-	[Define to the terminal whose codes are hardcoded, without termcap.])
-else
-    if test "$enable_termcap" = "yes"; then enable_termcap=""; fi
-    AC_SEARCH_LIBS([tgetent], [$enable_termcap tinfo ncursesw ncurses termcap curses],
-	[AC_DEFINE([TERMCAP], [1], [Define to use termcap.])],
-	[AC_DEFINE([HARDCODE], [TERM_vt100])
-	 AC_MSG_WARN([No termcap library found; hardcoding vt100 codes.])
-	 enable_termcap=no])
-fi
-
 if test "$enable_256colors" = "yes"; then
     AC_DEFINE([NCOLORS], [256], [Number of colors.])
 else
@@ -237,7 +218,7 @@ AC_MSG_NOTICE([
 ## executable: ${bindir}/${EXENAME}
 ## library:    ${datadir}/${LIBNAME}
 ## prefix:     ${prefix}
-## SSL: ${enable_ssl}   MCCP: ${enable_mccp}   IPv6: ${enable_inet6}   termcap: ${enable_termcap:-yes}
+## SSL: ${enable_ssl}   MCCP: ${enable_mccp}   IPv6: ${enable_inet6}
 ##
 ## TinyFugue configuration successful.
 ## Use "make" to build, and "make install" to install.

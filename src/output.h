@@ -10,13 +10,6 @@
 #ifndef OUTPUT_H
 #define OUTPUT_H
 
-#if TERMCAP
-# define SCREEN
-#endif
-#if HARDCODE
-# define SCREEN
-#endif
-
 /* refresh types */
 typedef enum { REF_NONE, REF_PHYSICAL, REF_PROMPT, REF_LOGICAL } ref_type_t;
 
@@ -32,7 +25,6 @@ extern unsigned long alert_id;
 
 extern void dobell(int n);
 extern void init_output(void);
-extern int  change_term(Var *var);
 extern void setup_screen(void);
 extern int  winlines(void);
 extern int  redraw(void);
