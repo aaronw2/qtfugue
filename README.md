@@ -196,6 +196,27 @@ It reads the same `~/.tfrc`. `/help` in tf is its manual, and
 [text/README](text/README) has the rest. The window's own features (the
 dialogs, spelling, saved output and so on) are only in QtFugue.
 
+### Linux packages
+
+The [Releases page](https://github.com/aaronw2/qtfugue/releases) has packages
+for 64-bit PCs, one `.tar.gz` file for each distribution. Unpack it, and in the
+folder it makes, run:
+
+| Distribution | Install |
+|--------------|---------|
+| Ubuntu 24.04, Ubuntu 26.04 | `sudo apt install ./*.deb` |
+| openSUSE Tumbleweed | `sudo zypper install --allow-unsigned-rpm ./*.rpm` |
+| Fedora | `sudo dnf install ./*.rpm` |
+| Arch Linux | `sudo pacman -U ./*.pkg.tar.zst` |
+
+There are three packages: `qtfugue` is the window, `qtfugue-tf` is `tf` for a
+terminal, and both need `qtfugue-common`. To leave one out, name the other two
+instead of `*`. The packages aren't signed.
+
+`packaging/package.sh` makes them, each in a container of its own (it needs
+podman or docker): `packaging/package.sh fedora` makes Fedora's only. The
+result is in `packages/`.
+
 ### Windows builds from GitHub
 
 The [Releases page](https://github.com/aaronw2/qtfugue/releases) has QtFugue

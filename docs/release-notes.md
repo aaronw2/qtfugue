@@ -7,8 +7,12 @@ program isn't signed, so Windows may warn about it the first time: choose
 *More info*, then *Run anyway*. Spell checking needs a dictionary; the README
 says where to get one. The password manager isn't in this build.
 
-**Linux:** build it from the source code below with `./build.sh`. The same
-source builds `tf`, the terminal program, with `./build.sh --text`.
+**Linux (64-bit):** there are packages for Ubuntu 24.04 and 26.04, openSUSE
+Tumbleweed, Fedora and Arch Linux below. Unpack your distribution's file and
+install what is in it; the
+[README](https://github.com/aaronw2/qtfugue#linux-packages) has the command.
+On others, build it from the source code with `./build.sh`. The same source
+builds `tf`, the terminal program, with `./build.sh --text`.
 
 **macOS:** it should build from source, but hasn't been tried yet.
 
