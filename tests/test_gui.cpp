@@ -1619,6 +1619,11 @@ void TestGui::hotKeys()
         QVERIFY2(problem(bad).contains(QLatin1String("is for typing")), bad);
     QCOMPARE(problem("F1"), QStringLiteral("F1 is already used for QtFugue Help."));
 
+    // as this system writes it: a Mac has a sign for Ctrl
+    auto shown = [](const char *key) {
+        return QKeySequence(QLatin1String(key)).toString(QKeySequence::NativeText);
+    };
+
     // ---- the dialog ----
     QList<CommandButton> buttons{{QStringLiteral("wa"), QStringLiteral("wa")},
                                  {QStringLiteral("north"), QStringLiteral("go north")}};
@@ -1634,7 +1639,7 @@ void TestGui::hotKeys()
         QTest::keyClick(key, Qt::Key_F5);
         QCOMPARE(table->item(0, 2)->text(), QStringLiteral("F5"));
         QTest::keyClick(key, Qt::Key_F6, Qt::ControlModifier);	// replaces it, at once
-        QCOMPARE(table->item(0, 2)->text(), QStringLiteral("Ctrl+F6"));
+        QCOMPARE(table->item(0, 2)->text(), shown("Ctrl+F6"));
         table->setCurrentCell(1, 0);
         QVERIFY(key->keySequence().isEmpty());
         QTest::keyClick(key, Qt::Key_F6, Qt::ControlModifier);
@@ -1647,7 +1652,7 @@ void TestGui::hotKeys()
         clear->trigger();
         QVERIFY(table->item(1, 2)->text().isEmpty());
         QTest::keyClick(key, Qt::Key_8, Qt::KeypadModifier);
-        QCOMPARE(table->item(1, 2)->text(), QStringLiteral("Num+8"));
+        QCOMPARE(table->item(1, 2)->text(), shown("Num+8"));
         const QString shot = qEnvironmentVariable("QTFUGUE_SCREENSHOT");
         if (!shot.isEmpty())
             QTest::qWait(400);	// the cross fades in
