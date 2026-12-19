@@ -3,9 +3,11 @@
 TinyFugue's engine with a Qt user interface.
 
 [TinyFugue](https://tinyfugue.sourceforge.net/) (tf) is a long-standing,
-scriptable client for MUDs and MUCKs. QtFugue keeps tf's engine unchanged in
-what it does (worlds, triggers, macros, `/commands` and your `.tfrc`) and
-puts it in a desktop window for Linux, Windows and macOS.
+scriptable client for MUDs and MUCKs. QtFugue is based on TinyFugue 5.0
+beta 8, whose home page is <https://tinyfugue.sourceforge.net/>. It keeps
+tf's engine unchanged in what it does (worlds, triggers, macros,
+`/commands` and your `.tfrc`) and puts it in a desktop window for Linux,
+Windows and macOS.
 
 - **A tab per world**, plus tf's own tab. Tab titles show when a world is
   connecting or disconnected, and when it has new text.
@@ -36,7 +38,8 @@ puts it in a desktop window for Linux, Windows and macOS.
   MUCK accepts, or as UTF-8 (Options › Send Text as UTF-8). Text from
   servers is shown in either encoding.
 
-How to use it: **[docs/help.md](docs/help.md)**.
+How to use it: **[docs/help.md](docs/help.md)**. Writing scripts for it:
+**[docs/scripting.md](docs/scripting.md)**.
 
 ## Building
 
