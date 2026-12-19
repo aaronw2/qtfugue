@@ -1,4 +1,9 @@
-This version of TinyFugue is written, maintained, and copyrighted
+QtFugue is written, maintained, and copyrighted by Aaron Williams
+(https://github.com/aaronw2).  It is based on TinyFugue 5.0 beta 8; see the
+file "LICENSE.md".  Aaron Williams also maintains the text program, tf, that
+comes with it.
+
+TinyFugue 5.0 beta 8 was written, maintained, and copyrighted
 by Ken Keys ("Hawkeye"), who can be reached by email at kkeys@ucsd.edu.
 See the file "COPYING" for the full copyright and license.
 

@@ -208,4 +208,4 @@ QtFugue is free software under the GNU General Public License, version 3
 or later. TinyFugue is copyright 1993-2007 Ken Keys; QtFugue is
 copyright 2026 Aaron Williams. See
 [LICENSE.md](LICENSE.md) for the details, including the libraries'
-licences, and [CREDITS](CREDITS) for TinyFugue's authors.
+licences, and [CREDITS](CREDITS) for the authors of both.
