@@ -3,6 +3,7 @@
 
 #include "worldsdialog.h"
 
+#include "certificatedialog.h"
 #include "core/passwordstore.h"
 #include "tfstyle.h"
 
@@ -78,6 +79,12 @@ WorldsDialog::WorldsDialog(const QList<WorldDef> &worlds, const TfStyle *style,
                             "host. Many MUDs use a certificate they made themselves: then "
                             "the connection is encrypted, but nothing confirms who is at the "
                             "other end."));
+    m_checkCertificate = new QPushButton(tr("Chec&k Certificate..."));
+    m_checkCertificate->setObjectName(QStringLiteral("checkCertificate"));
+    m_checkCertificate->setToolTip(tr("Asks the server for its certificate now. If it isn't valid, "
+                                      "you can choose to trust it."));
+    m_certificate = new QLabel;
+    m_certificate->setObjectName(QStringLiteral("certificate"));
     m_passwordManager = new QCheckBox(tr("Keep the character and password in %1")
                                           .arg(PasswordStore::name()));
     m_passwordManager->setObjectName(QStringLiteral("passwordManager"));
@@ -113,6 +120,10 @@ WorldsDialog::WorldsDialog(const QList<WorldDef> &worlds, const TfStyle *style,
     form->addRow(tr("&Type:"), m_type);
     form->addRow(QString(), m_ssl);
     form->addRow(QString(), m_verify);
+    auto *certificateRow = new QHBoxLayout;
+    certificateRow->addWidget(m_checkCertificate);
+    certificateRow->addWidget(m_certificate, 1);
+    form->addRow(QString(), certificateRow);
     form->addRow(QString(), m_passwordManager);
     form->addRow(QString(), m_inTfrc);
     form->addRow(QString(), m_problem);
@@ -137,6 +148,7 @@ WorldsDialog::WorldsDialog(const QList<WorldDef> &worlds, const TfStyle *style,
     }
 
     connect(m_add, &QPushButton::clicked, this, &WorldsDialog::addWorld);
+    connect(m_checkCertificate, &QPushButton::clicked, this, &WorldsDialog::checkCertificate);
     connect(m_remove, &QPushButton::clicked, this, &WorldsDialog::removeWorld);
     connect(m_list, &QListWidget::currentRowChanged, this, &WorldsDialog::select);
     for (QLineEdit *e : {m_name, m_host, m_port, m_character, m_password})
@@ -243,6 +255,7 @@ void WorldsDialog::loadEditor()
     m_passwordManager->setChecked(w.inPasswordManager);
     m_inTfrc->setChecked(w.inTfrc);
     m_loading = false;
+    m_certificateValid = false;
     refreshProblem();
 }
 
@@ -253,8 +266,13 @@ void WorldsDialog::editorChanged()
     WorldDef &w = m_worlds[m_current];
     w.name = m_name->text().trimmed();
     w.type = m_type->currentText().trimmed();
-    w.host = m_host->text().trimmed();
-    w.port = m_port->text().trimmed();
+    const QString host = m_host->text().trimmed(), port = m_port->text().trimmed();
+    if (host != w.host || port != w.port) {
+        w.trustedCertificate.clear();	// it was another server's
+        m_certificateValid = false;
+    }
+    w.host = host;
+    w.port = port;
     w.character = m_character->text();
     w.password = m_password->text();
     w.ssl = m_ssl->isChecked();
@@ -270,6 +288,26 @@ void WorldsDialog::refreshProblem()
 {
     m_problem->setText(m_current >= 0 ? Worlds::problem(m_worlds, m_current) : QString());
     m_problem->setVisible(!m_problem->text().isEmpty());
+    const WorldDef w = m_current >= 0 ? m_worlds.at(m_current) : WorldDef();
+    m_checkCertificate->setEnabled(w.ssl && !w.host.isEmpty() && !w.port.isEmpty()
+                                   && m_problem->text().isEmpty());
+    m_certificate->setText(!w.ssl || !w.verifyCertificate      ? QString()
+                           : !w.trustedCertificate.isEmpty() ? tr("You trust this server's own")
+                           : m_certificateValid              ? tr("It is valid")
+                                                             : QString());
+}
+
+void WorldsDialog::checkCertificate()
+{
+    const WorldDef w = m_worlds.at(m_current);
+    QString fingerprint;
+    const CertificateDialog::Answer answer = CertificateDialog::check(this, w.host, w.port, &fingerprint);
+    if (answer != CertificateDialog::Valid && answer != CertificateDialog::Trusted)
+        return;
+    m_worlds[m_current].trustedCertificate = fingerprint;
+    m_certificateValid = answer == CertificateDialog::Valid;
+    m_verify->setChecked(true);	// what was checked is worth checking again
+    refreshProblem();
 }
 
 bool WorldsDialog::checkAll()

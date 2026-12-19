@@ -45,6 +45,7 @@ public:
     void editHighlights();
     void highlightText(const QString &text);	// adds a rule for it
     void editWorlds();
+    void addWorld();
     void setStatusLine(int row, int rows, const StyledLine &line);
     void applyStatusStyle();
 
@@ -109,6 +110,8 @@ private:
     QList<WorldDef> worldsToEdit(const TfrcFile &tfrc) const;
     bool saveWorlds(TfrcFile *tfrc, const QList<WorldDef> &before, const QList<WorldDef> &worlds);
     void updateEngineWorlds(const QList<WorldDef> &worlds);
+    void rebuildDeleteWorldMenu();
+    void deleteWorld(const QString &name);
 
     Engine *m_engine;
     TfStyle m_style;
@@ -126,6 +129,7 @@ private:
     QMenu *m_macroMenu = nullptr;
     QAction *m_stopMacroAction = nullptr;
     bool m_shellRunning = false;	// tf waits for /sh's command
+    QMenu *m_deleteWorldMenu;
     QHash<QString, MacroRun *> m_runs;	// by key(world)
     QTabWidget *m_tabs;
     WorldTab *m_console;

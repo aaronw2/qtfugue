@@ -12,6 +12,7 @@
 #include "tfrceditor.h"
 #include "watchfordialog.h"
 #include "worldsdialog.h"
+#include "addworlddialog.h"
 #include "macrosdialog.h"
 #include "core/passwordstore.h"
 #include "core/paths.h"
@@ -35,6 +36,7 @@
 #include <QLabel>
 #include <QVBoxLayout>
 #include <QMessageBox>
+#include <QPushButton>
 #include <QPlainTextEdit>
 #include <QStatusBar>
 #include <QTabBar>
@@ -178,6 +180,15 @@ void MainWindow::createMenus()
         if (tab && !tab->world().isEmpty())
             runCommand(QStringLiteral("/dc ") + tab->world());
     });
+    world->addSeparator();
+    QAction *add = world->addAction(tr("&Add World..."));
+    add->setObjectName(QStringLiteral("addWorld"));
+    connect(add, &QAction::triggered, this, &MainWindow::addWorld);
+    m_deleteWorldMenu = world->addMenu(tr("D&elete World"));
+    m_deleteWorldMenu->setObjectName(QStringLiteral("deleteWorldMenu"));
+    // an empty menu wouldn't open on every system: it has its "none" item
+    rebuildDeleteWorldMenu();
+    connect(m_deleteWorldMenu, &QMenu::aboutToShow, this, &MainWindow::rebuildDeleteWorldMenu);
     world->addSeparator();
     QAction *load = world->addAction(tr("&Load tf File..."));
     connect(load, &QAction::triggered, this, [this] {
@@ -643,7 +654,7 @@ void MainWindow::rebuildConnectMenu()
 {
     m_connectMenu->clear();
     if (m_worlds.isEmpty()) {
-        QAction *none = m_connectMenu->addAction(tr("No worlds defined (Options › Worlds...)"));
+        QAction *none = m_connectMenu->addAction(tr("No worlds defined (World › Add World...)"));
         none->setEnabled(false);
         return;
     }
@@ -1110,9 +1121,12 @@ void MainWindow::startWorlds()
     AppSettings s;
     const QHash<QString, Worlds::Options> options = Worlds::allOptions(s);
     QSet<QString> verify;
+    QHash<QString, QString> trusted;
     for (auto it = options.constBegin(); it != options.constEnd(); ++it) {
         if (it->verifyCertificate)
             verify.insert(it.key());
+        if (!it->trustedCertificate.isEmpty())
+            trusted.insert(it.key(), it->trustedCertificate);
         if (it->inPasswordManager && PasswordStore::available()) {
             PasswordStore::Credentials c;
             QString error;
@@ -1125,7 +1139,7 @@ void MainWindow::startWorlds()
     for (const WorldDef &w : std::as_const(m_ownWorlds))
         if (!w.inPasswordManager)
             m_credentials.insert(w.name.toLower(), {w.character, w.password});
-    m_engine->setCertificateChecks(verify);
+    m_engine->setCertificateChecks(verify, trusted);
     m_engine->setCredentials(m_credentials);
     // QtFugue's own worlds, after the .tfrc's (tf reads input once started)
     for (const WorldDef &w : std::as_const(m_ownWorlds))
@@ -1173,6 +1187,64 @@ void MainWindow::editWorlds()
         return true;
     });
     dlg.exec();
+}
+
+void MainWindow::addWorld()
+{
+    TfrcFile tfrc;
+    tfrc.load(m_tfrcPath);
+    tfrc.setSaveTo(m_tfrcSaveTo);
+    const QList<WorldDef> before = worldsToEdit(tfrc);
+    AddWorldDialog dlg(before, &m_style, this);
+    dlg.setApplier([&](WorldDef w) {
+        w.inTfrc = tfrc.exists();	// as in WorldsDialog
+        return saveWorlds(&tfrc, before, before + QList<WorldDef>{w});
+    });
+    dlg.exec();
+}
+
+void MainWindow::rebuildDeleteWorldMenu()
+{
+    TfrcFile tfrc;
+    tfrc.load(m_tfrcPath);
+    m_deleteWorldMenu->clear();
+    const QList<WorldDef> worlds = worldsToEdit(tfrc);
+    for (const WorldDef &w : worlds) {
+        // a "&" in a name isn't a shortcut's
+        QAction *a = m_deleteWorldMenu->addAction(
+            QString(w.name).replace(QLatin1Char('&'), QLatin1String("&&")) + QStringLiteral("..."));
+        connect(a, &QAction::triggered, this, [this, name = w.name] { deleteWorld(name); });
+    }
+    if (worlds.isEmpty())
+        m_deleteWorldMenu->addAction(tr("No worlds to delete"))->setEnabled(false);
+}
+
+void MainWindow::deleteWorld(const QString &name)
+{
+    TfrcFile tfrc;
+    tfrc.load(m_tfrcPath);
+    tfrc.setSaveTo(m_tfrcSaveTo);
+    const QList<WorldDef> before = worldsToEdit(tfrc);
+    QList<WorldDef> after = before;
+    after.removeIf([&](const WorldDef &w) { return key(w.name) == key(name); });
+    WorldTab *tab = tabFor(name, false);
+    const bool connected = tab && tab->state() != WorldTab::NotConnected;
+    QMessageBox box(QMessageBox::Question, tr("Delete World"), tr("Delete %1?").arg(name),
+                    QMessageBox::Cancel, this);
+    box.setTextFormat(Qt::PlainText);
+    box.setInformativeText((connected ? tr("It is connected, and will be disconnected.") + QLatin1Char(' ') : QString())
+                           + tr("Its address, character and password are deleted. The text it sent "
+                                "stays in its saved output."));
+    QPushButton *yes = box.addButton(tr("&Delete World"), QMessageBox::DestructiveRole);
+    yes->setObjectName(QStringLiteral("delete"));
+    box.setDefaultButton(QMessageBox::Cancel);
+    box.setEscapeButton(QMessageBox::Cancel);
+    box.exec();
+    if (box.clickedButton() != yes)
+        return;
+    if (connected)
+        runCommand(QStringLiteral("/dc ") + name);
+    saveWorlds(&tfrc, before, after);
 }
 
 // The .tfrc's worlds go back into the .tfrc, the others into QtFugue's
@@ -1249,14 +1321,17 @@ bool MainWindow::saveWorlds(TfrcFile *tfrc, const QList<WorldDef> &before, const
 void MainWindow::updateEngineWorlds(const QList<WorldDef> &worlds)
 {
     QSet<QString> verify;
+    QHash<QString, QString> trusted;
     m_credentials.clear();
     for (const WorldDef &w : worlds) {
         if (w.verifyCertificate)
             verify.insert(w.name);
+        if (!w.trustedCertificate.isEmpty())
+            trusted.insert(w.name, w.trustedCertificate);
         // every listed world's login, as shown: an edit reaches tf at once
         m_credentials.insert(w.name.toLower(), {w.character, w.password});
     }
-    m_engine->setCertificateChecks(verify);
+    m_engine->setCertificateChecks(verify, trusted);
     m_engine->setCredentials(m_credentials);
 }
 

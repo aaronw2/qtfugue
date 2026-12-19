@@ -25,12 +25,17 @@
 #include "ui/tfstyle.h"
 #include "ui/soundplayer.h"
 #include "ui/worldtab.h"
+#include "ui/addworlddialog.h"
 #include "ui/worldsdialog.h"
+#include "testcertificate.h"
 #include "ui/macrosdialog.h"
 #include "core/commandmacro.h"
 #include "core/worlddef.h"
 
 #include <QSignalSpy>
+#include <QSslSocket>
+#include <QCryptographicHash>
+#include <QMessageBox>
 #include <QSpinBox>
 #include <QAction>
 #include <QComboBox>
@@ -67,6 +72,8 @@
 #include <QTimer>
 #include <QTextBrowser>
 
+#include <functional>
+
 class TestGui : public QObject {
     Q_OBJECT
 private slots:
@@ -83,6 +90,7 @@ private slots:
     void hoverText();
     void sounds();
     void worlds();
+    void addAndDeleteWorld();
     void statusLine();
     void macros();
     void watchforDialog();
@@ -955,6 +963,165 @@ void TestGui::worlds()
     });
     window.editWorlds();
     QCOMPARE(count, 2);
+    AppSettings().remove(QStringLiteral("worlds"));
+    AppSettings().remove(QStringLiteral("worldOptions"));
+}
+
+// World › Add World, with a server that made its certificate itself, and
+// World › Delete World.
+void TestGui::addAndDeleteWorld()
+{
+    AppSettings().remove(QStringLiteral("worlds"));
+    AppSettings().remove(QStringLiteral("worldOptions"));
+    QTemporaryDir dir;
+    Engine engine;	// not started: the settings are what's tested
+    MainWindow window(&engine);
+    window.setTfrcPath(dir.filePath(QStringLiteral("none")));
+    window.show();
+
+    // The steps run in turn, each when its window is up.
+    QList<std::function<bool()>> steps;
+    QTimer timer;
+    connect(&timer, &QTimer::timeout, this, [&] {
+        if (!steps.isEmpty()) {
+            const auto step = steps.first();
+            if (step() && !steps.isEmpty())
+                steps.removeFirst();
+        }
+    });
+    auto run = [&](QList<std::function<bool()>> todo, const std::function<void()> &start) {
+        steps = todo;
+        timer.start(20);
+        QTimer::singleShot(30000, &timer, [&] {
+            if (QWidget *w = QApplication::activeModalWidget())
+                w->close();
+        });
+        start();
+        timer.stop();
+        return steps.isEmpty();
+    };
+    auto dialog = [] { return qobject_cast<AddWorldDialog *>(QApplication::activeModalWidget()); };
+    auto fill = [](QDialog *d, const char *name, const QString &text) {
+        d->findChild<QLineEdit *>(QLatin1String(name))->setText(text);
+    };
+    auto tick = [](QDialog *d, const char *name, bool on) {
+        d->findChild<QCheckBox *>(QLatin1String(name))->setChecked(on);
+    };
+    // a question with this name: its text, and a click on the named button
+    QString asked;
+    auto answer = [&](const char *box, const char *button) {
+        return [&asked, box, button] {
+            auto *b = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+            if (!b || b->objectName() != QLatin1String(box))
+                return false;
+            asked = b->text() + b->informativeText();
+            auto *p = b->findChild<QPushButton *>(QLatin1String(button));
+            (p ? static_cast<QAbstractButton *>(p) : b->button(QMessageBox::Cancel))->click();
+            return true;
+        };
+    };
+    auto *add = window.findChild<QAction *>(QStringLiteral("addWorld"));
+    QVERIFY(add);
+
+    // without SSL: nothing is checked
+    bool usableEmpty = true, usable = false, usableWithSpace = true, verifyUsable = true;
+    QString problem;
+    QVERIFY(run({[&] {
+        auto *d = dialog();
+        if (!d)
+            return false;
+        auto *button = d->findChild<QPushButton *>(QStringLiteral("add"));
+        usableEmpty = button->isEnabled();
+        verifyUsable = d->findChild<QCheckBox *>(QStringLiteral("verify"))->isEnabled();
+        fill(d, "name", QStringLiteral("two words"));
+        fill(d, "host", QStringLiteral("muck.example.org"));
+        fill(d, "port", QStringLiteral("8888"));
+        usableWithSpace = button->isEnabled();
+        problem = d->findChild<QLabel *>(QStringLiteral("problem"))->text();
+        fill(d, "name", QStringLiteral("plain"));
+        fill(d, "character", QStringLiteral("bob"));
+        fill(d, "password", QStringLiteral("pw"));
+        tick(d, "passwordManager", false);
+        usable = button->isEnabled();
+        button->click();
+        return true;
+    }}, [&] { add->trigger(); }));
+    QVERIFY(!usableEmpty && usable && !usableWithSpace && !verifyUsable);
+    QVERIFY(problem.contains(QStringLiteral("spaces")));
+    AppSettings s;
+    QList<WorldDef> worlds = Worlds::load(s);
+    QCOMPARE(worlds.size(), 1);
+    QCOMPARE(worlds.at(0).host, QStringLiteral("muck.example.org"));
+    QCOMPARE(worlds.at(0).port, QStringLiteral("8888"));
+    QCOMPARE(worlds.at(0).character, QStringLiteral("bob"));
+    QCOMPARE(worlds.at(0).password, QStringLiteral("pw"));
+    QVERIFY(!worlds.at(0).ssl);
+
+    if (QSslSocket::supportsSsl()) {
+        QSslServer tls;
+        QVERIFY(listenWithTestCertificate(&tls));
+        auto secure = [&](const QString &name, const QString &port) {
+            return [&, name, port] {
+                auto *d = dialog();
+                if (!d)
+                    return false;
+                fill(d, "name", name);
+                fill(d, "host", QStringLiteral("127.0.0.1"));
+                fill(d, "port", port);
+                tick(d, "ssl", true);
+                tick(d, "passwordManager", false);
+                // on its own: it comes back only when all is answered
+                QTimer::singleShot(0, d, [d] { d->findChild<QPushButton *>(QStringLiteral("add"))->click(); });
+                return true;
+            };
+        };
+        auto giveUp = [&] {
+            auto *d = dialog();
+            if (d)
+                d->reject();
+            return d != nullptr;
+        };
+        const QString port = QString::number(tls.serverPort());
+        // self-signed: not trusted, then trusted
+        QVERIFY(run({secure(QStringLiteral("own"), port), answer("certificateNotTrusted", "none"), giveUp},
+                    [&] { add->trigger(); }));
+        QCOMPARE(Worlds::load(s).size(), 1);
+        QVERIFY2(asked.contains(QStringLiteral("made its certificate itself")), qPrintable(asked));
+        QVERIFY2(asked.contains(QStringLiteral("self-signed")), qPrintable(asked));
+        QVERIFY(run({secure(QStringLiteral("own"), port), answer("certificateNotTrusted", "goOn")},
+                    [&] { add->trigger(); }));
+        worlds = Worlds::load(s);
+        QCOMPARE(worlds.size(), 2);
+        QVERIFY(worlds.at(1).ssl && worlds.at(1).verifyCertificate);
+        QCOMPARE(worlds.at(1).trustedCertificate,
+                 QString::fromLatin1(QSslCertificate(QByteArray(TestCertificate))
+                                         .digest(QCryptographicHash::Sha256).toHex()));
+        // a port where nothing answers with SSL
+        QTcpServer closed;
+        QVERIFY(closed.listen(QHostAddress::LocalHost));
+        const QString closedPort = QString::number(closed.serverPort());
+        closed.close();
+        QVERIFY(run({secure(QStringLiteral("down"), closedPort), answer("certificateFailed", "goOn")},
+                    [&] { add->trigger(); }));
+        worlds = Worlds::load(s);
+        QCOMPARE(worlds.size(), 3);
+        QVERIFY(worlds.at(2).verifyCertificate && worlds.at(2).trustedCertificate.isEmpty());
+    }
+
+    // delete one: first not, then yes
+    auto *menu = window.findChild<QMenu *>(QStringLiteral("deleteWorldMenu"));
+    QVERIFY(menu);
+    const int count = int(worlds.size());
+    for (const char *button : {"none", "delete"}) {
+        emit menu->aboutToShow();
+        QCOMPARE(menu->actions().size(), count);
+        QCOMPARE(menu->actions().at(0)->text(), QStringLiteral("plain..."));
+        QVERIFY(run({answer("", button)}, [&] { menu->actions().at(0)->trigger(); }));
+        QVERIFY(asked.contains(QStringLiteral("Delete plain?")));
+        QCOMPARE(int(Worlds::load(s).size()), button[0] == 'n' ? count : count - 1);
+    }
+    for (const WorldDef &w : Worlds::load(s))
+        QVERIFY(w.name != QStringLiteral("plain"));
     AppSettings().remove(QStringLiteral("worlds"));
     AppSettings().remove(QStringLiteral("worldOptions"));
 }

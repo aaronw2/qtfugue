@@ -26,6 +26,9 @@ struct WorldDef {
     bool echo = false;	// -e
 
     bool verifyCertificate = false;	// QtFugue's
+    // QtFugue's: the SHA-256 fingerprint of a certificate the user trusts for
+    // this world though it isn't valid (a server's self-signed one)
+    QString trustedCertificate;
     bool inPasswordManager = false;	// QtFugue's: character and password there
     bool inTfrc = false;	// an /addworld line in the .tfrc
     int tfrcLine = -1;	// its line, or -1 for a new one
@@ -75,6 +78,7 @@ QStringList knownTypes();
 // with them: for worlds from any file, before the .tfrc is read.
 struct Options {
     bool verifyCertificate = false;
+    QString trustedCertificate;
     bool inPasswordManager = false;
 };
 QHash<QString, Options> allOptions(QSettings &settings);

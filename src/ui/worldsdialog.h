@@ -43,12 +43,14 @@ private:
     void editorChanged();
     void refreshItem(int row);
     void refreshProblem();
+    void checkCertificate();
     bool checkAll();
 
     QList<WorldDef> m_worlds;
     QString m_tfrcPath;
     int m_current = -1;
     bool m_loading = false;
+    bool m_certificateValid = false;	// found so since this world was selected
     std::function<bool(const QList<WorldDef> &)> m_apply;
 
     QListWidget *m_list;
@@ -62,6 +64,8 @@ private:
     QLineEdit *m_password;
     QCheckBox *m_ssl;
     QCheckBox *m_verify;
+    QPushButton *m_checkCertificate;
+    QLabel *m_certificate;
     QCheckBox *m_passwordManager;
     QCheckBox *m_inTfrc;
     QLabel *m_problem;

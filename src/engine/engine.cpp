@@ -11,6 +11,8 @@
 
 #include "engine.h"
 
+#include "core/certificatecheck.h"
+
 #include "attrbits.h"
 #include "tfqt.h"
 #include "xterm.h"
@@ -119,10 +121,11 @@ public:
     }
 
     // set from the GUI thread, read on the engine thread
-    void setCertificateChecks(const QSet<QString> &worlds)
+    void setCertificateChecks(const QSet<QString> &worlds, const QHash<QString, QString> &trusted)
     {
         QMutexLocker lock(&m_worldMutex);
         m_verify = worlds;
+        m_trusted = trusted;
     }
     void setCredentials(const QHash<QString, Engine::Credentials> &c)
     {
@@ -133,6 +136,11 @@ public:
     {
         QMutexLocker lock(&m_worldMutex);
         return m_verify.contains(world.toLower());
+    }
+    QString trustedCertificate(const QString &world)
+    {
+        QMutexLocker lock(&m_worldMutex);
+        return m_trusted.value(world.toLower());
     }
     bool credentials(const QString &world, Engine::Credentials *out)
     {
@@ -414,10 +422,19 @@ public:
                 // a certificate that isn't valid for the host ends the
                 // handshake; say why, rather than Qt's general message
                 connect(socket, &QSslSocket::sslErrors, this,
-                        [this, id](const QList<QSslError> &errors) {
+                        [this, id, trusted = trustedCertificate(world)](const QList<QSslError> &errors) {
                             auto it = m_connections.find(id);
                             if (it == m_connections.end())
                                 return;
+                            if (!trusted.isEmpty()) {
+                                if (CertificateCheck::fingerprint(it->socket->peerCertificate()) == trusted) {
+                                    it->socket->ignoreSslErrors();
+                                    return;
+                                }
+                                it->error = "the server's certificate isn't the one you trusted: if the "
+                                            "server has a new one, check it in Options > Worlds";
+                                return;
+                            }
                             QStringList why;
                             for (const QSslError &e : errors)
                                 why << e.errorString();
@@ -490,6 +507,7 @@ public:
 private:
     QMutex m_worldMutex;
     QSet<QString> m_verify;
+    QHash<QString, QString> m_trusted;	// certificates, by lower-case world name
     QHash<QString, Engine::Credentials> m_credentials;
     QMutex m_inputMutex;
     QQueue<PendingInput> m_input;
@@ -588,12 +606,15 @@ bool Engine::utf8() const
     return m_worker->utf8;
 }
 
-void Engine::setCertificateChecks(const QSet<QString> &worlds)
+void Engine::setCertificateChecks(const QSet<QString> &worlds, const QHash<QString, QString> &trusted)
 {
+    QHash<QString, QString> lowerTrusted;
+    for (auto it = trusted.constBegin(); it != trusted.constEnd(); ++it)
+        lowerTrusted.insert(it.key().toLower(), it.value());
     QSet<QString> lower;
     for (const QString &w : worlds)
         lower.insert(w.toLower());
-    m_worker->setCertificateChecks(lower);
+    m_worker->setCertificateChecks(lower, lowerTrusted);
 }
 
 void Engine::setCredentials(const QHash<QString, Credentials> &credentials)

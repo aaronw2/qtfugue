@@ -76,6 +76,7 @@ add_subdirectory(engine)
 # everything but main(), shared by the program and the tests
 qt_add_library(qtfugue_app STATIC
     src/engine/engine.cpp src/engine/engine.h src/engine/styledline.h
+    src/core/certificatecheck.cpp src/core/certificatecheck.h
     src/core/commandbutton.cpp src/core/commandbutton.h
     src/core/commandmacro.cpp src/core/commandmacro.h
     src/core/highlightrule.cpp src/core/highlightrule.h
@@ -90,7 +91,9 @@ qt_add_library(qtfugue_app STATIC
     src/core/watchfor.cpp src/core/watchfor.h
     src/core/tfrc.cpp src/core/tfrc.h
     src/core/worlddef.cpp src/core/worlddef.h
+    src/ui/addworlddialog.cpp src/ui/addworlddialog.h
     src/ui/buttonsdialog.cpp src/ui/buttonsdialog.h
+    src/ui/certificatedialog.cpp src/ui/certificatedialog.h
     src/ui/colorbutton.cpp src/ui/colorbutton.h
     src/ui/highlightdialog.cpp src/ui/highlightdialog.h
     src/ui/macrosdialog.cpp src/ui/macrosdialog.h

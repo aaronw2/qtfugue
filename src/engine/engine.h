@@ -58,7 +58,9 @@ public:
 
     // Worlds (lower-case names) whose server certificate must be valid for
     // an SSL connection; others are connected to whatever the certificate.
-    void setCertificateChecks(const QSet<QString> &worlds);
+    // trusted: the SHA-256 fingerprint (lower-case hex) of a certificate the
+    // user trusts for a world although it isn't valid.
+    void setCertificateChecks(const QSet<QString> &worlds, const QHash<QString, QString> &trusted = {});
 
     // Characters and passwords QtFugue keeps, by lower-case world name: tf
     // uses them in place of the world's own when it connects.  Kept in

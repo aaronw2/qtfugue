@@ -363,6 +363,7 @@ void Worlds::loadOptions(QSettings &s, QList<WorldDef> *worlds)
     for (WorldDef &w : *worlds) {
         const QString key = optionsKey(w.name);
         w.verifyCertificate = s.value(key + QStringLiteral("/verifyCertificate"), false).toBool();
+        w.trustedCertificate = s.value(key + QStringLiteral("/trustedCertificate")).toString();
         w.inPasswordManager = s.value(key + QStringLiteral("/passwordManager"), false).toBool();
     }
 }
@@ -396,6 +397,8 @@ void Worlds::save(QSettings &s, const QList<WorldDef> &worlds)
         const QString key = optionsKey(w.name);
         if (w.verifyCertificate)
             s.setValue(key + QStringLiteral("/verifyCertificate"), true);
+        if (!w.trustedCertificate.isEmpty())
+            s.setValue(key + QStringLiteral("/trustedCertificate"), w.trustedCertificate);
         if (w.inPasswordManager)
             s.setValue(key + QStringLiteral("/passwordManager"), true);
     }
@@ -459,6 +462,7 @@ QHash<QString, Worlds::Options> Worlds::allOptions(QSettings &s)
     for (const QString &k : keys) {
         Options o;
         o.verifyCertificate = s.value(k + QStringLiteral("/verifyCertificate"), false).toBool();
+        o.trustedCertificate = s.value(k + QStringLiteral("/trustedCertificate")).toString();
         o.inPasswordManager = s.value(k + QStringLiteral("/passwordManager"), false).toBool();
         out.insert(QUrl::fromPercentEncoding(k.toLatin1()), o);
     }
