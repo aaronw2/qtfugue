@@ -187,6 +187,9 @@ SSL and zlib for MCCP if you want those:
 ./build.sh --text --prefix ~/.local --install      # ~/.local/bin/tf
 ```
 
+Put `/set mouse=on` in your `.tfrc` to scroll with the mouse wheel. (Hold
+Shift to select text then.)
+
 It reads the same `~/.tfrc`. `/help` in tf is its manual, and
 [text/README](text/README) has the rest. The window's own features (the
 dialogs, spelling, saved output and so on) are only in QtFugue.

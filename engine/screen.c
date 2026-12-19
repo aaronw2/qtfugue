@@ -130,6 +130,17 @@ int nextbot(Screen *screen)
     return 0;
 }
 
+/* Is there a line to scroll back to? */
+int more_above(Screen *screen)
+{
+    ListEntry *node = screen->top ? screen->top->prev : NULL;
+
+    if (screen->needs_refilter) return 1;	/* not known yet */
+    while (node && !screen_filter(screen, ((PhysLine *)node->datum)->str))
+	node = node->prev;
+    return node != NULL;
+}
+
 /* Add a line to the top.  top does not move if nothing above it matches
  * filter. */
 int prevtop(Screen *screen)

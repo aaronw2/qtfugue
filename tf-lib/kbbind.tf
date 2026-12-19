@@ -295,6 +295,10 @@
 /def -i key_pgup	= /dokey_pgup
 /def -i key_pgdn	= /dokey_pgdn
 
+; the mouse wheel, in tf with %mouse on
+/def -i key_wheelup	= /test morescroll(-3)
+/def -i key_wheeldown	= /test morescroll(3)
+
 /def -i key_ctrl_home	= /dokey_recallbeg
 /def -i key_ctrl_end	= /dokey_recallend
 /def -i key_ctrl_pgup	= /reserved_for_future_use (scroll to first screenful)

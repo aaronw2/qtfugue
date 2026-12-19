@@ -6183,6 +6183,8 @@ Named keys
   PgDn        [1m/dokey_pgdn[22;0m             *scroll forward a screenful
   PgUp        [1m/dokey_pgup[22;0m             *scroll back a screenful
   Tab         [1m/dokey page[22;0m             *scroll forward a screenful
+  WheelUp     /test morescroll(-3)     scroll back 3 lines ([1m%mouse[22;0m on)
+  WheelDown   /test morescroll(3)      scroll forward 3 lines ([1m%mouse[22;0m on)
 
   Ctrl_Home   [1m/dokey_recallbeg[22;0m         recall first line of input
   Ctrl_End    [1m/dokey_recallend[22;0m         recall last line of input
@@ -8570,6 +8572,15 @@ virtual windows
       [1m/def[22;0m key_pgdn = /dokey_hpage
       [1m/def[22;0m key_pgup = /dokey_hpageback
 
+  The mouse wheel scrolls too, if you turn on [1m%mouse[22;0m in your .tfrc: 
+
+      [1m/set[22;0m mouse=on
+
+  It scrolls three lines at a time; for five, use 
+
+      [1m/def[22;0m key_wheelup = /test morescroll(-5)
+      [1m/def[22;0m key_wheeldown = /test morescroll(5)
+
   Some terminal emulators do not send PgUp and PgDn keys to tf.  If you have 
   such a terminal, you may wish to 
 
@@ -9306,6 +9317,17 @@ Special global variables
 #%more
   [1mmore[22m=off 
           (flag) Displays output one screenfull at a time.  (See: [1m/more[22;0m) 
+
+#mouse
+#%mouse
+  [1mmouse[22m=off 
+          (flag) If on, the mouse wheel scrolls the [1mwindow[22;0m in [1mvisual mode[22;0m, 
+          three lines at a time.  To select text with the mouse, hold down 
+          Shift (on some terminals, Option or Fn) while you drag; that is why 
+          this is off by default.  Only the terminal version of TF has this 
+          variable: in QtFugue, the wheel always scrolls.  To scroll by 
+          another amount, redefine /key_wheelup and /key_wheeldown.  See: 
+          [1mscrolling[22;0m.  
 
 #mprefix
 #%mprefix

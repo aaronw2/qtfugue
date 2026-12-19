@@ -37,6 +37,7 @@ extern int  screen_filter(Screen *screen, conString *str);
 extern int  nextbot(Screen *screen);
 extern int  prevtop(Screen *screen);
 extern int  nexttop(Screen *screen);
+extern int  more_above(Screen *screen);
 extern int  screen_refilter(Screen *screen);
 extern void fit_screen(Screen *screen);
 extern void clear_screen_view(Screen *screen);

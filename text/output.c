@@ -52,6 +52,8 @@
 #define DELETE_CHAR	"\033[P"
 #define KEYPAD_ON	"\033[?1h\033="
 #define KEYPAD_OFF	"\033[?1l\033>"
+#define MOUSE_ON	"\033[?1000h\033[?1006h"	/* report buttons, as text */
+#define MOUSE_OFF	"\033[?1006l\033[?1000l"
 #define BELL		"\007"
 #define ATTR_OFF	"\033[m"
 
@@ -238,6 +240,22 @@ static void clear_line(void)
  * WINDOW HANDLING *
  *******************/
 
+/* The wheel scrolls tf's window, so only visual mode has a use for it: without
+ * it, the terminal scrolls back by itself. */
+static void set_mouse(int on)
+{
+    static int is_on = 0;
+    if (on || is_on) bufputs(on ? MOUSE_ON : MOUSE_OFF);
+    is_on = on;
+}
+
+int tog_mouse(Var *var)
+{
+    if (screen_mode >= 0)	/* else setup_screen() does it */
+	set_mouse(visual && getintvar(VAR_mouse));
+    return 1;
+}
+
 void setup_screen(void)
 {
     setscroll(1, lines);
@@ -273,6 +291,7 @@ void setup_screen(void)
 
     if (keypad)
 	bufputs(KEYPAD_ON);
+    set_mouse(visual && getintvar(VAR_mouse));
 
     set_refresh_pending(REF_LOGICAL);
     output_disabled--;
@@ -633,6 +652,7 @@ void fix_screen(void)
     oflush();
     if (keypad)
 	bufputs(KEYPAD_OFF);
+    set_mouse(0);
     if (screen_mode <= 0) {
         clear_line();
     } else {
@@ -651,8 +671,8 @@ void fix_screen(void)
 void minimal_fix_screen(void)
 {
     static const char line[] = ATTR_OFF KEYPAD_OFF "\r" CLEAR_TO_EOL;
-    static const char full[] = ATTR_OFF KEYPAD_OFF "\033[r\033[999;1H\r\n"
-	EXIT_ALT;
+    static const char full[] = ATTR_OFF KEYPAD_OFF MOUSE_OFF
+	"\033[r\033[999;1H\r\n" EXIT_ALT;
 
     output_disabled++;
     if (screen_mode > 0)

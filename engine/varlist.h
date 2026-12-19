@@ -94,6 +94,9 @@ varenum(VAR_mecho,	"mecho",	0,		NULL,	enum_mecho)
 varstr (VAR_mecho_attr,	"mecho_attr",	NULL,		ch_attr)
 varenum(VAR_meta_esc,	"meta_esc",	META_NONPRINT,	NULL,	enum_meta)
 varflag(VAR_more,	"more",		FALSE,		tog_more)
+#if !TF_QT
+varflag(VAR_mouse,	"mouse",	FALSE,		tog_mouse)
+#endif
 varstr (VAR_mprefix,	"mprefix",	"+",		NULL)
 varflag(VAR_oldslash,	"oldslash",	TRUE,		NULL)
 varflag(VAR_optimize,	"optimize",	TRUE,		NULL)

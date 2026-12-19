@@ -22,6 +22,7 @@
 #include "tfqt.h"
 #include "keyboard.h"
 #include "output.h"	/* iput(), idel(), redraw()... */
+#include "screen.h"	/* more_above() */
 #include "history.h"	/* history_sub() */
 #include "expand.h"	/* macro_run() */
 #include "cmdlist.h"
@@ -108,6 +109,36 @@ void unbind_key(const char *key)
 }
 
 #if !TF_QT
+/* With %mouse on, the terminal sends "ESC [ < button ; column ; row" and "M"
+ * (pressed) or "m" (released).  Returns the length of the report that s starts
+ * with, 0 if it doesn't start with one, or -1 if the rest hasn't come yet. */
+static int mouse_report(const char *s, int len, int *button, int *pressed)
+{
+    static const char start[] = "\033[<";
+    int i, fields = 0, digits = 0;
+
+    if (len < 3) return 0;	/* for all we know, a key */
+    if (strncmp(s, start, 3) != 0) return 0;
+    *button = 0;
+    for (i = 3; i < len && i < 32; i++) {
+	if (is_digit(s[i])) {
+	    if (++digits > 6) return 0;
+	    if (fields == 0) *button = *button * 10 + (s[i] - '0');
+	} else if (!digits) {
+	    return 0;
+	} else if (s[i] == ';' && fields < 2) {
+	    fields++;
+	    digits = 0;
+	} else if ((s[i] == 'M' || s[i] == 'm') && fields == 2) {
+	    *pressed = s[i] == 'M';
+	    return i + 1;
+	} else {
+	    return 0;
+	}
+    }
+    return i < 32 ? -1 : 0;
+}
+
 /* returns 0 at EOF, 1 otherwise */
 int handle_keyboard_input(int read_flag)
 {
@@ -180,6 +211,34 @@ int handle_keyboard_input(int read_flag)
             literal_next = FALSE;
             continue;
         }
+	if (getintvar(VAR_mouse)) {
+	    int button, pressed;
+	    int n = mouse_report(s + key_start, current_input->len - key_start,
+		&button, &pressed);
+	    if (n < 0) {		/* wait for the rest */
+		place = current_input->len;
+		keynode = NULL;
+		break;
+	    } else if (n > 0) {
+		Macro *macro = NULL;
+		handle_input_string(s + input_start, key_start - input_start);
+		place = key_start = input_start = key_start + n;
+		keynode = NULL;  /* before do_macro(), for reentrance */
+		button &= ~(4 | 8 | 16);	/* shift, meta, ctrl */
+		if (pressed && button == 64) {
+		    /* at the top, stay there: morescroll() would go on to
+		     * scroll in blank lines */
+		    if (more_above(display_screen))
+			macro = find_macro("key_wheelup");
+		} else if (pressed && button == 65) {
+		    macro = find_macro("key_wheeldown");
+		}
+		if (macro) do_macro(macro, NULL, 0, USED_KEY, 0);
+		continue;
+	    } else if (!keynode && place > key_start) {
+		place = key_start;	/* it wasn't a report after all */
+	    }
+	}
         while (place < current_input->len && keynode && keynode->children)
             keynode = keynode->u.child[(unsigned char)s[place++]];
         if (!keynode) {

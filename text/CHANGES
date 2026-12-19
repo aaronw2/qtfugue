@@ -18,6 +18,7 @@ Built with CMake instead of configure.  Finds its library beside the program.
 Text from a server can't run commands or open files unless %server_access is
   on; see "/help server_access".
 New command /play, and %sound_player and %sound_dir; see "/help /play".
+New variable %mouse: the mouse wheel scrolls; see "/help %mouse".
 Removed mail checking.
 Uses the system's PCRE2 library instead of the bundled PCRE 2.08.
 Builds with current GCC and Clang, as C11 on POSIX.

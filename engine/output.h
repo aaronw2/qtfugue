@@ -38,6 +38,7 @@ extern int  ch_expnonvis(Var *var);
 extern int  ch_utf8(Var *var);
 extern int  utf8_quiet;
 extern int  tog_keypad(Var *var);
+extern int  tog_mouse(Var *var);
 extern int  ch_wrap(Var *var);
 extern int  ch_status_int(Var *var);
 extern int  ch_status_fields(Var *var);

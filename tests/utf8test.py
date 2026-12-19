@@ -45,7 +45,7 @@ def server():
     for l in LINES:
         c.sendall(l + b"\r\n")
     c.settimeout(0.2)
-    end = time.time() + 25
+    end = time.time() + 90
     while time.time() < end:
         try:
             d = c.recv(4096)
@@ -205,6 +205,49 @@ if mode == 'visual':
     st = [l for l in rows() if 'wörld日本' in l and '_' in l]
     check('status line after toggling %utf8 and a resize',
           st != [] and wcwidth.wcswidth(st[0]) == 100, repr(st))
+# ---- the mouse wheel ----
+ON, OFF = b'\x1b[?1000h\x1b[?1006h', b'\x1b[?1006l\x1b[?1000l'
+UP, DOWN = b'\x1b[<64;5;5M', b'\x1b[<65;5;5M'
+check('mouse left alone by default', ON not in raw)
+type_(b'/for i 1 200 /echo -- mark %i.\r', 1.5)
+def top():
+    return next((int(l.split()[1][:-1]) for l in rows() if l.startswith('mark ')), None)
+start = len(raw)
+type_(b'/set mouse=on\r', 0.8)
+if mode != 'visual':
+    check('mouse left to the terminal without visual mode', ON not in raw[start:])
+else:
+    check('%mouse asks for reports', ON in raw[start:])
+    type_(b'typed', 0.4)
+    was = top()
+    type_(UP)
+    check('wheel up scrolls back 3 lines', was and top() == was - 3, repr((was, top())))
+    type_(b'\x1b[<0;5;5M\x1b[<0;5;5m\x1b[<68;5;5M' + UP)	# a click; Shift and the wheel
+    check('clicks do nothing', top() == was - 9, repr((was, top())))
+    for part in (b'\x1b', b'[', b'<6', b'4;5', b';5', b'M'):
+        type_(part, 0.15)
+    check('a report in pieces', top() == was - 12, repr((was, top())))
+    type_(DOWN * 2)
+    check('wheel down scrolls forward', top() == was - 6, repr((was, top())))
+    check('the input line is left alone', any(l == 'typed' for l in rows()), repr(rows()[-4:]))
+    type_(DOWN * 10)
+    check('wheel down stops at the end', top() == was, repr((was, top())))
+    type_(UP * 200, 2.5)
+    check('wheel up stops at the top', sum(l != '' for l in rows()) > ROWS - 6, repr(rows()[:6]))
+    type_(DOWN * 200, 2.5)
+    check('and back', top() == was, repr((was, top())))
+    type_(b'\x1b[<6x', 0.5)
+    check('not a report: typed', any('6x' in l for l in rows()[-4:]), repr(rows()[-4:]))
+    type_(b'\x15', 0.3)
+    start = len(raw); type_(b'/set visual=off\r', 0.8)
+    check('visual mode off: no reports', OFF in raw[start:] and ON not in raw[start:])
+    type_(b'/set visual=on\r', 0.8)
+    start = len(raw); type_(b'/set mouse=off\r', 0.8)
+    check('%mouse off: no reports', OFF in raw[start:])
+    type_(b'/set mouse=on\r', 0.8)
+    start = len(raw)
 os.write(fd, b'/quit\r'); pump(1)
+if mode == 'visual':
+    check('reports are off after /quit', OFF in raw[start:])
 print('%d failed' % fails)
 sys.exit(1 if fails else 0)
