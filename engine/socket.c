@@ -952,6 +952,7 @@ static void killsock(Sock *sock)
     sock->constate = SS_ZOMBIE;
     sock->fsastate = '\0';
     sock->attrs = 0;
+    sock->prompt_timeout = tvzero;	/* the partial line is freed below */
     VEC_ZERO(&sock->tn_them);
     VEC_ZERO(&sock->tn_them_tog);
     VEC_ZERO(&sock->tn_us);
@@ -1334,9 +1335,12 @@ int handle_fake_recv_function(conString *string, const char *world,
         eprintf("no open world %s", world ? world : "");
 	return 0;
     }
-    if (raw)
+    if (raw) {
+	Sock *old_xsock = xsock;
+	xsock = sock;
 	handle_socket_input(string->data, string->len);
-    else
+	xsock = old_xsock;
+    } else
 	queue_socket_line(sock, string, 0, 0);
     return 1;
 }
@@ -1619,6 +1623,7 @@ static void handle_implicit_prompt(void)
     String *new;
 
     xsock->prompt_timeout = tvzero;
+    if (xsock->constate >= SS_ZOMBIE) return;	/* its buffer is gone */
     xsock->prepromptattrs = xsock->attrs; /* save attrs for unprompt() */
 
     new = decode_ansi(xsock->buffer->data, xsock->attrs, emulation,
@@ -1650,10 +1655,12 @@ static void schedule_prompt(Sock *sock)
 
 static void test_prompt(void)
 {
+    if (xsock->constate >= SS_ZOMBIE) return;	/* its buffer is gone */
     if (lpflag && !xsock->queue.list.head && xsock->buffer->len) {
 	if (do_hook(H_PROMPT, NULL, "%S", xsock->buffer)) {
 	    /* The hook took care of the unterminated line. */
-	    Stringtrunc(xsock->buffer, 0);
+	    if (xsock->constate < SS_ZOMBIE)	/* the hook may disconnect */
+		Stringtrunc(xsock->buffer, 0);
 	} else if (lpflag) {
 	    /* Wait for prompt_wait before treating unterm'd line as prompt. */
 	    struct timeval now;
@@ -1710,7 +1717,8 @@ static void telnet_subnegotiation(void)
 	no_reply("unknown option");
         break;
     }
-    Stringtrunc(xsock->subbuffer, 0);
+    if (xsock->constate < SS_ZOMBIE)	/* telnet_send() may have failed */
+	Stringtrunc(xsock->subbuffer, 0);
 }
 
 static void f_telnet_recv(int cmd, int opt)
@@ -1731,6 +1739,7 @@ static z_stream *new_zstream(void)
     z_stream *zstream;
     if (!(zstream = MALLOC(sizeof(z_stream))))
 	return NULL;
+    memset(zstream, 0, sizeof(*zstream));
     zstream->zalloc = Z_NULL;
     zstream->zfree = Z_NULL;
     zstream->opaque = Z_NULL;
@@ -1750,6 +1759,7 @@ static int handle_socket_input(const char *simbuffer, int simlen)
     const char *buffer, *place;
 #if HAVE_MCCP
     char outbuffer[4096];
+    const char *why;
 #endif
     int count, n, received = 0;
 
@@ -1848,6 +1858,8 @@ static int handle_socket_input(const char *simbuffer, int simlen)
 		    /* handle stuff inflated before stream end */
 		    count = (char*)xsock->zstream->next_out - outbuffer;
 		    received += handle_socket_input(outbuffer, count);
+		    if (xsock->constate >= SS_ZOMBIE)
+			return received;	/* zstream is gone */
 		    /* prepare to handle noncompressed stuff after stream end */
 		    buffer = (char*)xsock->zstream->next_in;
 		    count = xsock->zstream->avail_in;
@@ -1858,10 +1870,12 @@ static int handle_socket_input(const char *simbuffer, int simlen)
 		    xsock->flags &= ~SOCKCOMPRESS;
 		    break;
 		default:
+		    /* zombiesock() frees zstream, but msg is a constant */
+		    why = xsock->zstream->msg;
 		    flushxsock();
 		    zombiesock(xsock); /* before hook, so constate is correct */
 		    DISCON(xsock->world->name, "inflate",
-			xsock->zstream->msg ? xsock->zstream->msg : "unknown");
+			why ? why : "unknown");
 		    return received;
 		}
 	    } else
@@ -1869,7 +1883,10 @@ static int handle_socket_input(const char *simbuffer, int simlen)
 		buffer = inbuffer;
 	}
 
-        for (place = buffer; place - buffer < count; place++) {
+	/* Stop if a reply couldn't be sent: that frees xsock's buffers. */
+        for (place = buffer; place - buffer < count &&
+	    xsock->constate < SS_ZOMBIE; place++)
+	{
 
             /* We always accept 8-bit data, even though RFCs 854 and 1123
              * say server shouldn't transmit it unless in BINARY mode: it is
@@ -1980,7 +1997,9 @@ static int handle_socket_input(const char *simbuffer, int simlen)
 #endif
                 }
 #if HAVE_MCCP
-		if (xsock->flags & SOCKCOMPRESS && !xsock->zstream) {
+		if (xsock->constate < SS_ZOMBIE &&
+		    xsock->flags & SOCKCOMPRESS && !xsock->zstream)
+		{
 		    /* compression was just enabled. */
 		    xsock->zstream = new_zstream();
 		    if (!xsock->zstream) {
@@ -1988,6 +2007,8 @@ static int handle_socket_input(const char *simbuffer, int simlen)
 		    } else {
 			xsock->zstream->next_in = (Bytef*)++place;
 			xsock->zstream->avail_in = count - (place - buffer);
+			/* simbuffer won't exist when we next inflate */
+			if (simbuffer) xsock->zstream->avail_in = 0;
 		    }
 		    count = 0; /* abort the buffer scan */
 		}
@@ -2135,6 +2156,9 @@ non_telnet:
         /* See if anything arrived while we were parsing */
 
 	received += count;
+
+	if (xsock->constate >= SS_ZOMBIE)
+	    return received;
 
 #if HAVE_MCCP
 	/* If there's still un-inflated stuff, we must process it before we
