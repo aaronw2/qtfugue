@@ -14,6 +14,9 @@
 #include <sys/wait.h>
 #include <fcntl.h>
 #include <signal.h>
+#ifdef __APPLE__
+# include <mach-o/dyld.h>	/* _NSGetExecutablePath() */
+#endif
 #include "port.h"
 #include "tf.h"
 #include "util.h"
@@ -34,6 +37,33 @@ void tfq_hostname(char *buf, int size)
 {
     if (gethostname(buf, size - 1) < 0) *buf = '\0';
     buf[size - 1] = '\0';	/* gethostname() might not terminate */
+}
+
+const char *find_libdir(void)
+{
+    static const char *const places[] = { "tf-lib", "../share/qtfugue/tf-lib" };
+    static char dir[PATH_MAX + 64];
+    char exe[PATH_MAX + 1], *slash;
+    struct stat st;
+    int i, n;
+
+#ifdef __APPLE__
+    uint32_t size = sizeof(exe);
+    if (_NSGetExecutablePath(exe, &size) != 0) return NULL;
+#else
+    if ((n = readlink("/proc/self/exe", exe, sizeof(exe) - 1)) <= 0)
+	return NULL;
+    exe[n] = '\0';
+#endif
+    if (!(slash = strrchr(exe, '/'))) return NULL;
+    *slash = '\0';
+    for (i = 0; i < 2; i++) {
+	n = snprintf(dir, sizeof(dir), "%s/%s/stdlib.tf", exe, places[i]);
+	if (n >= (int)sizeof(dir) || stat(dir, &st) < 0) continue;
+	dir[n - strlen("/stdlib.tf")] = '\0';
+	return dir;
+    }
+    return NULL;
 }
 
 int tfq_utf8(void)

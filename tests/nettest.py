@@ -184,6 +184,17 @@ out = run(SETUP + example + '/trigger Alice pages, "Hello"\n/repeat -0.5 1 /trig
 check('the example tried with /trigger', os.path.exists(played) and
       open(played).read() == '%s/page.wav\n' % sounds, out)
 
+# without -L, tf finds its library from where it is
+with open(os.path.join(here, 'lib.tf'), 'w') as f:
+    f.write('/eval /echo library %{TFLIBDIR}\n/quit -y\n')
+env = dict(os.environ, HOME=here, TERM='xterm', LANG='C')
+env.pop('TFLIBDIR', None)
+p = subprocess.run([tf, '-n', '-f' + os.path.join(here, 'lib.tf')], env=env, cwd=here,
+                   stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30)
+beside = os.path.join(os.path.dirname(os.path.realpath(tf)), 'tf-lib')
+check('tf finds its library', p.returncode == 0 and b"an't" not in p.stdout
+      and ('library ' + beside).encode() in p.stdout.replace(b'\r', b'').replace(b'\n', b''), p.stdout)
+
 # no trigger can use the shell or files, directly or later, unless allowed
 load = os.path.join(here, 'load.tf')
 with open(load, 'w') as f:

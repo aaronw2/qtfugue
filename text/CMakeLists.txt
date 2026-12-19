@@ -16,6 +16,14 @@ add_executable(tf ${TF_ENGINE_SOURCES}
     frontend.c net.c output.c signals.c tfregex.c tty.c)
 target_include_directories(tf BEFORE PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
     ${PROJECT_SOURCE_DIR}/engine)
+# build/tf, with tf's macro library beside it (qtfugue puts it there too)
+set_target_properties(tf PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR})
+if(APPLE OR FRONTEND STREQUAL "text")
+    add_custom_command(TARGET tf POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+            ${PROJECT_SOURCE_DIR}/tf-lib $<TARGET_FILE_DIR:tf>/tf-lib
+        COMMENT "Copying tf-lib next to tf")
+endif()
 set(TF_LIBDIR "${CMAKE_INSTALL_FULL_DATADIR}/qtfugue/tf-lib")
 target_compile_definitions(tf PRIVATE DEFAULT_TFLIBD="${TF_LIBDIR}" UNAME="${CMAKE_SYSTEM}")
 target_link_libraries(tf PRIVATE PkgConfig::PCRE2 m)
@@ -38,6 +46,11 @@ endif()
 
 install(TARGETS tf RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES tf.1 DESTINATION ${CMAKE_INSTALL_MANDIR}/man1)
+if(APPLE OR FRONTEND STREQUAL "text")	# else qtfugue installs it
+    install(DIRECTORY ${PROJECT_SOURCE_DIR}/tf-lib DESTINATION ${CMAKE_INSTALL_DATADIR}/qtfugue)
+endif()
+install(FILES README CHANGES ${PROJECT_SOURCE_DIR}/CREDITS
+    DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/tf)
 
 # drives tf in a pseudo-terminal; needs Python with pyte and wcwidth
 if(QTFUGUE_BUILD_TESTS)

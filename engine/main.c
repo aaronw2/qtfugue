@@ -90,7 +90,8 @@ int main(int argc, char **argv);
 int main(int argc, char *argv[])
 {
     char *opt, *argv0 = argv[0];
-    char *configfile = NULL, *command = NULL, *libdir = NULL;
+    char *configfile = NULL, *command = NULL;
+    const char *libdir = NULL;
     int worldflag = TRUE;
     int autologin = -1, quietlogin = -1;
 #if !TF_QT
@@ -207,6 +208,9 @@ int main(int argc, char *argv[])
 
     init_util2();			/* util.c     */
 
+#if !TF_QT
+    if (!libdir && !getenv("TFLIBDIR")) libdir = find_libdir();
+#endif
     if (libdir) {
         set_str_var_by_name("TFLIBDIR", Stringnew(libdir, -1, 0));
     }

@@ -104,6 +104,12 @@ void tfq_bell(void);
  * none).  Sent when it changes; attrs as for tfq_line. */
 void tfq_status(int row, int rows, const char *text, int len, const uint64_t *attrs);
 
+#if !TF_QT
+/* tf's library, from where the program is: beside it, as it is built, or in
+ * ../share/qtfugue, as it is installed.  NULL: where it was to be installed. */
+const char *find_libdir(void);
+#endif
+
 /* ---- /play ----
  * Start <name>, a file of the user's sounds folder, at <volume> percent, and
  * don't wait for it.  The caller has checked that it names no other folder.
