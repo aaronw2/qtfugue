@@ -35,7 +35,7 @@
 
 typedef struct {
     cattr_t attr;
-    short subexp;
+    int subexp;
 } subattr_t;
 
 struct Macro {

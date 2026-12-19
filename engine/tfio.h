@@ -36,8 +36,8 @@ typedef enum { TF_NULL, TF_QUEUE, TF_FILE, TF_PIPE } TFILE_type_t;
 typedef struct PhysLine {
     conString *str;
     int start;
-    short len;
-    short indent;
+    int len;
+    int indent;
     char visible; /* line passed screen_filter() */
 } PhysLine;
 
