@@ -87,6 +87,18 @@ private slots:
     void xtermPalette();
 };
 
+// Only the user can read it.  (Windows has no such permission bits: there a
+// file in the user's folder is the user's.)
+static bool isPrivate(const QString &path)
+{
+#ifdef Q_OS_WIN
+    return QFile::exists(path);
+#else
+    const auto all = QFile::ReadOwner | QFile::WriteOwner | QFile::ReadGroup | QFile::ReadOther;
+    return (QFile::permissions(path) & all) == (QFile::ReadOwner | QFile::WriteOwner);
+#endif
+}
+
 void TestCore::initTestCase()
 {
     QStandardPaths::setTestModeEnabled(true);
@@ -431,7 +443,7 @@ void TestCore::tfrcSaveText()
     QVERIFY2(none.saveText(QStringLiteral("/addworld x example.org 23\n"), &error), qPrintable(error));
     QVERIFY(none.exists());
     QCOMPARE(none.path(), fresh);
-    QCOMPARE(QFileInfo(fresh).permissions() & (QFile::ReadGroup | QFile::ReadOther), QFile::Permissions());
+    QVERIFY(isPrivate(fresh));
     TfrcFile other;	// made by something else meanwhile: refused
     other.setSaveTo(fresh);
     QVERIFY(!other.saveText(QStringLiteral("y\n"), &error));
@@ -502,7 +514,7 @@ void TestCore::configFolder()
         QCOMPARE(f.readAll(), original);	// left to terminal tf
     }
     QVERIFY(!QFile::exists(home + QStringLiteral(".qtfugue-backup")));
-    QCOMPARE(QFileInfo(mine).permissions() & (QFile::ReadGroup | QFile::ReadOther), QFile::Permissions());
+    QVERIFY(isPrivate(mine));
     TfrcFile again;
     QVERIFY(again.load(mine));
     QCOMPARE(again.highlights().value(0).foreground, 2);
@@ -566,9 +578,8 @@ void TestCore::tfrcFileSave()
     // the backup is the file as it was, as private as it was
     const QString backup = path + QStringLiteral(".qtfugue-backup");
     QCOMPARE(readAll(backup), original);
-    const auto priv = QFile::ReadOwner | QFile::WriteOwner;
-    QCOMPARE(QFile::permissions(path) & (priv | QFile::ReadGroup | QFile::ReadOther), priv);
-    QCOMPARE(QFile::permissions(backup) & (priv | QFile::ReadGroup | QFile::ReadOther), priv);
+    QVERIFY(isPrivate(path));
+    QVERIFY(isPrivate(backup));
 
     // after saving, the lines are where the file has them now
     rules = tfrc.highlights();
@@ -739,8 +750,7 @@ void TestCore::historySaved()
     InputHistory again(QStringLiteral("taps"), true);	// names ignore case
     QCOMPARE(again.lines().size(), InputHistory::Max);
     QCOMPARE(again.lines().last(), QStringLiteral("line %1").arg(InputHistory::Max + 9));
-    const auto perms = QFile::permissions(file);
-    QVERIFY(!(perms & (QFile::ReadGroup | QFile::ReadOther)));	// private
+    QVERIFY(isPrivate(file));
     InputHistory other(QStringLiteral("elsewhere"), true);
     QVERIFY(other.lines().isEmpty());
     InputHistory tf(QString(), true);	// tf's own tab has one too
