@@ -58,9 +58,9 @@ for t in "${targets[@]}"; do
     done
     for f in src/*.cpp src/*/*.cpp engine/qt/*.cpp; do
         out=$("${zig[@]}" c++ -target "$t" -std=c++17 -c -o "$tmp/x.o" -fPIC -I"$tmp/stub" \
-              -I"$qt" -I"$qt/QtCore" -I"$qt/QtGui" -I"$qt/QtWidgets" -I"$qt/QtNetwork" \
+              -I"$qt" -I"$qt/QtCore" -I"$qt/QtGui" -I"$qt/QtWidgets" -I"$qt/QtNetwork" -I"$qt/QtMultimedia" \
               -Isrc -Iengine -Iengine/qt -Ibuild/qtfugue_app_autogen/include \
-              -DQTFUGUE_VERSION='"0"' -DQTFUGUE_KEYCHAIN=0 -DQTFUGUE_HUNSPELL=0 "$f" 2>&1 \
+              -DQTFUGUE_VERSION='"0"' -DQTFUGUE_KEYCHAIN=0 -DQTFUGUE_HUNSPELL=0 -DQTFUGUE_SOUND=1 "$f" 2>&1 \
               | grep -E "error:")
         [ -n "$out" ] && { echo "$f:"; echo "$out"; failed=1; }
     done
