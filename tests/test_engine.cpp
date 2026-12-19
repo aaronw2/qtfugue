@@ -182,7 +182,7 @@ void TestEngine::session()
         QVERIFY(waitForLine(QString(), QStringLiteral("got c")));
         // tf's help, whose index holds places in the file
         engine.sendLine(QString(), QStringLiteral("/help copyright"));
-        QVERIFY(waitForLine(QString(), QStringLiteral("QtFugue, the version you are running")));
+        QVERIFY(waitForLine(QString(), QStringLiteral("QtFugue is Copyright (C) 2026")));
     }
 
     // ---- tf's integers are long: no wrapping, no trap on LONG_MIN / -1 ----

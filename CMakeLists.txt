@@ -27,6 +27,12 @@ endif()
 # zlib, optional: MCCP compression, in both programs
 find_package(ZLIB QUIET)
 
+# tf-lib/tf-help.idx says where each topic is in tf-lib/tf-help: after a
+# change to tf-help, "cmake --build build --target helpindex" updates it
+add_executable(makehelp EXCLUDE_FROM_ALL tools/makehelp.c)
+add_custom_target(helpindex COMMAND makehelp < ${PROJECT_SOURCE_DIR}/tf-lib/tf-help
+    > ${PROJECT_SOURCE_DIR}/tf-lib/tf-help.idx VERBATIM)
+
 # the engine's sources that both programs share
 set(TF_ENGINE_SOURCES
     attr command dstring expand expr help history keyboard macro main malloc

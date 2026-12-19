@@ -482,7 +482,7 @@ addworld()
       To automatically login to a world that expects a different login format, 
       define your own LOGIN [1mhook[22;0m.  
 
-  If you have trouble connecting (especially if you use SOCKS), try "[1m/set[22;0m 
+  If you have trouble connecting, try "[1m/set[22;0m 
   [1mconnect[22;0m=blocking".  
 
   If your host has multiple network interfaces, the OS will choose one of them 
@@ -601,7 +601,7 @@ addworld()
 #-B
   -B<[4mkeyname[24m> 
           Deprecated.  The [1mmacro[22;0m will be called when the key named <[4mkeyname[24m> 
-          (according to the termcap database) is typed at the keyboard.  
+          (with the code xterm sends for it) is typed at the keyboard.  
           Default: none.  See "[1mkeys[22;0m".  
 
 #/def -p
@@ -1172,7 +1172,7 @@ eval()
     MCCPv1            Mud Client Compression Protocol version 1 (see: [1mmccp[22;0m)
     MCCPv2            Mud Client Compression Protocol version 2 (see: [1mmccp[22;0m)
     process           /repeat and /quote
-    SOCKS             SOCKS proxy
+    SOCKS             SOCKS proxy (always off: SOCKS support was removed)
     ssl               Secure Sockets Layer
     subsecond         time is measured with subsecond accuracy
     TZ                honors the [1mTZ[22;0m variable
@@ -4412,8 +4412,8 @@ display attributes
   [1m%{hiliteattr}[22;0m makes it easy to change the meaning of all your hilite macros 
   at once, without editing each one individually.  
 
-  "d" (dim) shows text faint, halfway to its background.  "f" (flash) is 
-  kept, but not shown: QtFugue's output doesn't blink.  
+  Not every terminal shows "i", "s", "d" and "f".  QtFugue shows "d" halfway 
+  to the background, and does not show "f".  
 
   All [1mattributes[22;0m except 'n' may be combined usefully.  (Even [1mgag[22;0ms can be 
   combined with other [1mattributes[22;0m: combining 'g' and 'B', for example, will [1mgag[22;0m 
@@ -4506,10 +4506,15 @@ colors
 
   Any 24-bit color can be named as "#rrggbb": for example, "C#ff8000" is 
   orange and "Cbg#202040" a dark blue background.  
+  In a terminal, it is shown as the nearest of the 256 colors, unless the 
+  environment variable COLORTERM is "truecolor" or "24bit".  
 
   If [1m%{emulation}[22;0m is set to "ansi_attr" (the default), then ANSI, ISO 6429, 
-  xterm 256-color and 24-bit color codes sent by the server are interpreted 
-  by tf.  See: [1m%emulation[22;0m.  
+  and xterm 256 color extension codes sent by the server will be interpreted 
+  by tf.  As a result, if the [1m%{start_color_<[4mname[24m>}[22;0m [1mvariables[22;0m are set 
+  correctly for your terminal, tf will translate color codes from the server 
+  into codes for your terminal, displaying them correctly even if your 
+  terminal does not use the same codes the server sends.  See: [1m%emulation[22;0m.  
 
   Note for "screen(1)" users: to make 8-16 colors work under Screen, you need 
   the following screenrc settings: 
@@ -4550,10 +4555,10 @@ copyright
   Copyright (C) 1993, 1994, 1995, 1996, 1997, 1998, 1999, 2002, 2003, 2004, 
   2005, 2006-2007 [1mKen Keys[22;0m 
 
-  QtFugue, the version you are running, is based on TinyFugue 5.0 beta 8.
-  Copyright (C) 2026 [1mAaron Williams[22;0m
+  QtFugue is Copyright (C) 2026 Aaron Williams.  
 
-  PCRE regexp package is Copyright (C) 1997-1999 University of Cambridge 
+  In a terminal, TF uses the PCRE2 library, Copyright (C) 1997-2024 University 
+  of Cambridge; QtFugue uses the regular expressions of Qt, which are PCRE2 too.  
 
   For bug reports, questions, suggestions, etc., see "[1mproblems[22;0m".  
 
@@ -5124,25 +5129,30 @@ String functions
   [1mascii[22m([4ms[24m) 
           (int) Integer code of the first character of <[4ms[24m>, The character does 
           not have to be ASCII, but may be any character allowed by your 
-          [1mlocale[22;0m.  
+          [1mlocale[22;0m.  With [1m%utf8[22;0m on, this is the Unicode code point of 
+          the first character, which may be more than one byte.  
 #char
 #char()
   [1mchar[22m([4mi[24m) 
           (str) character with integer code <[4mi[24m>.  If <[4mi[24m> is outside the range 
           allowed by your [1mlocale[22;0m, it will be silently forced into the allowed 
-          range.  
+          range.  With [1m%utf8[22;0m on, a code of 128 or more gives the UTF-8 
+          encoding of that Unicode code point; e.g., [1mchar[22m(9731) is a 
+          snowman.  
 #tolower
 #tolower()
   [1mtolower[22m([4ms[24m) 
   [1mtolower[22m([4ms[24m, [4mi[24m) 
           (str) Convert the first <[4mi[24m> (default all) characters in <[4ms[24m> to lower 
-          case.  
+          case.  With [1m%utf8[22;0m on, letters outside ASCII are converted too, 
+          and <[4mi[24m> counts bytes.  
 #toupper
 #toupper()
   [1mtoupper[22m([4ms[24m) 
   [1mtoupper[22m([4ms[24m, [4mi[24m) 
           (str) Convert the first <[4mi[24m> (default all) characters in <[4ms[24m> to upper 
-          case.  
+          case.  With [1m%utf8[22;0m on, letters outside ASCII are converted too, 
+          and <[4mi[24m> counts bytes.  
 #pad
 #pad()
   [1mpad[22m([[4ms[24m, [4mi[24m]...) 
@@ -5279,6 +5289,16 @@ Keyboard buffer functions
   [1mkbdel[22m([4mi[24m) 
           (int) Delete from the cursor to position <[4mi[24m> in the input buffer.  
           Returns the new position.  
+#kbcharpos
+#kbcharpos()
+  [1mkbcharpos[22m([4mi[24m) 
+          (int) The position <[4mi[24m> characters after the cursor, or before it 
+          if <[4mi[24m> is negative.  Positions in the input buffer count bytes, 
+          and with [1m%utf8[22;0m on, a character can be more than one byte; so 
+          [1mkbgoto[22m([1mkbcharpos[22m(-1)) moves left one character, where 
+          [1mkbgoto[22m([1mkbpoint()[22;0m-1) moves left one byte.  Past either end of the 
+          input, the result is out of range by as many characters as were left 
+          over.  (See also: [1mkbgoto()[22;0m, [1mkbdel()[22;0m) 
 #kbgoto
 #kbgoto()
   [1mkbgoto[22m([4mi[24m) 
@@ -5326,7 +5346,7 @@ Keyboard buffer functions
 #keycode()
   [1mkeycode[22m([4ms[24m) 
           (str) String generated by typing the key labeled <[4ms[24m>, as defined in 
-          the termcap entry corresponding to the value of [1m%TERM[22;0m.  See also: 
+          "[1mmapping_char_seqs[22;0m": the code xterm sends for it.  See also: 
           [1mkeybindings[22;0m.  
 #
 
@@ -6328,10 +6348,7 @@ Numeric keypad
           [1m%keypad[22;0m=on gives configuration B, with these changes: "NumLock" 
           calls /key_f1, "/" calls /key_f2, "*" calls /key_f3, and "-" calls 
           /key_f4.  With [1m%keypad[22;0m=off, NumLock chooses between configuration A 
-          and normal digit/punctuation keys.  (Prior to TF 5.0 beta 7, it was 
-          often impossible to set [1m%keypad[22;0m=on because many (if not all) "linux" 
-          termcap entries were missing a necessary code; TF now supplies that 
-          code automatically if it is missing and [1m%TERM[22;0m is "linux".) 
+          and normal digit/punctuation keys.  
   konsole and gnome-terminal 
           As far as I can tell, [1m%keypad[22;0m has no effect, NumLock chooses between 
           configuration A and normal digit/punctuation keys, and there is no 
@@ -6393,11 +6410,9 @@ Mapping Named Keys to functions
 
   Before version 5.0, [1m/def -B[22;0m was the only way to bind a named key to a [1mmacro[22;0m. 
   This, however, has been superceded by the use of "key_<[4mname[24m>" macros.  
-  Whereas [1m/def -B[22;0m depends strictly on termcap entries, the bindings to 
-  "key_<[4mname[24m>" macros are automatically generated from TF's own list of 
-  standard keybindings in addition to termcap entries.  Termcap entries are 
-  often incomplete or not well matched to your terminal emulator; TF's 
-  additional keybindings fill in the gaps.  So, to redefine the meaning of a 
+  Whereas [1m/def -B[22;0m knows only the codes xterm sends, the bindings to 
+  "key_<[4mname[24m>" macros are made from TF's own list of keybindings for several 
+  kinds of terminal.  So, to redefine the meaning of a 
   named key, you should redefine "[1m/def[22;0m key_<[4mname[24m> = ...", not "[1m/def[22;0m [1m-B[22;0m<[4mname[24m> = 
   ...".  The names recognized by [1m/def -B[22;0m are different than the names in the 
   Named Key table.  For reference, they are: the function keys "F0", "F1",...  
@@ -6407,8 +6422,7 @@ Mapping Named Keys to functions
   "Clear EOS", "Clear Screen", "Delete", "Delete Line", "Home", "Home Down", 
   "Insert", "Insert Line", "PgDn", "PgUp", "Scroll Down", "Scroll Up".  They 
   must be spelled as shown, but capitalization is ignored.  The function 
-  [1mkeycode()[22;0m can be used to find the string generated by a key (as defined in 
-  the termcap entry for [1m%TERM[22;0m).  
+  [1mkeycode()[22;0m can be used to find the code xterm sends for a key.  
 #mapping_char_seqs
 
 Mapping character sequences to functions
@@ -6470,15 +6484,8 @@ Mapping character sequences to Named Keys
   kb_badterm.tf".  
 #
 
-  Note that before version 3.5 alpha 21 or beta 1, it was usually harmless to 
-  "[1m/set[22;0m [1mTERM[22;0m=vt100" on terminals that accepted a superset of vt100 display 
-  codes.  However, the termcap key definitions are often different for 
-  terminals that are otherwise similar (e.g., vt100 and xterm share many 
-  display codes, but the key definitions are different), so setting [1m%TERM[22;0m 
-  incorrectly may interfere with the operation of named keys.  Xterm users 
-  should also note that since 5.0, TF has its own [1mscrollback[22;0m, and xterm's 
-  scrollback will not work properly even if you try to trick TF with 
-  [1mTERM[22;0m=vt100.  
+  TF doesn't look at [1m%TERM[22;0m: it always uses the codes of ANSI terminals, as 
+  xterm understands them.  
 
 #kbnum
 
@@ -6650,7 +6657,7 @@ File compression:
   through ${COMPRESS_READ}.  ${COMPRESS_READ} should contain the name of a 
   shell command that takes a filename as an argument, and prints its output on 
   standard output.  The default values for ${COMPRESS_SUFFIX} and 
-  ${COMPRESS_READ} defined in the library are ".Z" and "zcat".  Undefining ${COMPRESS_SUFFIX} will disable this 
+  ${COMPRESS_READ} defined in the library are ".Z" and "zcat" for unix.  Undefining ${COMPRESS_SUFFIX} will disable this 
   feature.  Note: [1m/save[22;0m, [1m/saveworld[22;0m, and [1m/log[22;0m do not write compressed files.  
 
 #retry
@@ -6751,6 +6758,19 @@ locale
   If your system has locale support, but does not have any locales installed, 
   you can get the POSIX 1003.2 WG15-collection locale definitions from 
   [1mftp://dkuug.dk/i18n/[22;0m or [1mftp://i44ftp.info.uni-karlsruhe.de/pub/linux/ctype/[22;0m. 
+
+  QtFugue always handles text as UTF-8, and shows text that is not UTF-8 as 
+  ISO-8859-1.  It has no %utf8 variable; what it sends is chosen in its Options 
+  menu.  The rest of this section is about the terminal program.  
+
+  UTF-8: If the character set of the LC_CTYPE locale is UTF-8 (e.g., 
+  "en_US.UTF-8", the default on most systems today), TF turns on [1m%utf8[22;0m 
+  and handles text as UTF-8 characters of one to four bytes.  See [1m%utf8[22;0m 
+  for what that changes.  With %utf8 on, the byte 0x80 is kept when it is 
+  part of a character (U+00C0 and the euro sign both contain it); only a 
+  0x80 that is not part of one is converted to 0x00 as described below.  TF 
+  does not convert between character sets: if a server sends text in another 
+  character set, such as ISO-8859-1, its 8-bit characters are shown as U+FFFD.  
 
   Note that even though TF supports locales with non-ASCII character sets, not 
   all MUD servers support non-ASCII character sets.  Many servers simply 
@@ -7102,8 +7122,8 @@ Globbing ("glob")
 
 Regular expressions ("regexp")
 
-  TF implements regular expressions with the package PCRE 2.08, Copyright (c) 
-  1997-1999 University of Cambridge.  The PCRE regexp syntax is documented on 
+  TF implements regular expressions with the PCRE2 library, Copyright (c) 
+  1997-2024 University of Cambridge.  The basic regexp syntax is documented on 
   its own page under the topic "[1mpcre[22;0m".  
 
   The syntax and semantics of these regular expressions is nearly identical to 
@@ -7128,8 +7148,8 @@ Regular expressions ("regexp")
   After a regexp match, [1m%Pn[22;0m substitutions can be used to get the value of the 
   string that matched various parts of the regexp.  See [1m%Pn[22;0m.  
 
-  For those of you who care about code details: TF compiles PCRE regexps with 
-  the PCRE_DOLLAR_ENDONLY and PCRE_DOTALL options.  
+  For those of you who care about code details: TF compiles PCRE2 regexps with 
+  the PCRE2_DOLLAR_ENDONLY and PCRE2_DOTALL options, without UTF-8.  
 
   See also: [1mregmatch()[22;0m, [1msubstitution[22;0m.  
 
@@ -7173,7 +7193,9 @@ Notes.
 &pcre syntax
   This document was extracted from the pcre.3.html documentation, Copyright 
   (c) 1997-1999 University of Cambridge, and minimally adapted for use in 
-  TinyFugue.  
+  TinyFugue.  It describes PCRE 2.08, which earlier versions of TF used.  TF 
+  now uses PCRE2, which supports all of this and much more; for the full 
+  syntax, see the pcre2pattern(3) manual page or https://www.pcre.org/.  
 
     * 
 #SEC13
@@ -8553,9 +8575,8 @@ virtual windows
   very well with tf.  To avoid confusion and avoid polluting your terminal's 
   scrollback with garbage, tf tries to switch to the terminal's "alternate 
   buffer", which does not keep scrollback.  But not all terminals and 
-  configurations allow this (for example, xterm does, but only if the termcap 
-  or terminfo entry contains the correct codes, and it has not been disabled 
-  with xterm's titeInhibit resource).  If the terminal can not switch to an 
+  configurations allow this (for example, xterm's titeInhibit resource can 
+  disable it).  If the terminal can not switch to an 
   alternate buffer, the terminal's scrollback may appear to work for a while, 
   but will become jumbled as soon as you switch worlds in tf or use tf's 
   scrollback.  You are advised to not attempt to use your terminal's 
@@ -9509,6 +9530,26 @@ Special global variables
           The format used to display times in [1m/recall[22;0m and [1m/time[22;0m.  The default 
           displays hours and minutes.  See [1mftime()[22;0m for a description of the 
           format.  See also: [1m%clock_format[22;0m.  
+
+#utf8
+#%utf8
+  [1mutf8[22m=(from the locale) 
+          (Not in QtFugue, where it is always on.)  
+          (flag) Text is UTF-8.  TF sets this from the character set of the 
+          LC_CTYPE [1mlocale[22;0m when it starts, and again whenever the locale 
+          changes; "/set utf8" can change it afterwards.  When it is on, TF: 
+          shows characters of more than one byte, and knows how many columns 
+          each takes (most CJK characters take two); wraps output and lays out 
+          the input line without splitting a character; moves, deletes, and 
+          overwrites input by character; shows bytes that are not UTF-8, and 
+          C1 control characters, as U+FFFD; matches a [1mregexp[22;0m by character, 
+          with "\w", "[[:alpha:]]" and case knowing letters outside ASCII; lets 
+          "?" in a glob match one character; and treats 8-bit bytes typed at 
+          the keyboard as text, not as meta keys (unless [1m%meta_esc[22;0m is "on").  
+          Lengths and positions in TF still count bytes: [1mstrlen()[22;0m, 
+          [1msubstr()[22;0m, [1mkbpoint()[22;0m, and [1mregmatch()[22;0m offsets.  To move the 
+          cursor by characters, use [1mkbcharpos()[22;0m.  The screen is redrawn 
+          when this is changed.  
 
 #visual
 #%visual

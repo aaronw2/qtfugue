@@ -50,7 +50,7 @@ if(QTFUGUE_BUILD_TESTS)
         foreach(mode visual line)
             add_test(NAME tf_${mode} COMMAND ${TF_TEST_PYTHON}
                 ${PROJECT_SOURCE_DIR}/tests/utf8test.py $<TARGET_FILE:tf>
-                ${CMAKE_CURRENT_SOURCE_DIR}/tf-lib ${mode})
+                ${PROJECT_SOURCE_DIR}/tf-lib ${mode})
             set_tests_properties(tf_${mode} PROPERTIES TIMEOUT 120)
         endforeach()
     else()
