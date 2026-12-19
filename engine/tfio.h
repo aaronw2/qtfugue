@@ -162,9 +162,9 @@ extern int    tfreadable(TFILE *file);
 extern struct String *tfgetS(struct String *str, TFILE *file);
 
 extern void   switch_screen(int quiet);
+extern void   hide_screen(Screen *screen);
 #if !TF_QT
 extern char   igetchar(void);
-extern void   hide_screen(Screen *screen);
 extern void   unhide_screen(Screen *screen);
 #endif
 

@@ -529,3 +529,67 @@ int handle_input_line(void)
     return result;
 }
 
+
+typedef struct Keycode {
+    const char *name, *code;
+} Keycode;
+
+/* The key names /def -B and keycode() know, with xterm's codes for them
+ * (those it sends with %keypad on, for the keys where that matters).
+ * This list is sorted by tolower(name)! */
+static Keycode keycodes[] = {
+    { "Backspace",     "\177" },
+    { "Clear EOL",     NULL },
+    { "Clear EOS",     NULL },
+    { "Clear Screen",  NULL },
+    { "Delete",        "\033[3~" },
+    { "Delete Line",   NULL },
+    { "Down",          "\033OB" },
+    { "F0",            NULL },
+    { "F1",            "\033OP" },
+    { "F10",           "\033[21~" },
+    { "F11",           "\033[23~" },
+    { "F12",           "\033[24~" },
+    { "F13",           "\033[25~" },
+    { "F14",           "\033[26~" },
+    { "F15",           "\033[28~" },
+    { "F16",           "\033[29~" },
+    { "F17",           "\033[31~" },
+    { "F18",           "\033[32~" },
+    { "F19",           "\033[33~" },
+    { "F2",            "\033OQ" },
+    { "F3",            "\033OR" },
+    { "F4",            "\033OS" },
+    { "F5",            "\033[15~" },
+    { "F6",            "\033[17~" },
+    { "F7",            "\033[18~" },
+    { "F8",            "\033[19~" },
+    { "F9",            "\033[20~" },
+    { "Home",          "\033OH" },
+    { "Home Down",     NULL },
+    { "Insert",        "\033[2~" },
+    { "Insert Line",   NULL },
+    { "KP1",           "\033Ow" },
+    { "KP2",           "\033Ou" },
+    { "KP3",           "\033Oy" },
+    { "KP4",           "\033Oq" },
+    { "KP5",           "\033Os" },
+    { "Left",          "\033OD" },
+    { "PgDn",          "\033[6~" },
+    { "PgUp",          "\033[5~" },
+    { "Right",         "\033OC" },
+    { "Scroll Down",   NULL },
+    { "Scroll Up",     NULL },
+    { "Up",            "\033OA" }
+};
+
+#define N_KEYCODES	(sizeof(keycodes)/sizeof(Keycode))
+
+const char *get_keycode(const char *name)
+{
+    Keycode *keycode;
+
+    keycode = (Keycode *)bsearch(name, keycodes, N_KEYCODES,
+        sizeof(Keycode), cstrstructcmp);
+    return !keycode ? NULL : keycode->code ? keycode->code : "";
+}
