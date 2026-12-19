@@ -77,11 +77,11 @@ CertificateDialog::Answer CertificateDialog::check(QWidget *parent, const QStrin
     QMessageBox box(parent);
     box.setIcon(QMessageBox::Warning);
     box.setWindowTitle(tr("Certificate"));
-    box.setTextFormat(Qt::PlainText);
+    box.setTextFormat(Qt::RichText);	// with all that isn't ours escaped
     QPushButton *go;
     if (check.status() == CertificateCheck::Failed) {
         box.setObjectName(QStringLiteral("certificateFailed"));
-        box.setText(tr("%1 port %2 didn't make a secure connection.").arg(host, port));
+        box.setText(tr("%1 port %2 didn't make a secure connection.").arg(host, port).toHtmlEscaped());
         box.setInformativeText(QStringLiteral("<p>%1</p><p>%2</p>").arg(
             check.errorString().toHtmlEscaped(),
             tr("The server may be down, or may not offer SSL on this port. You can go on without "
@@ -94,10 +94,10 @@ CertificateDialog::Answer CertificateDialog::check(QWidget *parent, const QStrin
             if (!why.contains(e.errorString()))
                 why << e.errorString();
         box.setObjectName(QStringLiteral("certificateNotTrusted"));
-        box.setText(c.isSelfSigned() ? tr("%1 made its certificate itself.").arg(host)
-                                     : tr("The certificate of %1 isn't valid.").arg(host));
+        box.setText((c.isSelfSigned() ? tr("%1 made its certificate itself.")
+                                      : tr("The certificate of %1 isn't valid.")).arg(host).toHtmlEscaped());
         box.setInformativeText(QStringLiteral("<p>%1</p>%2<p>%3</p>").arg(
-            why.join(QStringLiteral(" ")).toHtmlEscaped(), describe(c),
+            why.join(QStringLiteral(". ")).toHtmlEscaped() + QLatin1Char('.'), describe(c),
             tr("Many MUDs use such a certificate, but nothing confirms that this is the real server. "
                "If you trust it, QtFugue remembers this certificate, and won't connect if the server "
                "ever shows another.").toHtmlEscaped()));

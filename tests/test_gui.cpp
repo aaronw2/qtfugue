@@ -1009,12 +1009,14 @@ void TestGui::addAndDeleteWorld()
     };
     // a question with this name: its text, and a click on the named button
     QString asked;
+    bool richText = false;
     auto answer = [&](const char *box, const char *button) {
-        return [&asked, box, button] {
+        return [&asked, &richText, box, button] {
             auto *b = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
             if (!b || b->objectName() != QLatin1String(box))
                 return false;
             asked = b->text() + b->informativeText();
+            richText = b->textFormat() == Qt::RichText;
             auto *p = b->findChild<QPushButton *>(QLatin1String(button));
             (p ? static_cast<QAbstractButton *>(p) : b->button(QMessageBox::Cancel))->click();
             return true;
@@ -1088,6 +1090,7 @@ void TestGui::addAndDeleteWorld()
         QCOMPARE(Worlds::load(s).size(), 1);
         QVERIFY2(asked.contains(QStringLiteral("made its certificate itself")), qPrintable(asked));
         QVERIFY2(asked.contains(QStringLiteral("self-signed")), qPrintable(asked));
+        QVERIFY(Qt::mightBeRichText(asked) && richText);
         QVERIFY(run({secure(QStringLiteral("own"), port), answer("certificateNotTrusted", "goOn")},
                     [&] { add->trigger(); }));
         worlds = Worlds::load(s);

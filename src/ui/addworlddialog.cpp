@@ -71,11 +71,11 @@ AddWorldDialog::AddWorldDialog(const QList<WorldDef> &existing, const TfStyle *s
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Cancel);
     m_add = buttons->addButton(tr("&Add World"), QDialogButtonBox::AcceptRole);
     m_add->setObjectName(QStringLiteral("add"));
-    m_add->setDefault(true);
     auto *layout = new QVBoxLayout(this);
     layout->addLayout(form);
     layout->addStretch(1);
     layout->addWidget(buttons);
+    m_add->setDefault(true);	// now that it is in the dialog
 
     for (QLineEdit *e : {m_name, m_host, m_port})
         connect(e, &QLineEdit::textChanged, this, &AddWorldDialog::changed);
