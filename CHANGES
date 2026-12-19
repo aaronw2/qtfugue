@@ -37,6 +37,9 @@ Fixed: in a UTF-8 locale, non-ASCII text from servers was masked or dropped,
   and typed non-ASCII characters were read as meta keys.
 Fixed: text containing the byte 0x80 (as UTF-8 "\303\200" and the euro
   sign do) was sent with a NUL in its place.
+Fixed: $(...) in an expression that is known when a macro is compiled, as in
+  /ver, could read stray memory and crash tf.  So could %mecho, later.
+Fixed: /ps overran a buffer when an interval was very long.
 See the git history for details.
 
 5.0 beta 8 (2007-01-14)

@@ -1583,7 +1583,11 @@ static int list(Program *prog, int subs)
 		} else {
 		    /* expression is fixed, can compile it now */
 		    const char *saved_ip = ip;
-		    int exprstart = prog->len; /* start of expr code in prog */
+		    conString *saved_src = prog->src;
+		    int i, exprstart = prog->len; /* start of expr code in prog */
+		    /* ip must point into prog->src: substitutions in the
+		     * expression take their text by its offset there. */
+		    prog->src = CS(dest);
 		    ip = dest->data;
 		    eat_space(prog);
 		    if (!*ip) {
@@ -1597,7 +1601,15 @@ static int list(Program *prog, int subs)
 			val = shareval(val_zero);
 		    }
 		    ip = saved_ip; /* XXX need to restore line number too */
-		    /* XXX is this safe? prog may have debug ptrs into dest. */
+		    prog->src = saved_src;
+		    /* prog outlives dest: drop mecho's pointers into it */
+		    for (i = 0; i < prog->len; i++) {
+			Instruction *in = &prog->code[i];
+			if (in->start >= dest->data && in->start <= dest->data + dest->len)
+			    in->start = in->end = NULL;
+			else if (in->end >= dest->data && in->end <= dest->data + dest->len)
+			    in->end = NULL;
+		    }
 		    Stringfree(dest);
 		}
 		switch (block) {
