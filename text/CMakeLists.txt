@@ -50,6 +50,7 @@ if(APPLE OR FRONTEND STREQUAL "text")	# else qtfugue installs it
     install(DIRECTORY ${PROJECT_SOURCE_DIR}/tf-lib DESTINATION ${CMAKE_INSTALL_DATADIR}/qtfugue)
 endif()
 install(FILES README CHANGES ${PROJECT_SOURCE_DIR}/CREDITS
+    ${PROJECT_SOURCE_DIR}/docs/example.tfrc
     DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/tf)
 
 # drives tf in a pseudo-terminal; needs Python with pyte and wcwidth

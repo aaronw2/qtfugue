@@ -158,7 +158,7 @@ else()
     install(TARGETS qtfugue BUNDLE DESTINATION . RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
     if(NOT APPLE)
         install(DIRECTORY tf-lib DESTINATION ${CMAKE_INSTALL_DATADIR}/qtfugue)
-        install(FILES README.md docs/help.md docs/scripting.md DESTINATION ${CMAKE_INSTALL_DOCDIR})
+        install(FILES README.md docs/help.md docs/scripting.md docs/example.tfrc DESTINATION ${CMAKE_INSTALL_DOCDIR})
     endif()
 endif()
 

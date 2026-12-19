@@ -612,6 +612,10 @@ follows the word at the cursor; press **F1** to show it at once, or type a
 topic in **Help on**. **Save** keeps a backup of the old file. Changes
 take effect the next time QtFugue starts.
 
+For a file to start from, with worlds, highlights, a page alert, commands and
+keys, see
+[example.tfrc](https://github.com/aaronw2/qtfugue/blob/main/docs/example.tfrc).
+
 **Which file is it?** QtFugue uses the `tfrc` in its own
 [configuration folder](#where-qtfugue-keeps-things). Until there is one,
 it reads terminal tf's: `~/.tfrc` or `~/tfrc`, or one in the current

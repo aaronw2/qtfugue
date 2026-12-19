@@ -51,7 +51,9 @@ What QtFugue has:
   servers is shown in either encoding.
 
 How to use it: **[docs/help.md](docs/help.md)**. Writing scripts for it:
-**[docs/scripting.md](docs/scripting.md)**.
+**[docs/scripting.md](docs/scripting.md)**. A `.tfrc` to start from, with worlds,
+highlights, a page alert, commands and keys:
+**[docs/example.tfrc](docs/example.tfrc)**.
 
 ## Building
 

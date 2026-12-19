@@ -47,6 +47,7 @@ def run(script, seconds=25):
     """Run tf with the script; its output."""
     path = os.path.join(here, 'test.tf')
     with open(path, 'w') as f:
+        os.chmod(path, 0o600)
         f.write('/set more=off\n/set visual=off\n/set wrap=off\n' + script +
                 '\n/repeat -%d 1 /quit -y\n' % (seconds - 5))
     env = dict(os.environ, HOME=here, TERM='xterm', LANG='C')
@@ -161,6 +162,46 @@ for body, expected in (('/play a b.wav', '-q\n%s/a b.wav\n' % sounds), ('/play .
     got = open(played).read() if os.path.exists(played) else ''
     check('a trigger with "%s"' % body, got == expected, out + got.encode())
 
+# docs/example.tfrc, as it is and with what it leaves switched off
+with open(os.path.join(lib, '..', 'docs', 'example.tfrc'), encoding='utf-8') as f:
+    example = f.read()
+check('the example tfrc has no login of its own', not re.search(r'(?m)^/addworld', example))
+for what, text in (('as it is', example), ('all switched on', re.sub(r'(?m)^; (?=/(?!set quiet)|    )', '', example))):
+    sent = []
+    def greet(c):
+        c.settimeout(0.3)
+        c.sendall(b'Bob says, "hello"\r\nAlice pages, "hi"\r\n')
+        end = time.time() + 3
+        while time.time() < end:
+            try:
+                d = c.recv(4096)
+                if not d: return
+                sent.append(d)
+            except socket.timeout:
+                pass
+    for name in ('muck-notes.txt', played):
+        if os.path.exists(os.path.join(here, name)): os.unlink(os.path.join(here, name))
+    port = server(greet)
+    out = run(text.replace('-x -Ttiny MyMuck MyName my_password muck.example.org 8899',
+                           '-Ttiny MyMuck MyName my_password 127.0.0.1 %d' % port) +
+              QUIT + '/set more=off\n/set visual=off\n/connect %s\n' %
+              ('MyMuck' if 'on' in what else '127.0.0.1 %d' % port) +
+              '/def go = /hi Bob%;/away%;/away for tea%;/back%;/note a b%;/key_f2%;/remind 10 x y%;/ps%;/quit -y\n/repeat -1.5 1 /go\n')
+    got = b''.join(sent)
+    for line in (b'wave Bob', b'say Hi, Bob!', b'pose is away: back soon.', b'pose is away: for tea.',
+                 b'pose is back.', b'look'):
+        check('example tfrc %s sends %s' % (what, line.decode()), line + b'\r\n' in got, got + out)
+    check('example tfrc %s: no errors' % what, b'No such' not in out and b'% ' + b'error' not in out
+          and not re.search(rb'line \d+: ', out), out)
+    check('example tfrc %s: colours' % what, re.search(rb'\x1b\[[0-9;]*m[^\n]*Bob says', out), out)
+    check('example tfrc %s: the reminder waits' % what, b'Reminder: x y' in out and b' 0:09:5' in out or b'10:00' in out, out)
+    notes = os.path.join(here, 'muck-notes.txt')
+    check('example tfrc %s: the note' % what, os.path.exists(notes) and
+          re.fullmatch(r'\d{4}-\d\d-\d\d \d\d:\d\d a b\n', open(notes).read()), out)
+    if 'on' in what:
+        check('example tfrc logs in', b'connect MyName my_password\r\n' in got and b'news\r\n' in got, got + out)
+        check('example tfrc keeps a log', any(re.fullmatch(r'MyMuck-\d{4}-\d\d\.log', n) for n in os.listdir(here)), out)
+
 # the help's page example, as it is written there: coloured each time, but
 # one sound for pages close together
 with open(os.path.join(lib, '..', 'docs', 'help.md'), encoding='utf-8') as f:
@@ -193,7 +234,7 @@ p = subprocess.run([tf, '-n', '-f' + os.path.join(here, 'lib.tf')], env=env, cwd
                    stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30)
 beside = os.path.join(os.path.dirname(os.path.realpath(tf)), 'tf-lib')
 check('tf finds its library', p.returncode == 0 and b"an't" not in p.stdout
-      and ('library ' + beside).encode() in p.stdout.replace(b'\r', b'').replace(b'\n', b''), p.stdout)
+      and ('library ' + beside).encode() in re.sub(rb'\s+', b' ', re.sub(rb'\r?\n *', b'', p.stdout)), p.stdout)
 
 # no trigger can use the shell or files, directly or later, unless allowed
 load = os.path.join(here, 'load.tf')

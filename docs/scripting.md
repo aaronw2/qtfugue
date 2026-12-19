@@ -44,7 +44,9 @@ For the window itself, see [QtFugue help](help.md).
 | Run it every time QtFugue starts | Put it in the `tfrc` (**Options › Edit tfrc...**), or put a `/load` line for the file there |
 | Run a script command with a click | Make a command button whose command is `/name` |
 
-A short script can go straight in the `tfrc`. For a longer one, keep a
+A short script can go straight in the `tfrc`; there is an
+[example](https://github.com/aaronw2/qtfugue/blob/main/docs/example.tfrc) to
+start from. For a longer one, keep a
 file of its own and add one line to the `tfrc`:
 
 ```

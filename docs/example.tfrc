@@ -1,0 +1,115 @@
+; An example .tfrc, for QtFugue and for tf in a terminal.
+;
+; To use it, copy it to ~/.tfrc (on Windows, in QtFugue, paste it into
+; Options > Edit tfrc...), change it to suit you, and start the program again.
+; It works as it is: anything that needs a name or an address of yours is
+; switched off by the ";" in front. Remove the ";" to switch a line on.
+;
+; Lines starting with ";" are comments. A "\" at the end of a line continues
+; it on the next one: nothing may come after it, not even a space.
+; "/help <topic>" explains every command and variable here.
+
+
+; ---- Worlds ----------------------------------------------------------------
+; The program connects to the first world when it starts, and logs in if the
+; world has a character and password.
+;
+;   /addworld -T<type> <name> <character> <password> <host> <port>
+;
+; The type "tiny" suits MUCKs, MUSHes and MOOs: it logs in with "connect
+; <character> <password>". Use "lp" or "diku" for those servers. -x connects
+; with SSL: use it, and the port the server has for it, wherever you can.
+;
+; A password here can be read by anyone who can read this file: keep the file
+; to yourself ("chmod 600 ~/.tfrc"), and never share or publish it with the
+; password in. In QtFugue, Options > Worlds... can keep it in your system's
+; password manager instead.
+
+; /addworld -x -Ttiny MyMuck MyName my_password muck.example.org 8899
+; /addworld -Ttiny AnotherMuck another.example.org 8888
+
+
+; ---- Settings --------------------------------------------------------------
+
+; the rules for "/" in macros that new scripts expect: "/help %oldslash"
+/set oldslash=off
+; after logging in, hide up to 25 lines of welcome text
+; /set quiet=on
+; remember this many lines of each world, for /recall
+/set histsize=5000
+; the clock on the status line: 24 hours. "%I:%M" is 12 hours
+/set time_format=%H:%M
+
+; These are for tf in a terminal. QtFugue ignores them.
+; The mouse wheel scrolls; hold Shift to select text.
+/set mouse=on
+; Stop when the screen is full, until you press Tab
+; /set more=on
+
+
+; ---- Highlights ------------------------------------------------------------
+; QtFugue's Options > Highlights... can make simple ones for you. -F lets
+; other triggers see the line too; -P colours the part that matches, -a the
+; whole line. The colour is the word after "C"; a "B" before it is bold.
+
+; what people say, in cyan
+/def -F -p5 -mregexp -PCcyan -t'^[^ ]+ (says|asks|exclaims), ".*"' say_colour
+
+; whispers, in magenta
+/def -F -p6 -mregexp -aCmagenta -t'^[^ ]+ whispers, "' whisper_colour
+
+; your own name, or any other words, wherever they appear
+; /def -F -p7 -mregexp -PBCbrightgreen -t'(?i)\b(MyName|MyNickname)\b' my_name
+
+; pages: bold yellow, and a sound, but not again within 60 seconds. In a
+; terminal this needs a player and a sound file: see "/help /play".
+/def -F -q -p10 -aBCbrightyellow -mregexp -t'^[^ ]+ pages' page_alert = \
+    /if (time() - page_sound_time >= 60) \
+        /set page_sound_time=$[time()]%; \
+        /play paper.ogg%; \
+    /endif
+
+; hide lines you never want to see
+; /def -p20 -mglob -ag -t'* has connected.' hide_connects
+
+; On a MUCK with a "watchfor" command, colour the names on your list. (QtFugue
+; does this by itself: see Options > Watchfor Names...)
+; /load watchfor.tf
+
+
+; ---- Commands of your own --------------------------------------------------
+; Type "/hi Bob" to send "wave Bob" and "say Hi, Bob!". %* is everything
+; after the command, %1 its first word, and %; goes between commands.
+/def hi = \
+    /send wave %*%; \
+    /send say Hi, %*!
+
+; "/away Back in ten minutes" and "/back"
+/def away = /send pose is away: %{*-back soon}.
+/def back = /send pose is back.
+
+; "/note <text>" adds a line to a file, with the date
+/def note = \
+    /test tfwrite(_notes := tfopen("~/muck-notes.txt", "a"), \
+        strcat(ftime("%%Y-%%m-%%d %%H:%%M "), {*}))%; \
+    /test tfclose(_notes)%; \
+    /echo %% Noted.
+
+
+; ---- Keys ------------------------------------------------------------------
+; In QtFugue, give keys to the buttons instead: Options > Edit Buttons...
+
+/def key_f2 = /send look
+/def key_f3 = /send WHO
+
+
+; ---- Doing things by themselves --------------------------------------------
+; When you are logged in to a world, read the news there
+; /def -F -hLOGIN -wMyMuck my_login = /send -wMyMuck news
+
+; "/remind 10 Check the oven" reminds you in 10 minutes
+/def remind = /repeat -0:%1:00 1 /echo -aBCbrightyellow %% Reminder: %-1
+
+; Keep a log of a world, in one file for each month
+; /def -F -hCONNECT -wMyMuck my_log = \
+;     /log -wMyMuck ~/MyMuck-$[ftime("%Y-%m")].log
