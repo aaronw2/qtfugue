@@ -114,6 +114,8 @@ qt_add_resources(qtfugue_app "qtfugue_docs" PREFIX "/docs" BASE docs
 # sounds to choose from without finding any first
 qt_add_resources(qtfugue_app "qtfugue_sounds" PREFIX "/sounds" BASE sounds
     FILES sounds/paper.ogg sounds/sniffs.ogg)
+qt_add_resources(qtfugue_app "qtfugue_icon" PREFIX "/icons" BASE packaging/desktop
+    FILES packaging/desktop/qtfugue-128.png)
 target_compile_definitions(qtfugue_app PUBLIC QTFUGUE_VERSION="${PROJECT_VERSION}"
     QTFUGUE_HUNSPELL=${QTFUGUE_HUNSPELL} QTFUGUE_KEYCHAIN=${QTFUGUE_KEYCHAIN}
     QTFUGUE_SOUND=${QTFUGUE_SOUND})
@@ -159,6 +161,15 @@ else()
     if(NOT APPLE)
         install(DIRECTORY tf-lib DESTINATION ${CMAKE_INSTALL_DATADIR}/qtfugue)
         install(FILES README.md docs/help.md docs/scripting.md docs/example.tfrc DESTINATION ${CMAKE_INSTALL_DOCDIR})
+        # the desktop's menu
+        install(FILES packaging/desktop/qtfugue.desktop
+            DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+        set(icons ${CMAKE_INSTALL_DATADIR}/icons/hicolor)
+        install(FILES packaging/desktop/qtfugue.svg DESTINATION ${icons}/scalable/apps)
+        foreach(size 48 128 256)
+            install(FILES packaging/desktop/qtfugue-${size}.png
+                DESTINATION ${icons}/${size}x${size}/apps RENAME qtfugue.png)
+        endforeach()
     endif()
 endif()
 

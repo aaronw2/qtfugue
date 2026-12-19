@@ -1,0 +1,24 @@
+#!/usr/bin/make -f
+export DEB_BUILD_MAINT_OPTIONS = hardening=+all
+
+%:
+	dh $@ --buildsystem=cmake
+
+override_dh_auto_configure:
+	dh_auto_configure -- -DFRONTEND=both -DCMAKE_INSTALL_DOCDIR=share/doc/qtfugue
+
+# the tests read no one's settings, and write only to a home of their own
+override_dh_auto_test:
+	mkdir -p testhome
+	HOME=$(CURDIR)/testhome QT_QPA_PLATFORM=offscreen dh_auto_test --max-parallel=2
+
+# Ubuntu 24.04's Qt 6.4 plays sounds with GStreamer, and crashes without these
+# plugins; a newer Qt has only FFmpeg, which the library's dependencies bring
+SOUND = $(if $(wildcard /usr/lib/*/qt6/plugins/multimedia/libgstreamermediaplugin.so),gstreamer1.0-plugins-base$(comma) gstreamer1.0-plugins-good$(comma) gstreamer1.0-pulseaudio)
+comma := ,
+override_dh_gencontrol:
+	dh_gencontrol -- '-Vsound:Depends=$(SOUND)'
+
+override_dh_installchangelogs:
+	dh_installchangelogs -pqtfugue-tf text/CHANGES
+	dh_installchangelogs --remaining-packages

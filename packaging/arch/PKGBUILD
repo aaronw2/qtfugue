@@ -1,0 +1,53 @@
+# packaging/package.sh fills in @VERSION@ and puts the source beside this.
+pkgbase=qtfugue
+pkgname=(qtfugue qtfugue-common qtfugue-tf)
+pkgver=@VERSION@
+pkgrel=1
+arch=(x86_64)
+url='https://github.com/aaronw2/qtfugue'
+license=(GPL-3.0-or-later)
+makedepends=(cmake desktop-file-utils hunspell openssl pcre2 python qt6-base
+             qt6-multimedia qtkeychain-qt6 ttf-dejavu zlib)
+source=("qtfugue-$pkgver.tar.gz")
+sha256sums=(SKIP)
+options=(!debug)
+
+build() {
+    cmake -S "qtfugue-$pkgver" -B build -DFRONTEND=both -DCMAKE_BUILD_TYPE=None \
+        -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_DOCDIR=share/doc/qtfugue
+    cmake --build build
+}
+
+check() {
+    mkdir -p testhome
+    HOME="$PWD/testhome" QT_QPA_PLATFORM=offscreen \
+        ctest --test-dir build --output-on-failure -j2
+}
+
+package_qtfugue() {
+    pkgdesc="MUD client: TinyFugue's engine in a desktop window"
+    depends=("qtfugue-common=$pkgver" gcc-libs glibc hicolor-icon-theme hunspell
+             qt6-base qt6-multimedia qtkeychain-qt6 zlib)
+    optdepends=('hunspell-en_us: spell checking in English'
+                'qt6-wayland: run as a Wayland program')
+    DESTDIR="$pkgdir" cmake --install build
+    # the other two packages have these
+    rm -r "$pkgdir"/usr/{bin/tf,share/man,share/qtfugue,share/doc/tf}
+}
+
+package_qtfugue-common() {
+    pkgdesc='Macro library and help of QtFugue and tf'
+    arch=(any)
+    install -d "$pkgdir/usr/share/qtfugue"
+    cp -r "qtfugue-$pkgver/tf-lib" "$pkgdir/usr/share/qtfugue/"
+}
+
+package_qtfugue-tf() {
+    pkgdesc='TinyFugue, a MUD client for a terminal'
+    depends=("qtfugue-common=$pkgver" glibc openssl pcre2 zlib)
+    conflicts=(tinyfugue)
+    cd "qtfugue-$pkgver"
+    install -Dm755 ../build/tf -t "$pkgdir/usr/bin"
+    install -Dm644 text/tf.1 -t "$pkgdir/usr/share/man/man1"
+    install -Dm644 text/README text/CHANGES CREDITS docs/example.tfrc -t "$pkgdir/usr/share/doc/qtfugue-tf"
+}

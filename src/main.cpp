@@ -10,6 +10,7 @@
 #include <QCommandLineParser>
 #include <QDir>
 #include <QFileInfo>
+#include <QIcon>
 #include <QMessageBox>
 
 // Where tf's macro library (stdlib.tf and friends) is: next to the program
@@ -36,6 +37,8 @@ int main(int argc, char *argv[])
     QApplication::setApplicationName(QStringLiteral("QtFugue"));
     QApplication::setOrganizationName(QStringLiteral("QtFugue"));
     QApplication::setApplicationVersion(QStringLiteral(QTFUGUE_VERSION));
+    QApplication::setDesktopFileName(QStringLiteral("qtfugue"));
+    QApplication::setWindowIcon(QIcon(QStringLiteral(":/icons/qtfugue-128.png")));
     Paths::migrateSettings();
 
     QCommandLineParser parser;

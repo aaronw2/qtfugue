@@ -731,7 +731,7 @@ char igetchar(void)
     p.fd = STDIN_FILENO;
     p.events = POLLIN;
     while (poll(&p, 1, -1) <= 0) ;
-    read(STDIN_FILENO, &c, 1);
+    (void)!read(STDIN_FILENO, &c, 1);
     return c;
 }
 #endif

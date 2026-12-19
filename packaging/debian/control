@@ -1,0 +1,37 @@
+Source: qtfugue
+Section: net
+Priority: optional
+Maintainer: Aaron Williams <aaronw2@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13), cmake, pkgconf, python3, openssl,
+ fonts-dejavu-core, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, desktop-file-utils,
+ qt6-base-dev, qt6-multimedia-dev, qtkeychain-qt6-dev | qt6keychain-dev,
+ libgl-dev, libhunspell-dev, libpcre2-dev, libssl-dev, zlib1g-dev
+Standards-Version: 4.6.2
+Rules-Requires-Root: no
+Homepage: https://github.com/aaronw2/qtfugue
+
+Package: qtfugue
+Architecture: any
+Depends: qtfugue-common (= ${source:Version}), ${shlibs:Depends}, ${misc:Depends}, ${sound:Depends}
+Recommends: hunspell-en-us | hunspell-dictionary, qt6-wayland
+Description: MUD client: TinyFugue's engine in a desktop window
+ QtFugue is a client for MUDs and MUCKs. It puts the engine of TinyFugue 5.0
+ beta 8 (worlds, triggers, macros and /commands) in a desktop window, with a
+ tab for each world, highlights, sounds, spell checking and saved output. It
+ reads TinyFugue's ~/.tfrc.
+
+Package: qtfugue-common
+Architecture: all
+Depends: ${misc:Depends}
+Description: macro library and help of QtFugue and tf
+ The macro library (tf-lib) and the help that QtFugue and tf, the terminal
+ program, share.
+
+Package: qtfugue-tf
+Architecture: any
+Depends: qtfugue-common (= ${source:Version}), ${shlibs:Depends}, ${misc:Depends}
+Conflicts: tf5
+Description: TinyFugue, a MUD client for a terminal
+ tf is TinyFugue 5.0 beta 8, a scriptable client for MUDs and MUCKs that runs
+ in a terminal, brought up to date: UTF-8, current OpenSSL and PCRE2, and many
+ fixes. It doesn't need Qt.

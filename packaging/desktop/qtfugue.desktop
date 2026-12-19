@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=QtFugue
+GenericName=MUD Client
+Comment=Play on MUDs and MUCKs, with TinyFugue's engine
+Exec=qtfugue
+Icon=qtfugue
+Terminal=false
+Categories=Network;RolePlaying;
+Keywords=MUD;MUCK;MUSH;TinyFugue;tf;telnet;
+StartupWMClass=qtfugue

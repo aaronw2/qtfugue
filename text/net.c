@@ -468,11 +468,11 @@ static void waitforhostname(int fd, const char *name, const char *port)
 	    iov[niov].iov_len = ai->ai_addrlen;
 	    niov++;
 	}
-	writev(fd, iov, niov);
+	(void)!writev(fd, iov, niov);
 	if (res) freeaddrinfo(res);
     } else {
 	hdr.size = 0;
-	write(fd, &hdr, sizeof(hdr));
+	(void)!write(fd, &hdr, sizeof(hdr));
     }
     close(fd);
 }
