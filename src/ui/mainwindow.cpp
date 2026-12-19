@@ -4,6 +4,7 @@
 #include "mainwindow.h"
 
 #include "buttonsdialog.h"
+#include "helpwindow.h"
 #include "highlightdialog.h"
 #include "inputformatsdialog.h"
 #include "spelling.h"
@@ -301,11 +302,19 @@ void MainWindow::createMenus()
     }
 
     QMenu *help = menuBar()->addMenu(tr("&Help"));
+    QAction *guide = help->addAction(tr("&QtFugue Help"));
+    guide->setObjectName(QStringLiteral("qtfugueHelp"));
+    guide->setShortcut(QKeySequence(Qt::Key_F1));
+    connect(guide, &QAction::triggered, this, [this] { showHelp(QStringLiteral("help.md")); });
+    QAction *scripting = help->addAction(tr("&Scripting Guide"));
+    scripting->setObjectName(QStringLiteral("scriptingGuide"));
+    connect(scripting, &QAction::triggered, this, [this] { showHelp(QStringLiteral("scripting.md")); });
     QAction *tfhelp = help->addAction(tr("tf &Help"));
     connect(tfhelp, &QAction::triggered, this, [this] {
         m_tabs->setCurrentWidget(m_console);
         runCommand(QStringLiteral("/help"));
     });
+    help->addSeparator();
     QAction *about = help->addAction(tr("&About QtFugue"));
     about->setMenuRole(QAction::AboutRole);
     connect(about, &QAction::triggered, this, [this] {
@@ -319,6 +328,20 @@ void MainWindow::createMenus()
                "version 3 or later.</p>")
                 .arg(QApplication::applicationVersion()));
     });
+}
+
+// ---- help ----
+
+void MainWindow::showHelp(const QString &page)
+{
+    if (!m_help)
+        m_help = new HelpWindow(this);
+    // already on that page: leave it where it was being read
+    if (m_help->page() != page)
+        m_help->showPage(page);
+    m_help->show();	// beside the main window, which stays usable
+    m_help->raise();
+    m_help->activateWindow();
 }
 
 // ---- hover text ----

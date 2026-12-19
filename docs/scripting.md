@@ -413,6 +413,8 @@ the event's name:
 /def -F -hDISCONNECT farewell = /echo -aCred Lost %{1}.
 ```
 
+The events you are most likely to use:
+
 | Event | When | `%{1}` and on |
 |-------|------|---------------|
 | `CONNECT` | A world has connected | Its name |
@@ -448,6 +450,8 @@ it runs something once, later:
 ```tf
 /def tea = /repeat -0:03:00 1 /echo -aBCyellow,b Tea is ready!
 ```
+
+The commands for timers:
 
 | Command | Does |
 |---------|------|
@@ -551,6 +555,8 @@ lines there to see your triggers at work without bothering anyone:
 /addworld -e practice
 /connect practice
 ```
+
+These show what is going on:
 
 | Command | Shows |
 |---------|-------|

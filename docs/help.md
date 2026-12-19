@@ -69,6 +69,8 @@ QtFugue connects to the first one when it opens, as terminal tf does.
 └──────────────────────────────────────────────────────────────┘
 ```
 
+From the top down:
+
 | Part                | What it is for                                        | More |
 |---------------------|-------------------------------------------------------|------|
 | Tabs                | One per world, plus **tf** for tf's own messages      | [Tabs](#tabs) |
@@ -144,6 +146,8 @@ The three spelling items appear only if QtFugue was built with Hunspell.
 
 | Item | Does |
 |------|------|
+| QtFugue Help | Opens this page in a window of its own (F1) |
+| Scripting Guide | Opens [Scripting QtFugue](scripting.md) there |
 | tf Help | Shows tf's `/help` in the **tf** tab |
 | About QtFugue | Shows the version |
 
@@ -474,6 +478,7 @@ refuses to save over it.
 | Ctrl+F | Find in the output |
 | Ctrl+C | Copy |
 | Ctrl+. | Stop the macro in this tab's world |
+| F1 | QtFugue Help |
 | F7 | Check Spelling |
 | Ctrl+Tab / Ctrl+Shift+Tab | Next / previous tab |
 | Ctrl+Q | Quit |
@@ -485,6 +490,8 @@ On macOS, read Cmd for Ctrl in the menu shortcuts (Find, Copy, Quit).
 ```
 qtfugue [--libdir DIR] [--config FILE] [--no-connect]
 ```
+
+All of them can be left out:
 
 | Option | Does |
 |--------|------|

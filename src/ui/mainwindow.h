@@ -15,6 +15,7 @@
 #include <QMainWindow>
 #include <QSet>
 
+class HelpWindow;
 class QAction;
 class QLabel;
 class QMenu;
@@ -86,6 +87,7 @@ private:
     void saveSession();
     void restoreSession();
     void setHoverText(bool on);
+    void showHelp(const QString &page);	// one of docs/, in the help window
     void setSpellCheckAsYouType(bool on);
     void checkSpelling();	// the current tab's input box, word by word
     void rebuildDictionaryMenu();
@@ -118,6 +120,7 @@ private:
     QHash<QString, WorldTab *> m_worldTabs;	// key: world name, lower case
     QSet<WorldTab *> m_unseen;
     QStringList m_worlds;			// defined worlds, in definition order
+    HelpWindow *m_help = nullptr;	// made when first asked for
     QMenu *m_connectMenu = nullptr;
     SpellChecker *m_spell;	// one for all the tabs
     bool m_spellAsYouType = true;

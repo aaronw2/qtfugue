@@ -95,11 +95,15 @@ qt_add_library(qtfugue_app STATIC
     src/ui/searchbar.cpp src/ui/searchbar.h
     src/ui/spelling.cpp src/ui/spelling.h
     src/ui/tfrceditor.cpp src/ui/tfrceditor.h
+    src/ui/helpwindow.cpp src/ui/helpwindow.h
     src/ui/watchfordialog.cpp src/ui/watchfordialog.h
     src/ui/tfstyle.cpp src/ui/tfstyle.h
     src/ui/worldsdialog.cpp src/ui/worldsdialog.h
     src/ui/worldtab.cpp src/ui/worldtab.h)
 target_include_directories(qtfugue_app PUBLIC src)
+# Help > QtFugue Help and Scripting Guide show these
+qt_add_resources(qtfugue_app "qtfugue_docs" PREFIX "/docs" BASE docs
+    FILES docs/help.md docs/scripting.md)
 target_compile_definitions(qtfugue_app PUBLIC QTFUGUE_VERSION="${PROJECT_VERSION}"
     QTFUGUE_HUNSPELL=${QTFUGUE_HUNSPELL} QTFUGUE_KEYCHAIN=${QTFUGUE_KEYCHAIN})
 target_link_libraries(qtfugue_app PUBLIC tfengine Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Network)

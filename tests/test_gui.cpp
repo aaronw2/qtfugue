@@ -9,6 +9,7 @@
 #include "engine/engine.h"
 #include "core/scrollback.h"
 #include "core/spellchecker.h"
+#include "ui/helpwindow.h"
 #include "ui/highlightdialog.h"
 #include "core/tfhelp.h"
 #include "core/watchfor.h"
@@ -39,6 +40,7 @@
 #include <QHelpEvent>
 #include <QLineEdit>
 #include <QPlainTextEdit>
+#include <QScrollBar>
 #include <QRadioButton>
 #include <QTabWidget>
 #include <QTcpServer>
@@ -51,6 +53,8 @@
 #include <QDialogButtonBox>
 #include <QListWidget>
 #include <QTextBlock>
+#include <QTextTable>
+#include <QAbstractTextDocumentLayout>
 #include <QTimer>
 #include <QTextBrowser>
 
@@ -73,6 +77,7 @@ private slots:
     void macros();
     void watchforDialog();
     void tfrcEditor();
+    void helpWindow();
 
 public slots:
     void openedUrl(const QUrl &url) { m_opened << url; }
@@ -976,6 +981,80 @@ void TestGui::watchforDialog()
 
 // Options > Edit tfrc: tf's help beside the text, following the cursor;
 // saving puts the changed ~/.tfrc in QtFugue's folder.
+void TestGui::helpWindow()
+{
+    Engine engine;	// not started: only the window is tested
+    MainWindow window(&engine);
+    window.show();
+    window.findChild<QAction *>(QStringLiteral("qtfugueHelp"))->trigger();
+    auto *help = window.findChild<HelpWindow *>();
+    QVERIFY(help && help->isVisible() && !help->isModal());
+    QCOMPARE(help->page(), QStringLiteral("help.md"));
+    QCOMPARE(help->windowTitle(), QStringLiteral("QtFugue help"));
+    auto *text = help->findChild<QTextBrowser *>(QStringLiteral("helpPage"));
+    QVERIFY(QTest::qWaitForWindowExposed(help));
+
+    // a link to a heading, one to the other page, and back
+    emit text->anchorClicked(QUrl(QStringLiteral("#the-status-line")));
+    const int at = text->verticalScrollBar()->value();
+    QVERIFY(at > 0);
+    QCOMPARE(text->cursorForPosition(QPoint(20, 12)).block().text(), QStringLiteral("The status line"));
+    emit text->anchorClicked(QUrl(QStringLiteral("scripting.md#patterns")));
+    QCOMPARE(help->page(), QStringLiteral("scripting.md"));
+    QVERIFY(text->verticalScrollBar()->value() > 0);
+    help->findChild<QPushButton *>(QStringLiteral("helpBack"))->click();
+    QCOMPARE(help->page(), QStringLiteral("help.md"));
+    QCOMPARE(text->verticalScrollBar()->value(), at);
+    window.findChild<QAction *>(QStringLiteral("scriptingGuide"))->trigger();
+    QCOMPARE(help->page(), QStringLiteral("scripting.md"));
+    QCOMPARE(window.findChildren<HelpWindow *>().size(), 1);	// the same window
+
+    auto *find = help->findChild<QLineEdit *>(QStringLiteral("helpFind"));
+    find->setText(QStringLiteral("/substitute"));
+    QTest::keyClick(find, Qt::Key_Return);
+    QCOMPARE(text->textCursor().selectedText(), QStringLiteral("/substitute"));
+    QVERIFY(help->isVisible());	// Enter finds; it doesn't close the window
+
+    // every link in both pages leads somewhere
+    for (const QString &page : {QStringLiteral("help.md"), QStringLiteral("scripting.md")}) {
+        QVERIFY(help->showPage(page));
+        QStringList links;
+        for (QTextBlock b = text->document()->begin(); b.isValid(); b = b.next())
+            for (auto it = b.begin(); !it.atEnd(); ++it)
+                if (it.fragment().charFormat().isAnchor())
+                    links << it.fragment().charFormat().anchorHref();
+        QVERIFY(links.size() > 10);
+        // laid out in order, nothing on top of anything else or squeezed away
+        auto *layout = text->document()->documentLayout();
+        qreal bottom = 0;
+        for (QTextBlock b = text->document()->begin(); b.isValid(); b = b.next()) {
+            if (b.text().isEmpty() || QTextCursor(b).currentTable())
+                continue;
+            const QRectF r = layout->blockBoundingRect(b);
+            QVERIFY2(r.top() >= bottom - 1 && r.height() > 5, qPrintable(page + QLatin1String(": ") + b.text()));
+            bottom = r.bottom();
+        }
+        QVERIFY(!text->toPlainText().contains(QLatin1String("Bob\\|")));	// Markdown's escape
+        for (const QString &link : std::as_const(links)) {
+            const QUrl url(link);
+            if (!url.scheme().isEmpty())
+                continue;
+            QVERIFY2(help->showPage(url.path().isEmpty() ? page : url.path(), url.fragment()),
+                     qPrintable(page + QLatin1String(": ") + link));
+        }
+    }
+    QVERIFY(!help->showPage(QStringLiteral("nothing.md")));
+    const QString shot = qEnvironmentVariable("QTFUGUE_SCREENSHOT");
+    if (!shot.isEmpty()) {
+        for (const char *at : {"the-window", "highlights", "triggers"}) {
+            help->showPage(qstrcmp(at, "triggers") ? QStringLiteral("help.md") : QStringLiteral("scripting.md"),
+                           QString::fromLatin1(at));
+            QVERIFY(help->grab().save(QString(shot).replace(
+                QLatin1String(".png"), QStringLiteral("-help-%1.png").arg(QLatin1String(at)))));
+        }
+    }
+}
+
 void TestGui::tfrcEditor()
 {
     TfHelp help;
