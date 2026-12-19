@@ -4367,8 +4367,9 @@ display attributes
 
   Many TF commands take an argument to specify an [1mattribute[22;0m list, containing 
   one or more of: "n" (none), "x" (exclusive), "g" ([1mgag[22;0m), "G" (nohistory), "L" 
-  (nolog), "A" (noactivity), "u" (underline), "r" (reverse), "B" (bold), "b" 
-  (bell), "h" ([1mhilite[22;0m), "E" (error), "W" (warning), or "C<[4mcolor[24m>" ([1mcolor[22;0m).  
+  (nolog), "A" (noactivity), "u" (underline), "r" (reverse), "B" (bold), "i" 
+  (italic), "s" (strikethrough), "d" (dim), "f" (flash), "b" (bell), "h" 
+  ([1mhilite[22;0m), "E" (error), "W" (warning), or "C<[4mcolor[24m>" ([1mcolor[22;0m).  
   These [1mattributes[22;0m are used to display text associated with the command.  Use 
   commas to separate attributes within an attribute list; commas may be 
   omitted between single-letter attributes.  For example, "BuCred,Cbgyellow" 
@@ -4399,9 +4400,9 @@ display attributes
 
   The "C<[4mname[24m>" ([1mColor[22;0m) [1mattribute[22;0m allows you to name a color.  The "C" must be 
   followed by the <[4mname[24m> of the color; a comma after the <[4mname[24m> can be used to 
-  separate it from attributes that follow it.  Depending on your terminal and 
-  how tf was compiled, there may be 8, 16, or 256 colors available.  See: 
-  [1mcolor[22;0m.  
+  separate it from attributes that follow it.  It may be one of the 256 
+  named colors, or any 24-bit color written as "#rrggbb" (e.g. "C#ff8000").  
+  See: [1mcolor[22;0m.  
 
   The "h" ([1mhilite[22;0m), "E" (error), and "W" (warning) [1mattributes[22;0m are special.  
   When "h", "E", or "W" is specified, it is replaced with the [1mattributes[22;0m 
@@ -4417,8 +4418,7 @@ display attributes
   [1m%{hiliteattr}[22;0m makes it easy to change the meaning of all your hilite macros 
   at once, without editing each one individually.  
 
-  The "f" (flash) and "d" (dim) [1mattributes[22;0m are accepted for backward 
-  compatiblity, but ignored.  
+  Not every terminal shows "i", "s", "d" and "f".  
 
   All [1mattributes[22;0m except 'n' may be combined usefully.  (Even [1mgag[22;0ms can be 
   combined with other [1mattributes[22;0m: combining 'g' and 'B', for example, will [1mgag[22;0m 
@@ -4508,6 +4508,11 @@ colors
   on most ANSI-like terminals.  If this does not work on your terminal, then 
   try "[1m/set[22;0m [1mend_color[22;0m \033[30;47;0m" (for black on white) or "[1m/set[22;0m [1mend_color[22;0m 
   \033[37;40;0m" (for white on black).  
+
+  Any 24-bit color can be named as "#rrggbb": for example, "C#ff8000" is 
+  orange and "Cbg#202040" a dark blue background.  
+  It is shown as the nearest of the 256 colors, unless the environment variable 
+  COLORTERM is "truecolor" or "24bit".  
 
   If [1m%{emulation}[22;0m is set to "ansi_attr" (the default), then ANSI, ISO 6429, 
   and xterm 256 color extension codes sent by the server will be interpreted 

@@ -712,7 +712,6 @@ enable_development
 enable_ssl
 enable_inet6
 enable_mccp
-enable_256colors
 enable_mailcheck
 enable_history
 enable_process
@@ -1362,7 +1361,6 @@ Optional Features:
   --disable-ssl           disable SSL support (OpenSSL)
   --disable-inet6         disable IPv6 support
   --disable-mccp          disable MUD Client Compression Protocol (zlib)
-  --disable-256colors     disable 256 color support (uses less memory)
   --disable-mailcheck     disable mail checking
   --enable-mailcheck=DIR  check for mail in directory DIR (if the guess is
                           wrong)
@@ -2369,15 +2367,6 @@ then :
   enableval=$enable_mccp;
 else case e in #(
   e) enable_mccp=yes ;;
-esac
-fi
-
-# Check whether --enable-256colors was given.
-if test ${enable_256colors+y}
-then :
-  enableval=$enable_256colors;
-else case e in #(
-  e) enable_256colors=yes ;;
 esac
 fi
 
@@ -4434,15 +4423,6 @@ printf "%s\n" "yes" >&6; }
 printf "%s\n" "#define HAVE_MCCP 1" >>confdefs.h
 
 fi
-fi
-
-if test "$enable_256colors" = "yes"; then
-
-printf "%s\n" "#define NCOLORS 256" >>confdefs.h
-
-else
-    printf "%s\n" "#define NCOLORS 16" >>confdefs.h
-
 fi
 
 if test "$enable_float" = "yes"; then

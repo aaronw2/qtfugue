@@ -45,9 +45,6 @@
 /* Define for MCCP support. */
 #undef HAVE_MCCP
 
-/* Number of colors. */
-#undef NCOLORS
-
 /* Define for IPv6 support. */
 #undef ENABLE_INET6
 

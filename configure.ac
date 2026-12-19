@@ -48,10 +48,6 @@ AC_ARG_ENABLE([mccp],
     [AS_HELP_STRING([--disable-mccp],
 	[disable MUD Client Compression Protocol (zlib)])],
     [], [enable_mccp=yes])
-AC_ARG_ENABLE([256colors],
-    [AS_HELP_STRING([--disable-256colors],
-	[disable 256 color support (uses less memory)])],
-    [], [enable_256colors=yes])
 AC_ARG_ENABLE([mailcheck],
     [AS_HELP_STRING([--disable-mailcheck], [disable mail checking])
 AS_HELP_STRING([--enable-mailcheck=DIR],
@@ -144,12 +140,6 @@ if test "$enable_mccp" = "yes"; then
 	     AC_DEFINE([HAVE_MCCP], [1], [Define for MCCP support.])],
 	    [AC_MSG_WARN([zlib not found; MCCP will not be enabled.])
 	     enable_mccp=no])])
-fi
-
-if test "$enable_256colors" = "yes"; then
-    AC_DEFINE([NCOLORS], [256], [Number of colors.])
-else
-    AC_DEFINE([NCOLORS], [16])
 fi
 
 if test "$enable_float" = "yes"; then

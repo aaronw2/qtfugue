@@ -37,6 +37,7 @@ LINES = [
     "À€ shown".encode(),                            # both contain the byte 0x80
     "tab\there".encode(),
     "wide\t日\there".encode(),
+    b"\x1b[3mital\x1b[0m \x1b[9mstrike\x1b[0m \x1b[38;2;255;128;0mrgb\x1b[0m",
 ]
 
 def server():
@@ -79,6 +80,7 @@ with open(script, 'w', encoding='utf-8') as f:
 pid, fd = pty.fork()
 if pid == 0:
     env = {k: v for k, v in os.environ.items() if not k.startswith('LC_')}
+    env.pop('COLORTERM', None)
     env.update(LANG=lang, TERM='xterm', HOME=here, TZ='UTC')
     os.execve(tf, [tf, '-n', '-f' + script, '-L' + lib], env)
 fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack('HHHH', ROWS, COLS, 0, 0))
@@ -128,6 +130,8 @@ check('wide char not split at the edge',
       repr(rows()[xs[0]:xs[0] + 2]) if xs else 'no x line')
 check('bad bytes shown as U+FFFD', any(l == 'bad \ufffd\ufffd end' for l in out),
       repr([l for l in out if l.startswith('bad')]))
+check('italic, strikethrough and 24-bit color shown',
+      all(s in raw for s in (b'\x1b[3mital', b'\x1b[9mstrike', b'\x1b[38;5;208mrgb')))
 c1 = find('c1 red end')
 check('U+009B works as CSI', c1 != [] and screen.buffer[c1[0]][3].fg == 'red',
       repr([l for l in out if l.startswith('c1')]))

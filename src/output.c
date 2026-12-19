@@ -24,6 +24,7 @@
 #include "utf8.h"
 #include "output.h"
 #include "attr.h"
+#include "xterm.h"	/* 24-bit colors */
 #include "macro.h"	/* add_ibind() */
 #include "tty.h"	/* init_tty(), get_window_wize() */
 #include "variable.h"
@@ -2777,6 +2778,8 @@ static void attributes_on(attr_t attrs)
     /* Some emulators only show the last, so we do most important last. */
     if (attrs & F_DIM)       bufputs("\033[2m");
     if (attrs & F_BOLD)      bufputs("\033[1m");
+    if (attrs & F_ITALIC)    bufputs("\033[3m");
+    if (attrs & F_STRIKE)    bufputs("\033[9m");
     if (attrs & F_UNDERLINE) bufputs("\033[4m");
     if (attrs & F_REVERSE)   bufputs("\033[7m");
     if (attrs & F_FLASH)     bufputs("\033[5m");
@@ -2789,6 +2792,24 @@ static void color_on(const char *prefix, long color)
 {
     const char *ctlseq;
     smallstr buf;
+
+    if (color >= 256) {		/* a 24-bit color */
+	static int truecolor = -1;
+	uint32_t rgb = xterm_color_rgb(color);
+	if (truecolor < 0) {
+	    /* what terminals that can show them all set */
+	    const char *ct = getenv("COLORTERM");
+	    truecolor = ct && (strcmp(ct, "truecolor") == 0 ||
+		strcmp(ct, "24bit") == 0);
+	}
+	if (truecolor) {
+	    Sappendf(outbuf, "\033[%d;2;%d;%d;%dm", *prefix ? 48 : 38,
+		(int)(rgb >> 16 & 0xff), (int)(rgb >> 8 & 0xff),
+		(int)(rgb & 0xff));
+	    return;
+	}
+	color = xterm_nearest(rgb);
+    }
 
     sprintf(buf, "start_color_%s%s", prefix, enum_color[color].data);
     if ((ctlseq = getvar(buf))) {

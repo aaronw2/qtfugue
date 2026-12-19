@@ -7,9 +7,16 @@
 
 /* UTF-8 decoding and display widths; see utf8.h. */
 
+#ifndef _XOPEN_SOURCE
+# define _XOPEN_SOURCE 700	/* wcwidth() */
+#endif
 #include "tfconfig.h"
 #include <wchar.h>
 #include "utf8.h"
+
+#ifdef _WIN32
+# define wcwidth(c)	1	/* Windows has no such function */
+#endif
 
 #define UB(s, i)	((unsigned char)(s)[i])
 #define is_cont(b)	(((b) & 0xC0) == 0x80)

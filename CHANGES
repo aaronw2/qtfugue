@@ -71,6 +71,10 @@ tf now always uses the escape codes of ANSI terminals, as xterm understands
   them.  It no longer uses termcap or terminfo, needs no terminal library,
   and ignores TERM.  configure's --enable-termcap and --disable-termcap are
   gone.
+Added italic ("i"), strikethrough ("s"), dim ("d") and flashing ("f") text,
+  and 24-bit colors ("C#rrggbb"), also from the server.  24-bit colors are
+  shown as the nearest of 256 unless COLORTERM is "truecolor" or "24bit".
+tf always supports 256 colors; configure's --disable-256colors is gone.
 See the git history for details.
 
 5.0 beta 8 (2007-01-14)
