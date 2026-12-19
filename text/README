@@ -1,0 +1,184 @@
+
+  TinyFugue is Copyright (C) 1993, 1994, 1995, 1996, 1997, 1998, 1999, 2002, 2003, 2004, 2005, 2006-2007 Ken Keys.
+
+  TF uses the PCRE2 library for regular expressions, which is
+  Copyright (c) 1997-2024 University of Cambridge.
+
+=======
+
+  This program is free software; you can redistribute it and/or modify
+  it under the terms of the GNU General Public License as published by
+  the Free Software Foundation; either version 2 of the License, or
+  (at your option) any later version.
+
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+  GNU General Public License for more details.
+
+  You should have received a copy of the GNU General Public License
+  along with this program; if not, write to the Free Software
+  Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
+
+=======
+
+
+                       ABOUT THIS VERSION
+
+This is TinyFugue 5.0 beta 8, the last release by Ken Keys (2007), brought
+up to date so that it builds on current Linux systems.  The home page of the
+original TinyFugue is https://tinyfugue.sourceforge.net/ .  What differs
+from the original:
+
+  - It uses the system's PCRE2 library for regular expressions, instead
+    of the copy of PCRE 2.08 (from 1999) that came with it.
+  - OS/2 support has been removed, along with code for other systems that
+    no longer exist (old System V terminals, systems without getaddrinfo(),
+    select() or POSIX signals, and so on).  TF now needs a POSIX system
+    and a C99 compiler.
+  - The build uses current autoconf, pkg-config, and a single Makefile.
+  - A number of bugs have been fixed.  The git history describes each one.
+
+It should still build on the BSDs and macOS, but has been tested only on
+Linux.
+
+
+                       INSTALLING TINYFUGUE
+
+What you need
+-------------
+
+  - A C compiler (GCC or Clang) and make.
+  - PCRE2 (the 8-bit library, libpcre2-8), and pkg-config.
+  - Optionally, OpenSSL (for SSL connections) and zlib (for MCCP, the
+    MUD Client Compression Protocol).
+
+On Debian or Ubuntu:
+    sudo apt install build-essential pkg-config libpcre2-dev \
+        libssl-dev zlib1g-dev
+On Fedora:
+    sudo dnf install gcc make pkgconf-pkg-config pcre2-devel \
+        openssl-devel zlib-devel
+On openSUSE:
+    sudo zypper install gcc make pkg-config pcre2-devel \
+        libopenssl-devel zlib-devel
+On Arch:
+    sudo pacman -S base-devel pcre2 openssl zlib
+
+Building
+--------
+
+    ./configure
+    make
+    sudo make install
+
+This installs tf in /usr/local/bin, its library in /usr/local/share/tf-lib,
+and its manual page.  To install somewhere else, for example in your home
+directory, use "./configure --prefix=$HOME/.local".  "make install" also
+accepts DESTDIR, for packaging.
+
+configure's options for tf include:
+
+  --disable-ssl           disable SSL support
+  --disable-mccp          disable MCCP (zlib) support
+  --disable-inet6         disable IPv6 support
+  --disable-mailcheck     disable mail checking
+  --enable-mailcheck=DIR  check for mail in directory DIR
+  --disable-history       disable /recall and other history features
+  --disable-process       disable /quote and /repeat
+  --disable-float         disable floating point arithmetic and functions
+  --enable-version        put the version number in the installed names
+  --enable-symlink[=NAME] make a symlink NAME to the executable [BINDIR/tf]
+  --enable-core           allow core dumps, for debugging
+  --enable-development    core dumps, assertions, and more compiler warnings
+
+"./configure --help" lists them all.  If your libraries are somewhere the
+compiler doesn't look, set CPPFLAGS and LDFLAGS, or PKG_CONFIG_PATH.
+
+The configure script is included.  If you change configure.ac, regenerate
+it with "AUTOHEADER=true autoreconf -fi" (this needs autoconf 2.69 or later;
+without AUTOHEADER=true, it would overwrite src/tfconfig.h.in).
+
+"Make" targets
+--------------
+
+ all		Compile, but do not install.
+ install	Compile (if you haven't already) and install.
+ uninstall	Remove the tf executable, manual page, and library.
+ clean		Remove object files and other build output.
+ distclean	Also remove what configure made.
+
+If you move tf's library after installing, tell tf where it is with the
+TFLIBDIR environment variable or the -L option.
+
+
+Public Installation
+-------------------
+
+Some features of TF can be disabled for secure public installation, by
+using one of these /restrict commands in %{TFLIBDIR}/local.tf:
+
+    /restrict SHELL  Prevents all access to shell or external commands.
+                     Disables TF builtins "/sh" and "/quote !", and
+                     uncompression during /load and /help.
+
+    /restrict FILE   Prevents reading and writing of files.  Disables
+                     TF builtins "/load", "/save", "/saveworld", "/log",
+                     and "/quote '", and sockmload feature.
+                     Implies /restrict shell.
+
+    /restrict WORLD  Prevents the user from defining new worlds and
+                     connecting to undefined worlds.  TF builtins
+                     /addworld and the "/world <host> <port>" semantics
+                     are disabled.  Implies /restrict file.
+
+
+Terminal Handling
+-----------------
+
+tf needs a terminal that understands ANSI escape codes as xterm does.  All
+current terminal programs do, and so do the Linux console, screen and tmux.
+tf doesn't use termcap or terminfo, or look at the TERM variable.
+
+
+Compression
+-----------
+
+If you are short on disk space, you can compress the helpfile and
+library files (except stdlib.tf).  Make sure the COMPRESS_SUFFIX
+and COMPRESS_READ macros are set correctly; set them in the
+%{TFLIBDIR}/local.tf file if needed.  Note that compresion can not
+be used if /restrict is used.
+
+
+Firewalls
+---------
+
+TF can be made to connect through a generic proxy server by setting
+the %proxy_host variable at runtime.  See "/help proxy".  (SOCKS support
+has been removed.)
+
+
+Testing
+-------
+
+tests/utf8test.py runs tf in a pseudo-terminal against a small server of its
+own and checks UTF-8 input, output and editing.  It needs Python 3 with the
+pyte and wcwidth packages, and the en_US.UTF-8 locale:
+
+    tests/utf8test.py src/tf tf-lib
+    tests/utf8test.py src/tf tf-lib line
+
+
+Reporting Problems
+------------------
+
+Report problems with this version at
+https://github.com/aaronw2/tinyfugue/issues, not to Ken Keys.  Please
+include:
+
+    The version of TF (type "/version" in tf).
+    The operating system version ("uname -a" in the shell).
+    If tf won't compile, the output of configure and make.
+    If you have a bug or crash, ALL error messages from tf, what you did
+        before the problem, and whether it happens again.
