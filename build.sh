@@ -106,7 +106,7 @@ fi
 args+=(-DCMAKE_EXPORT_COMPILE_COMMANDS=ON)
 
 echo "-- Configuring ($type) in $builddir"
-if ! cmake "${args[@]}" "${extra[@]}"; then
+if ! cmake "${args[@]}" ${extra[@]+"${extra[@]}"}; then
     cat >&2 <<'EOF'
 
 build.sh: CMake couldn't configure the build. QtFugue needs Qt 6.4 or later
@@ -169,9 +169,20 @@ if [ "$deploy" = 1 ]; then
         cp "$dictionaries"/*.dic "$dictionaries"/*.aff "$bundle/Contents/Resources/dictionaries/"
     fi
     echo "-- Deploying Qt into $bundle"
-    dargs=()
-    [ "$dmg" = 1 ] && dargs+=(-dmg)
-    "$deployqt" "$bundle" "${dargs[@]}"
+    "$deployqt" "$bundle"
+    # changed by that, so signed again: without Apple's certificate, but
+    # Apple Silicon runs nothing unsigned
+    codesign --force --deep --sign - "$bundle"
+    codesign --verify --deep --strict "$bundle"
+    if [ "$dmg" = 1 ]; then
+        echo "-- Making $builddir/qtfugue.dmg"
+        image="$(mktemp -d)"
+        cp -R "$bundle" "$image/QtFugue.app"
+        cp "$src/COPYING" "$src/COPYING.tf" "$src/LICENSE.md" "$src/CREDITS" "$image/"
+        ln -s /Applications "$image/Applications"
+        hdiutil create -quiet -volname QtFugue -srcfolder "$image" -ov -format UDZO "$builddir/qtfugue.dmg"
+        rm -rf -- "$image"
+    fi
 fi
 
 app="$builddir/qtfugue"

@@ -139,7 +139,22 @@ set_target_properties(qtfugue PROPERTIES
     WIN32_EXECUTABLE ON
     MACOSX_BUNDLE ON
     MACOSX_BUNDLE_BUNDLE_NAME QtFugue
-    MACOSX_BUNDLE_GUI_IDENTIFIER org.qtfugue.QtFugue)
+    MACOSX_BUNDLE_GUI_IDENTIFIER org.qtfugue.QtFugue
+    MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION}
+    MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}
+    MACOSX_BUNDLE_ICON_FILE qtfugue.icns
+    MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/packaging/desktop/Info.plist.in)
+if(APPLE)
+    target_sources(qtfugue PRIVATE packaging/desktop/qtfugue.icns)
+    set_source_files_properties(packaging/desktop/qtfugue.icns PROPERTIES
+        MACOSX_PACKAGE_LOCATION Resources)
+    # for Info.plist.in: an older macOS then says why it can't open it
+    if(CMAKE_OSX_DEPLOYMENT_TARGET)
+        set(QTFUGUE_MACOS_MINIMUM "
+    <key>LSMinimumSystemVersion</key>
+    <string>${CMAKE_OSX_DEPLOYMENT_TARGET}</string>")
+    endif()
+endif()
 
 # tf's macro library goes next to the program (in the bundle on macOS)
 if(APPLE)

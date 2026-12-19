@@ -1,0 +1,133 @@
+# Builds QtFugue for macOS with build.sh, for Apple Silicon and for Intel, tests
+# it, and keeps a disk image that runs on a Mac without Qt: the run's page has it
+# under "Artifacts". A pushed tag, as v0.5.1, also puts them in that release (see
+# windows.yml).
+name: macOS
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - mac: apple-silicon
+            runner: macos-15
+          - mac: intel
+            runner: macos-15-intel
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
+        with:
+          version: '6.8.3'
+          modules: qtmultimedia
+          cache: true
+
+      - name: Install the tools and Hunspell
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+          HOMEBREW_NO_INSTALL_CLEANUP: 1
+        run: brew install --quiet ninja pkgconf hunspell
+
+      # Homebrew's Hunspell is made for this macOS, so the app needs it too.
+      # /bin/bash: the old one every Mac has.
+      - name: Build, test and pack
+        env:
+          # the tests' SSL server: its key not in the user's keychain
+          QT_SSL_USE_TEMPORARY_KEYCHAIN: 1
+        run: |
+          /bin/bash build.sh --qt "$QT_ROOT_DIR" --test --dmg -- \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 -DQTFUGUE_BUILD_TESTS=ON
+
+      # As on a Mac without Qt or Homebrew: from the disk image, the app opens
+      # its window, and everything it loads is macOS' own or in the app.
+      - name: Start the result
+        timeout-minutes: 5
+        run: |
+          hdiutil attach -quiet -nobrowse -mountpoint "$RUNNER_TEMP/dmg" build/qtfugue.dmg
+          cp -R "$RUNNER_TEMP/dmg/QtFugue.app" "$RUNNER_TEMP/"
+          hdiutil detach -quiet "$RUNNER_TEMP/dmg"
+          app="$RUNNER_TEMP/QtFugue.app"
+          codesign --verify --deep --strict "$app"
+          plutil -p "$app/Contents/Info.plist"
+          ls "$app/Contents/Frameworks" "$app"/Contents/PlugIns/*
+          for need in Resources/tf-lib/stdlib.tf Resources/qtfugue.icns \
+                      PlugIns/platforms/libqcocoa.dylib PlugIns/tls PlugIns/multimedia; do
+            [ -e "$app/Contents/$need" ] || { echo "::error::$need is missing"; exit 1; }
+          done
+          ls "$app"/Contents/Frameworks/libhunspell*
+          mkdir "$RUNNER_TEMP/home"
+          env -i HOME="$RUNNER_TEMP/home" PATH=/usr/bin:/bin DYLD_PRINT_LIBRARIES=1 \
+            "$app/Contents/MacOS/qtfugue" > "$RUNNER_TEMP/log" 2>&1 &
+          pid=$!
+          for i in $(seq 60); do
+            kill -0 $pid 2>/dev/null || break
+            grep -q libqcocoa "$RUNNER_TEMP/log" && break
+            sleep 0.5
+          done
+          sleep 5
+          screencapture -x "$RUNNER_TEMP/window.png" || true
+          if ! kill -0 $pid 2>/dev/null; then
+            tail -40 "$RUNNER_TEMP/log"; echo "::error::qtfugue ended"; exit 1
+          fi
+          kill $pid
+          grep -v '^dyld' "$RUNNER_TEMP/log" | head -20 || true
+          grep -q libqcocoa "$RUNNER_TEMP/log" || { echo "::error::no window"; exit 1; }
+          if grep -E '/opt/homebrew|/usr/local|/hostedtoolcache|/Users/runner/work/qtfugue' "$RUNNER_TEMP/log" \
+              | grep -v "$app"; then
+            echo "::error::loaded from outside the app"; exit 1
+          fi
+
+      - name: Keep a picture of the window
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: window-${{ matrix.mac }}
+          path: ${{ runner.temp }}/window.png
+          if-no-files-found: ignore
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: QtFugue-macos-${{ matrix.mac }}
+          path: build/qtfugue.dmg
+          if-no-files-found: error
+
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Publish
+        run: |
+          mkdir release
+          for mac in apple-silicon intel; do
+            gh run download "$GITHUB_RUN_ID" --name "QtFugue-macos-$mac" --dir "dist/$mac"
+            mv "dist/$mac/qtfugue.dmg" "release/QtFugue-${TAG#v}-macos-$mac.dmg"
+          done
+          cd release && sha256sum *.dmg > "QtFugue-${TAG#v}-macos.sha256" && cd ..
+          .github/publish.sh release/*
