@@ -4,7 +4,7 @@ This lists everything to download or install before building QtFugue, by
 platform. How to run the build is in the [README](../README.md#building).
 
 **Status.** Linux builds and passes its tests, and so does Windows, where
-GitHub builds it after every push. **macOS has not been tried on a Mac yet.**
+GitHub builds it after every push. So is the Mac's, for Apple Silicon and Intel.
 The code compiles for it in a cross check from Linux, but nobody has linked,
 run or tested it there. Expect to fix a few things the first time.
 
@@ -141,8 +141,9 @@ brew install cmake ninja pkgconf qt hunspell qtkeychain
   Apple Silicon or Intel. For both in one app, use the Qt installer's Qt
   (Homebrew's covers one kind of Mac only) and add
   `-- -DCMAKE_OSX_ARCHITECTURES="x86_64;arm64"`.
-- **Opening it.** The app isn't signed or notarized. The first time,
-  right-click it and choose **Open**, or run
+- **Opening it.** The app isn't notarized by Apple. On another Mac, macOS
+  refuses to open it the first time: choose **System Settings › Privacy &
+  Security**, then **Open Anyway**, or run
   `xattr -dr com.apple.quarantine qtfugue.app`.
 
 ## SSL

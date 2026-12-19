@@ -63,9 +63,6 @@ build and (if asked) test and install.
 
 ### Linux and macOS
 
-On macOS the build has not been tried yet: expect to fix a few things the
-first time.
-
 Install the [libraries](#libraries-and-where-to-get-them) and the tools,
 then:
 
@@ -233,13 +230,28 @@ with a green tick on the
 and download **QtFugue-windows-x64** under *Artifacts*. GitHub keeps these
 for 90 days.
 
-To publish a release, set the version in `CMakeLists.txt`, describe it in
-`docs/release-notes.md`, commit, and push a tag named after the version:
-`git tag v0.5.1 && git push origin v0.5.1`.
-
 This build has spell checking (add a [dictionary](#windows)), sounds and
 MCCP compression, but not the password manager. The program isn't signed, so
 Windows may warn about it the first time.
+
+### Mac builds from GitHub
+
+The [Releases page](https://github.com/aaronw2/qtfugue/releases) also has disk
+images for macOS 15 or later: `macos-apple-silicon.dmg` for a Mac with an
+M-series chip, and `macos-intel.dmg`. Open it and drag QtFugue to Applications.
+It isn't signed by Apple, so the first time macOS refuses to open it: choose
+**System Settings › Privacy & Security**, then **Open Anyway**.
+
+GitHub builds and tests these after every push too
+([.github/workflows/macos.yml](.github/workflows/macos.yml)). They have what the
+Windows build has: spell checking, sounds and compression, but not the password
+manager. Nobody has used them on a real Mac's desktop yet.
+
+### Publishing a release
+
+Set the version in `CMakeLists.txt`, describe it in
+`docs/release-notes.md`, commit, and push a tag named after the version:
+`git tag v0.5.1 && git push origin v0.5.1`.
 
 ## Libraries and where to get them
 

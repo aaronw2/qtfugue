@@ -9,6 +9,8 @@ worlds, triggers, macros and `.tfrc`.
   connects only if the server shows that same certificate.
 - An example [.tfrc](https://github.com/aaronw2/qtfugue/blob/main/docs/example.tfrc).
 - Packages for Linux, with a menu entry and an icon.
+- A version for the Mac, with the Mac's usual keys.
+- One enormous line from a server can no longer hang the program.
 
 **Windows (64-bit):** download the `windows-x64.zip` file below, unzip all of
 it into a folder, and start `qtfugue.exe` there. Nothing needs installing. The
@@ -23,6 +25,12 @@ install what is in it; the
 On others, build it from the source code with `./build.sh`. The same source
 builds `tf`, the terminal program, with `./build.sh --text`.
 
-**macOS:** it should build from source, but hasn't been tried yet.
+**Mac (macOS 15 or later):** download `macos-apple-silicon.dmg` for a Mac with an
+M-series chip, or `macos-intel.dmg`, open it and drag QtFugue to Applications.
+GitHub builds and tests it on Macs, but nobody has used it on one yet: please
+report what doesn't work. It isn't signed by Apple, so the first time macOS
+refuses to open it: choose **System Settings › Privacy & Security**, then **Open
+Anyway**. Spell checking needs a dictionary. The password manager isn't in this
+build.
 
 How to use it: [docs/help.md](https://github.com/aaronw2/qtfugue/blob/main/docs/help.md).
