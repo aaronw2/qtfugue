@@ -12,12 +12,10 @@ if(TF_SSL)
     endif()
 endif()
 
-add_executable(tf
-    attr.c command.c dstring.c expand.c expr.c help.c history.c
-    keyboard.c macro.c main.c malloc.c output.c pattern.c process.c
-    search.c signals.c socket.c tfio.c tty.c utf8.c util.c
-    variable.c world.c xterm.c)
-target_include_directories(tf BEFORE PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+add_executable(tf ${TF_ENGINE_SOURCES}
+    frontend.c output.c signals.c socket.c tfregex.c tty.c)
+target_include_directories(tf BEFORE PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
+    ${PROJECT_SOURCE_DIR}/engine)
 set(TF_LIBDIR "${CMAKE_INSTALL_FULL_DATADIR}/qtfugue/tf-lib")
 target_compile_definitions(tf PRIVATE DEFAULT_TFLIBD="${TF_LIBDIR}" UNAME="${CMAKE_SYSTEM}")
 target_link_libraries(tf PRIVATE PkgConfig::PCRE2 m)

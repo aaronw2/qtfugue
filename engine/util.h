@@ -22,7 +22,15 @@ struct feature {
 #define mapchar(c)    ((c) ? (c) & 0xFF : 0x80)
 #define unmapchar(c)  ((char)(((c) == (char)0x80) ? 0x0 : (c)))
 
-#define utf8mode 1	/* QtFugue's text is always UTF-8 */
+#if TF_QT
+# define utf8mode 1	/* QtFugue's text is always UTF-8 */
+#endif
+
+/* Map character into set allowed by locale.  With UTF-8, bytes of
+ * multibyte characters are kept; the screen code decodes them. */
+#define localize(c)  \
+    ((is_print(c) || is_cntrl(c) || (utf8mode && ((c) & 0x80))) ? \
+	(c) : (c) & 0x7F)
 
 /* Whether c can be part of text to show: printable in the locale, or
  * with UTF-8, a byte of a multibyte character. */

@@ -5,6 +5,7 @@
  *  TinyFugue (aka "tf") is protected under the terms of the GNU
  *  General Public License.  See the file "COPYING" for details.
  ************************************************************************/
+/* $Id: funclist.h,v 35000.66 2007/01/13 23:12:39 kkeys Exp $ */
 
 /* sorted by name */
 /*	 Name		Pure	Arguments */
@@ -39,6 +40,7 @@ funccode(idle,		0,	0,  1),
 funccode(is_connected,	0,	0,  1),
 funccode(is_open,	0,	0,  1),
 funccode(isatty,	1,	0,  0),
+funccode(kbcharpos,	0,	1,  1),
 funccode(kbdel,		0,	1,  1),
 funccode(kbgoto,	0,	1,  1),
 funccode(kbhead,	0,	0,  0),

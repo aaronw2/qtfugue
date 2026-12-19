@@ -9,6 +9,8 @@
 #ifndef TFCONFIG_H
 #define TFCONFIG_H
 
+#define TF_QT 1	/* the Qt program, not the terminal one */
+
 /* The engine is written for POSIX (Linux, macOS, the BSDs) and Windows; where
  * Windows differs, the code tests _WIN32. */
 

@@ -39,6 +39,7 @@ typedef struct PhysLine {
     int len;
     int indent;
     char visible; /* line passed screen_filter() */
+    char tmp;     /* should only be displayed once */
 } PhysLine;
 
 typedef struct Queue {
@@ -159,5 +160,10 @@ extern int    tfreadable(TFILE *file);
 extern struct String *tfgetS(struct String *str, TFILE *file);
 
 extern void   switch_screen(int quiet);
+#if !TF_QT
+extern char   igetchar(void);
+extern void   hide_screen(Screen *screen);
+extern void   unhide_screen(Screen *screen);
+#endif
 
 #endif /* TFIO_H */

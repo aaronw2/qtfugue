@@ -21,5 +21,9 @@ extern const char *checkstring(const char *s);
 
 #define core(fmt, file, line, n)	crash(TRUE, fmt, file, line, n)
 #define error_exit(fmt, file, line, n)	crash(FALSE, fmt, file, line, n)
+#if !TF_QT
+extern void init_exename(char *name);
+extern void process_signals(void);
+#endif
 
 #endif /* SIGNALS_H */

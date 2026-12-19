@@ -1,13 +1,8 @@
-# TinyFugue's engine as a C library for the Qt front end.
+# TinyFugue's engine as a C library for the Qt front end.  (text/ compiles
+# the shared sources for the terminal program.)
 # SPDX-License-Identifier: GPL-3.0-or-later
-set(TF_ENGINE_SOURCES
-    attr.c command.c dstring.c expand.c expr.c help.c history.c keyboard.c
-    macro.c main.c malloc.c output.c pattern.c process.c search.c signals.c
-    socket.c tfio.c utf8.c util.c variable.c world.c xterm.c
-    qt/tfregex.cpp qt/tfregex.h)
-
-add_library(tfengine STATIC ${TF_ENGINE_SOURCES})
-# qt/ first: its tfconfig.h replaces the one configure writes
+add_library(tfengine STATIC ${TF_ENGINE_SOURCES}
+    output.c signals.c socket.c qt/tfregex.cpp tfregex.h)
 target_include_directories(tfengine BEFORE PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/qt ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(tfengine PRIVATE QTFUGUE_VERSION="${PROJECT_VERSION}")

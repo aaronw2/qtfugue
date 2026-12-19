@@ -6,7 +6,6 @@
  *  General Public License.  See the file "COPYING" for details.
  ************************************************************************/
 
-
 /********************************************************************
  * Fugue expression interpreter
  *
@@ -18,8 +17,8 @@
 #include <math.h>
 #include <limits.h>
 #include "port.h"
-#include "tf.h"
 #include "tfqt.h"
+#include "tf.h"
 #include "util.h"
 #include "pattern.h"
 #include "search.h"
@@ -36,8 +35,13 @@
 #include "cmdlist.h"
 #include "command.h"
 #include "variable.h"
+#if !TF_QT
+# include "tty.h"	/* no_tty */
+#endif
 #include "history.h"	/* log_count */
 #include "world.h"	/* new_world() */
+#include "utf8.h"
+#include <wctype.h>
 
 
 #define STACKSIZE 512
@@ -701,8 +705,6 @@ static int reduce_arithmetic(opcode_t op, const Value *val0, int n, Value *res)
 	/* additive overflow causes promotion to float */
 	int0 = (n > 1) ? valint(val[0]) : 0;
 	int1 = valint(val[n-1]);
-	/* tf's integers are long; test for overflow before it happens,
-	 * since signed overflow is undefined */
 	if ((op & ~OPF_SIDE) == '-') {
 	    if ((int1 < 0 && int0 > LONG_MAX + int1) ||
 		(int1 > 0 && int0 < LONG_MIN + int1))
@@ -799,6 +801,45 @@ static int reduce_arithmetic(opcode_t op, const Value *val0, int n, Value *res)
 #undef resint
 #undef resfloat
 #undef restime
+}
+
+/* toupper() and tolower() with %utf8 on: change the case of the
+ * characters in the first len bytes of str.  Returns str, or if the
+ * changed text is longer or shorter, a new String in its place. */
+static String *u8_case(String *str, int len, int upper)
+{
+    String *out;
+    char u[4];
+    int i, n, un;
+    long cp;
+
+    if (len > str->len) len = str->len;
+    out = Stringnew(NULL, str->len, 0);
+    for (i = 0; i < len; i += n) {
+	n = u8_decode(str->data + i, len - i, &cp);
+	if (cp < 0x80) {
+	    Stringadd(out, cp < 0 ? str->data[i] :
+		upper ? ucase(str->data[i]) : lcase(str->data[i]));
+	    continue;
+	}
+	cp = upper ? (long)towupper((wint_t)cp) : (long)towlower((wint_t)cp);
+	if ((un = u8_encode(cp, u)) > 0)
+	    Stringfncat(out, u, un);
+	else
+	    Stringncat(out, str->data + i, n);
+    }
+    Stringncat(out, str->data + len, str->len - len);
+    if (out->len == str->len) {
+	/* same length: keep str, and its attributes */
+	memcpy(str->data, out->data, out->len);
+	out->links++;	/* a new String has no links yet */
+	Stringfree(out);
+	return str;
+    }
+    out->attrs = str->attrs;
+    str->links++;
+    Stringfree(str);
+    return out;
 }
 
 static Value *function_switch(const ExprFunc *func, int n, const char *parent)
@@ -1026,10 +1067,23 @@ static Value *function_switch(const ExprFunc *func, int n, const char *parent)
             return shareval(val_one);
 
         case FN_ascii:
+            if (utf8mode && (*opdstd(1) & 0x80)) {
+                /* the code point of a UTF-8 character */
+                long cp;
+                constr = opdstr(1);
+                u8_decode(constr->data, constr->len, &cp);
+                if (cp >= 0) return newint(cp);
+            }
             return newint((0x100 + unmapchar(*opdstd(1))) & 0xFF);
 
         case FN_char:
-            c = mapchar(opdint(1));
+            if (opdint(1) >= 0x80 && (tfq_utf8() || opdint(1) > 0xFF)) {
+                /* the UTF-8 encoding of a code point */
+                char u[4];
+                int len = u8_encode(opdint(1), u);
+                if (len) return newstr(u, len);
+            }
+            c = mapchar(localize(opdint(1)));
             return newstr(&c, 1);
 
         case FN_keycode:
@@ -1140,7 +1194,11 @@ static Value *function_switch(const ExprFunc *func, int n, const char *parent)
             return newint((j > i) ? RRAND(i, j) : i);
 
         case FN_isatty:
+#if TF_QT
             return newint(0);	/* there is no terminal */
+#else
+            return newint(!no_tty);
+#endif
 
         case FN_ftime:
             Sstr = Stringnew(NULL, 0, 0);
@@ -1355,6 +1413,8 @@ static Value *function_switch(const ExprFunc *func, int n, const char *parent)
         case FN_tolower:
             Sstr2 = opdstrdup(n);
 	    optional_int_arg(j, n, 2, Sstr2->len, Sstr2->len);
+            if (utf8mode)
+                return newSstr(CS(u8_case(Sstr2, j, 0)));
             for (i = 0; i < j; i++)
                 Sstr2->data[i] = lcase(Sstr2->data[i]);
             return newSstr(CS(Sstr2));
@@ -1362,6 +1422,8 @@ static Value *function_switch(const ExprFunc *func, int n, const char *parent)
         case FN_toupper:
             Sstr2 = opdstrdup(n);
 	    optional_int_arg(j, n, 2, Sstr2->len, Sstr2->len);
+            if (utf8mode)
+                return newSstr(CS(u8_case(Sstr2, j, 1)));
             for (i = 0; i < j; i++)
                 Sstr2->data[i] = ucase(Sstr2->data[i]);
             return newSstr(CS(Sstr2));
@@ -1380,6 +1442,9 @@ static Value *function_switch(const ExprFunc *func, int n, const char *parent)
 
         case FN_kbdel:
             return (newint(do_kbdel(opdint(1))));
+
+        case FN_kbcharpos:
+            return newint(kb_charpos(opdint(1)));
 
         case FN_kbmatch:
             return newint(do_kbmatch(n>0 ? opdint(1) : keyboard_pos));

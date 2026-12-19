@@ -5,7 +5,6 @@
  *  TinyFugue (aka "tf") is protected under the terms of the GNU
  *  General Public License.  See the file "COPYING" for details.
  ************************************************************************/
-
 /**************************************************
  * Fugue keyboard handling.
  * Handles all keyboard input and keybindings.
@@ -19,8 +18,9 @@
 #include "search.h"
 #include "tfio.h"
 #include "macro.h"	/* Macro, find_macro(), do_macro()... */
+#include "utf8.h"
+#include "tfqt.h"
 #include "keyboard.h"
-# include "tfqt.h"
 #include "output.h"	/* iput(), idel(), redraw()... */
 #include "history.h"	/* history_sub() */
 #include "expand.h"	/* macro_run() */
@@ -28,6 +28,9 @@
 #include "variable.h"	/* unsetvar() */
 
 static int literal_next = FALSE;
+#if !TF_QT
+static TrieNode *keynode = NULL;	/* current node matched by input */
+#endif
 static int kbnum_internal = 0;
 
 int pending_line = FALSE;
@@ -40,6 +43,9 @@ static void handle_input_string(const char *input, unsigned int len);
 
 
 STATIC_BUFFER(scratch);                 /* buffer for manipulating text */
+#if !TF_QT
+STATIC_BUFFER(current_input);           /* unprocessed keystrokes */
+#endif
 static TrieNode *keytrie = NULL;        /* root of keybinding trie */
 
 AUTO_BUFFER(keybuf);                    /* input buffer */
@@ -95,17 +101,169 @@ int bind_key(Macro *spec, const char *key)
 void unbind_key(const char *key)
 {
     untrie(&keytrie, (const unsigned char*)key);
+#if !TF_QT
+    keynode = NULL;  /* in case it pointed to a node that no longer exists */
+#endif
+}
+
+#if !TF_QT
+/* returns 0 at EOF, 1 otherwise */
+int handle_keyboard_input(int read_flag)
+{
+    char buf[64];
+    const char *s;
+    int i, count = 0, limit;
+    static int key_start = 0;
+    static int input_start = 0;
+    static int place = 0;
+    static int eof = 0;
+
+    /* Solaris select() incorrectly reports the terminal as readable if
+     * the user typed LNEXT or FLUSH, when in fact there is nothing to read.
+     * So we wait for read() to return 0 several times in a row
+     * (hopefully, more times than anyone would realistically type FLUSH in
+     * a row) before deciding it's EOF.
+     */
+
+    if (eof < 100 && read_flag) {
+        /* read a block of text */
+        if ((count = read(STDIN_FILENO, buf, sizeof(buf))) < 0) {
+            /* error or interrupt */
+            if (errno == EINTR) return 1;
+            die("handle_keyboard_input: read", errno);
+        } else if (count > 0) {
+            /* something was read */
+	    eof = 0;
+            gettime(&keyboard_time);
+        } else {
+            /* nothing was read, and nothing is buffered */
+	    /* Don't close stdin; we might be wrong (solaris bug), and we
+	     * don't want the fd to be reused anyway. */
+	    eof++;
+        }
+    }
+
+    if (count == 0 && place == 0)
+	goto end;
+
+    for (i = 0; i < count; i++) {
+        if (istrip) buf[i] &= 0x7F;
+        if (utf8mode && (buf[i] & 0x80) && meta_esc != META_ON) {
+	    /* part of a UTF-8 character */
+        } else if (buf[i] & 0x80) {
+	    if (!literal_next &&
+		(meta_esc == META_ON || (!is_print(buf[i]) && meta_esc)))
+	    {
+		Stringadd(current_input, '\033');
+		buf[i] &= 0x7F;
+	    }
+	    if (!is_print(buf[i]))
+		buf[i] &= 0x7F;
+        }
+        Stringadd(current_input, mapchar(buf[i]));
+    }
+
+    s = current_input->data;
+    if (!s) /* no good chars; current_input not yet allocated */
+	goto end;
+    /* Wait for the rest of a UTF-8 character that read() split. */
+    limit = current_input->len -
+	(utf8mode ? u8_incomplete(s, current_input->len) : 0);
+    while (place < limit) {
+        if (!keynode) keynode = keytrie;
+        if ((pending_input = pending_line))
+            break;
+        if (literal_next) {
+            place++;
+            key_start++;
+            literal_next = FALSE;
+            continue;
+        }
+        while (place < current_input->len && keynode && keynode->children)
+            keynode = keynode->u.child[(unsigned char)s[place++]];
+        if (!keynode) {
+            /* No keybinding match; check for builtins. */
+            if (s[key_start] == '\n' || s[key_start] == '\r') {
+                handle_input_string(s + input_start, key_start - input_start);
+                place = input_start = ++key_start;
+                dokey_newline();
+                /* handle_input_line(); */
+            } else if (s[key_start] == '\b' || s[key_start] == '\177') {
+                handle_input_string(s + input_start, key_start - input_start);
+                place = input_start = ++key_start;
+                do_kbdel(kb_charpos(-kbnumval));
+		reset_kbnum();
+            } else if (kbnum && is_digit(s[key_start]) &&
+		key_start == input_start)
+	    {
+		int n;
+		SStringcpy(scratch, kbnum);
+		Stringadd(scratch, s[key_start]);
+		place = input_start = ++key_start;
+		n = kbnumval < 0 ? -kbnumval : kbnumval;
+		if (max_kbnum > 0 && n > max_kbnum)
+		    Sprintf(scratch, "%c%ld", kbnumval<0 ? '-' : '+',
+			(long)max_kbnum);
+		setstrvar(&special_var[VAR_kbnum], CS(scratch), FALSE);
+            } else {
+                /* No builtin; try a suffix. */
+                place = ++key_start;
+            }
+            keynode = NULL;
+        } else if (!keynode->children) {
+            /* Total match; process everything up to here and call the macro. */
+	    int kbnumlocal = 0;
+            Macro *macro = (Macro *)keynode->u.datum;
+            handle_input_string(s + input_start, key_start - input_start);
+            key_start = input_start = place;
+            keynode = NULL;  /* before do_macro(), for reentrance */
+	    if (kbnum) {
+		kbnum_internal = kbnumlocal = atoi(kbnum->data);
+		reset_kbnum();
+	    }
+            do_macro(macro, NULL, 0, USED_KEY, kbnumlocal);
+	    kbnum_internal = 0;
+        } /* else, partial match; just hold on to it for now. */
+    }
+
+    /* Process everything up to a possible match. */
+    handle_input_string(s + input_start, key_start - input_start);
+
+    /* Shift the window if there's no pending partial match. */
+    if (key_start >= current_input->len) {
+        Stringtrunc(current_input, 0);
+        place = key_start = 0;
+    }
+    input_start = key_start;
+    if (pending_line && !read_depth)
+        handle_input_line();
+end:
+    return eof < 100;
+}
+#endif /* !TF_QT */
+
+/* Add extra copies of the first rl bytes of input at the cursor. */
+static void add_repeats(const char *input, int rl, int extra)
+{
+    for (; extra > 0; extra--) {
+	Stringncat(keybuf, input, rl);
+	keyboard_pos += rl;
+    }
 }
 
 /* Update the input window and keyboard buffer. */
 static void handle_input_string(const char *input, unsigned int len)
 {
-    int extra = 0;
+    int putlen = len, extra = 0, rl = 1;
 
     if (len == 0) return;
     if (kbnum) {
 	if (kbnumval > 1) {
 	    extra = kbnumval - 1;
+	    /* a count repeats the first character, which with %utf8 on
+	     * can be more than one byte */
+	    if (utf8mode) u8_charwidth(input, len, &rl);
+	    putlen = len + extra * rl;
 	}
 	reset_kbnum();
     }
@@ -117,18 +275,26 @@ static void handle_input_string(const char *input, unsigned int len)
     if (keybuf->len) sync_input_hist();
 
     if (keyboard_pos == keybuf->len) {                    /* add to end */
-	if (extra) {
-	    Stringnadd(keybuf, *input, extra);
-	    keyboard_pos += extra;
-	}
+	add_repeats(input, rl, extra);
 	Stringncat(keybuf, input, len);
     } else if (insert) {                                  /* insert in middle */
         Stringcpy(scratch, keybuf->data + keyboard_pos);
         Stringtrunc(keybuf, keyboard_pos);
-	if (extra) {
-	    Stringnadd(keybuf, *input, extra);
-	    keyboard_pos += extra;
+	add_repeats(input, rl, extra);
+        Stringncat(keybuf, input, len);
+        SStringcat(keybuf, CS(scratch));
+    } else if (utf8mode) {                            /* overwrite chars */
+	/* replace as many characters as are being typed */
+	int i, end = keyboard_pos, n;
+	for (i = 0; i < (int)len; i += n) {
+	    u8_charwidth(input + i, len - i, &n);
+	    end = u8_next(keybuf->data, end, keybuf->len);
 	}
+	for (i = 0; i < extra; i++)
+	    end = u8_next(keybuf->data, end, keybuf->len);
+        Stringcpy(scratch, keybuf->data + end);
+        Stringtrunc(keybuf, keyboard_pos);
+	add_repeats(input, rl, extra);
         Stringncat(keybuf, input, len);
         SStringcat(keybuf, CS(scratch));
     } else if (keyboard_pos + len + extra < keybuf->len) {    /* overwrite */
@@ -139,13 +305,11 @@ static void handle_input_string(const char *input, unsigned int len)
 	memcpy(keybuf->data + keyboard_pos, input, len);
     } else {                                              /* write past end */
         Stringtrunc(keybuf, keyboard_pos);
-	if (extra) {
-	    Stringnadd(keybuf, *input, extra);
-	    keyboard_pos += extra;
-	}
+	add_repeats(input, rl, extra);
         Stringncat(keybuf, input, len);
     }                      
     keyboard_pos += len;
+    iput(putlen);
 }
 
 
@@ -211,6 +375,7 @@ struct Value *handle_dokey_command(String *args, int offset)
 static int dokey_newline(void)
 {
     reset_outcount(NULL);
+    inewline();
     /* We might be in the middle of a macro (^M -> /dokey newline) now,
      * so we can't process the input now, or weird things will happen with
      * current_command and mecho.  So we just set a flag and wait until
@@ -236,13 +401,15 @@ static int replace_input(String *line)
 
 int do_kbdel(int place)
 {
+    place = kb_snap(place, place < keyboard_pos ? -1 : 1);
     if (place >= 0 && place < keyboard_pos) {
         Stringcpy(scratch, keybuf->data + keyboard_pos);
         SStringcat(Stringtrunc(keybuf, place), CS(scratch));
-        keyboard_pos = place;
+        idel(place);
     } else if (place > keyboard_pos && place <= keybuf->len) {
         Stringcpy(scratch, keybuf->data + place);
         SStringcat(Stringtrunc(keybuf, keyboard_pos), CS(scratch));
+        idel(place);
     } else {
         dobell(1);
     }
@@ -250,10 +417,35 @@ int do_kbdel(int place)
     return keyboard_pos;
 }
 
+/* Move pos out of the middle of a character, in direction dir. */
+int kb_snap(int pos, int dir)
+{
+    if (utf8mode)
+        while (u8_inside(keybuf->data, pos, keybuf->len))
+            pos += dir;
+    return pos;
+}
+
+/* The offset n characters after (n < 0: before) the cursor; past either
+ * end of the line, as far past as there were characters left over. */
+int kb_charpos(int n)
+{
+    int pos = keyboard_pos;
+
+    if (!utf8mode) return pos + n;
+    for (; n > 0 && pos < keybuf->len; n--)
+        pos = u8_next(keybuf->data, pos, keybuf->len);
+    for (; n < 0 && pos > 0; n++)
+        pos = u8_prev(keybuf->data, pos);
+    return pos + n;
+}
+
+/* With %utf8 on, a character outside ASCII counts as part of a word. */
 static int is_inword(char c)
 {
     const char *punct = wordpunct;
-    return is_alnum(c) || (c && punct && strchr(punct, c));
+    return is_alnum(c) || (utf8mode && (c & 0x80)) ||
+	(c && punct && strchr(punct, c));
 }
 
 int do_kbword(int start, int dir)
@@ -289,6 +481,7 @@ int do_kbmatch(int start)
     return -1;
 }
 
+#if TF_QT
 /* A line typed in the GUI: put it in tf's input buffer as if it had been
  * typed and Enter pressed.  main_loop() runs it (or a tf read() takes it). */
 void tfq_submit_line(const char *line, int len)
@@ -298,6 +491,7 @@ void tfq_submit_line(const char *line, int len)
     keyboard_pos = keybuf->len;
     pending_line = TRUE;
 }
+#endif
 
 int handle_input_line(void)
 {
@@ -313,6 +507,10 @@ int handle_input_line(void)
             oputs("% No match.");
             return 0;
         }
+        SStringcpy(keybuf, CS(line));
+        iput(keyboard_pos = keybuf->len);
+        inewline();
+        Stringtrunc(keybuf, keyboard_pos = 0);
     } else
         line = scratch;
 

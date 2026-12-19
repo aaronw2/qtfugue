@@ -33,9 +33,13 @@
 #include "command.h"
 #include "keyboard.h"
 #include "variable.h"
-# include "tfqt.h"
+#include "tfqt.h"
+#if TF_QT
 /* The Qt side calls tf_main() on the engine thread (tfqt.h). */
 # define main tf_main
+#else
+# include "tty.h"	/* no_tty */
+#endif
 #include "expand.h"
 #include "expr.h"
 #include "process.h"
@@ -54,12 +58,13 @@ const char mods[] = "";
 const char copyright[] =
     "Copyright (C) 1993, 1994, 1995, 1996, 1997, 1998, 1999, 2002, 2003, 2004, 2005, 2006-2007 Ken Keys (kenkeys@users.sourceforge.net)";
 
+#if TF_QT
 /* version[] stays TinyFugue's: scripts test it, with /ver and /vercmp. */
 const char qtfugue_version[] = "QtFugue version " QTFUGUE_VERSION;
 const char qtfugue_copyright[] = "Copyright (C) 2026 Aaron Williams";
+#endif
 
-const char contrib[] =
-    "";
+const char contrib[] = "";
 
 int restriction = 0;
 int debug = 0;
@@ -73,12 +78,21 @@ int main(int argc, char *argv[])
     char *configfile = NULL, *command = NULL, *libdir = NULL;
     int worldflag = TRUE;
     int autologin = -1, quietlogin = -1;
+#if !TF_QT
+    int autovisual = TRUE;
+#endif
     String *scratch;
 
     puts("");
+#if TF_QT
     printf("%s, based on %s\n", qtfugue_version, version);
+#else
+    puts(version);
+#endif
     puts(copyright);
+#if TF_QT
     puts(qtfugue_copyright);
+#endif
 
     while (--argc > 0 && (*++argv)[0] == '-') {
         if (!(*argv)[1]) { argc--; argv++; break; }
@@ -96,7 +110,10 @@ int main(int argc, char *argv[])
             case 'n':
                 worldflag = FALSE;
                 break;
-            case 'v':	/* tf's "no visual mode": there is none */
+            case 'v':	/* in QtFugue, there is no visual mode */
+#if !TF_QT
+                autovisual = FALSE;
+#endif
                 break;
             case 'f':
                 configfile = opt;
@@ -126,6 +143,9 @@ int main(int argc, char *argv[])
         fputs("  -n        no automatic first connection\n", stderr);
         fputs("  -l        no automatic login/password\n", stderr);
         fputs("  -q        quiet login\n", stderr);
+#if !TF_QT
+        fputs("  -v        no automatic visual mode\n", stderr);
+#endif
         fputs("Arguments:\n", stderr);
         fputs("  <host>    hostname or IP address\n", stderr);
         fputs("  <port>    port number or name\n", stderr);
@@ -134,6 +154,10 @@ int main(int argc, char *argv[])
         exit(1);
     }
 
+
+#if !TF_QT
+    init_exename(argv0);
+#endif
 
     SRAND((unsigned)(tfq_pid() + time(NULL)));	/* seed random generator */
     init_malloc();			/* malloc.c   */
@@ -149,13 +173,19 @@ int main(int argc, char *argv[])
     init_attrs();			/* attr.c     */
     init_keyboard();			/* keyboard.c */
 
+#if TF_QT
     oprintf("%s, based on %s", qtfugue_version, version);
+#else
+    oputs(version);
+#endif
     oputs(copyright);
+#if TF_QT
     oputs(qtfugue_copyright);
+#endif
     oputs("Type `/help copyright' for more information.");
     if (*contrib) oputs(contrib);
     if (*mods) oputs(mods);
-    oprintf("Using %s's regular expressions", tf_regex_version());
+    oprintf("Using %s for regular expressions", tf_regex_version());
     oputs("Type `/help', `/help topics', or `/help intro' for help.");
     oputs("Type `/quit' to quit tf.");
     oputs("");
@@ -185,9 +215,19 @@ int main(int argc, char *argv[])
 	Stringfree(scmd);
     }
 
+#if !TF_QT
+    /* If %visual was not explicitly set, set it now. */
+    if (getintvar(VAR_visual) < 0 && !no_tty)
+        set_var_by_id(VAR_visual, autovisual);
+#endif
+
     /* If %interactive was not explicitly set, set it now. */
     if (getintvar(VAR_interactive) < 0)
+#if TF_QT
         set_var_by_id(VAR_interactive, 1);	/* a person is at the GUI */
+#else
+        set_var_by_id(VAR_interactive, !no_tty);
+#endif
 
     if (argc > 0 || worldflag) {
 	int flags = 0;
@@ -209,6 +249,9 @@ int main(int argc, char *argv[])
 
     kill_procs();
     minimal_fix_screen();
+#if !TF_QT
+    reset_tty();
+#endif
 
     return 0;
 }

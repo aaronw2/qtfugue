@@ -2254,29 +2254,6 @@ static void u8_igoto(void)
     u8_refresh();
 }
 
-/* Move pos out of the middle of a character, in direction dir. */
-int kb_snap(int pos, int dir)
-{
-    if (utf8mode)
-        while (u8_inside(keybuf->data, pos, keybuf->len))
-            pos += dir;
-    return pos;
-}
-
-/* The offset n characters after (n < 0: before) the cursor; past either
- * end of the line, as far past as there were characters left over. */
-int kb_charpos(int n)
-{
-    int pos = keyboard_pos;
-
-    if (!utf8mode) return pos + n;
-    for (; n > 0 && pos < keybuf->len; n--)
-        pos = u8_next(keybuf->data, pos, keybuf->len);
-    for (; n < 0 && pos > 0; n++)
-        pos = u8_prev(keybuf->data, pos);
-    return pos + n;
-}
-
 void iput(int len)
 {
     const char *s;

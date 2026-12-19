@@ -1269,6 +1269,12 @@ int ch_status_height(Var *var)
     return 1;
 }
 
+/* the GUI has the keypad, not tf */
+int tog_keypad(Var *var)
+{
+    return 1;
+}
+
 int ch_expnonvis(Var *var)
 {
     return 1;
@@ -1332,6 +1338,20 @@ void minimal_fix_screen(void)
  * A negative kpos means to display that much of the end of the prompt.
  */
 /* idel() assumes place is in bounds and != keyboard_pos. */
+/* keyboard.c says how the input line changed.  The GUI draws its own. */
+void iput(int len)
+{
+}
+
+void inewline(void)
+{
+}
+
+void idel(int place)
+{
+    if (place < keyboard_pos) keyboard_pos = place;
+}
+
 int igoto(int place)
 {
     if (place < 0)

@@ -169,14 +169,12 @@ int suspend(void)
     if (argv0[0] != '-' &&              /* not a login shell */
 	parent_tstp_handler == SIG_DFL) /* parent process does job-control */
     {
-        check_mail();
         fix_screen();
         reset_tty();
         raise(SIGSTOP);
         cbreak_noecho_mode();
         get_window_size();
         redraw();
-        check_mail();
         return 1;
     }
     oputs("% Job control not available.");
@@ -510,7 +508,6 @@ int shell(const char *cmd)
 {
     int result;
 
-    check_mail();
     fix_screen();
     reset_tty();
     setsighandler(SIGTSTP, parent_tstp_handler);
@@ -526,6 +523,5 @@ int shell(const char *cmd)
     get_window_size();
     redraw();
     if (result == -1) return result;
-    check_mail();
     return shell_status(result);
 }

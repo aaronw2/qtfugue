@@ -9,8 +9,6 @@
 #ifndef OUTPUT_H
 #define OUTPUT_H
 
-# define SCREEN
-
 /* refresh types */
 typedef enum { REF_NONE, REF_PHYSICAL, REF_PROMPT, REF_LOGICAL } ref_type_t;
 
@@ -22,10 +20,11 @@ extern struct timeval clock_update;	/* when to update clock */
 extern ref_type_t need_refresh;		/* Input needs refresh? */
 extern struct timeval alert_timeout;	/* when to clear alert */
 extern unsigned long alert_id;
+extern int need_more_refresh;		/* Visual more prompt needs refresh? */
 
 extern void dobell(int n);
 extern void init_output(void);
-extern int  change_term(Var *var);
+extern void setup_screen(void);
 extern int  winlines(void);
 extern int  redraw(void);
 extern int  redraw_window(Screen *screen, int already_clear);
@@ -36,6 +35,9 @@ extern int  clear_more(int new);
 extern int  pause_screen(void);
 extern int  ch_visual(Var *var);
 extern int  ch_expnonvis(Var *var);
+extern int  ch_utf8(Var *var);
+extern int  utf8_quiet;
+extern int  tog_keypad(Var *var);
 extern int  ch_wrap(Var *var);
 extern int  ch_status_int(Var *var);
 extern int  ch_status_fields(Var *var);
@@ -49,6 +51,9 @@ extern conString *status_field_text(int row);
 extern void fix_screen(void);
 extern int  get_window_size(void);
 extern void minimal_fix_screen(void);
+extern void iput(int len);		/* show input added before the cursor */
+extern void inewline(void);
+extern void idel(int place);		/* move the cursor; the text between goes */
 extern int  igoto(int place);
 extern int  dokey_page(void);
 extern int  dokey_hpage(void);
@@ -57,6 +62,8 @@ extern int  screen_end(int need_redraw);
 extern int  selflush(void);
 extern void do_refresh(void);
 extern void logical_refresh(void);
+extern void physical_refresh(void);
+extern void update_prompt(conString *newprompt, int display);
 extern void reset_outcount(Screen *screen);
 extern void enscreen(Screen *screen, conString *line);
 extern void tfq_emit(const char *world, conString *line, int prompt);

@@ -5,6 +5,7 @@
  *  TinyFugue (aka "tf") is protected under the terms of the GNU
  *  General Public License.  See the file "COPYING" for details.
  ************************************************************************/
+/* $Id: keyboard.h,v 35004.23 2007/01/13 23:12:39 kkeys Exp $ */
 
 #ifndef KEYBOARD_H
 #define KEYBOARD_H
@@ -21,6 +22,9 @@ extern struct Macro *find_key(const char *key);
 extern int           do_kbdel(int place);
 extern int           do_kbword(int start, int dir);
 extern int           do_kbmatch(int start);
+extern int           handle_keyboard_input(int read_flag);	/* text only */
+extern int           kb_snap(int pos, int dir);
+extern int           kb_charpos(int n);
 extern int           handle_input_line(void);
 
 

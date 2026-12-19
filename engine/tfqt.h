@@ -11,9 +11,12 @@
 /* tfqt.h - the interface between TinyFugue's C engine and the Qt side.
  *
  * The engine runs in a thread of its own.  Every function here is called on
- * that thread, and is implemented in C++ (src/engine/bridge.cpp).  The Qt
+ * that thread, and is implemented in C++ (src/engine/engine.cpp).  The Qt
  * side owns the sockets (QTcpSocket/QSslSocket), so the engine needs no
  * system socket API and builds the same on Linux, macOS and Windows.
+ *
+ * The terminal program has the functions it needs of these in
+ * text/frontend.c.
  */
 
 #ifndef TFQT_H
@@ -113,6 +116,8 @@ int  tfq_columns(void);
 /* the process id, and the computer's name (into buf, size bytes): Qt's,
  * the same everywhere */
 long tfq_pid(void);
+/* whether char() makes UTF-8 of codes 128 to 255, or single bytes */
+int  tfq_utf8(void);
 void tfq_hostname(char *buf, int size);
 int  tfq_lines(void);
 /* the status row's width in columns (0: as tfq_columns) */

@@ -521,13 +521,6 @@ void main_loop(void)
 	}
 	if (socks_with_lines)
 	    earliest = now;
-        if (maillist && tvcmp(&maildelay, &tvzero) > 0) {
-            if (tvcmp(&now, &mail_update) >= 0) {
-                check_mail();
-                tvadd(&mail_update, &now, &maildelay);
-            }
-	    set_min_earliest(mail_update);
-        }
         if (visual && alert_timeout.tv_sec > 0) {
             if (tvcmp(&alert_timeout, &now) < 0) {
 		clear_alert();
@@ -1820,7 +1813,7 @@ static void queue_socket_line(Sock *sock, const conString *line, int offset,
     attr_t attr)
 {
     String *new;
-    (new = StringnewM(NULL, line->len - offset, 0, sock->world->md))->links++;
+    (new = Stringnew(NULL, line->len - offset, 0))->links++;
     SStringocat(new, line, offset);
     new->attrs |= attr;
     gettime(&new->time);

@@ -27,6 +27,12 @@ endif()
 # zlib, optional: MCCP compression, in both programs
 find_package(ZLIB QUIET)
 
+# the engine's sources that both programs share
+set(TF_ENGINE_SOURCES
+    attr command dstring expand expr help history keyboard macro main malloc
+    pattern process search tfio utf8 util variable world xterm)
+list(TRANSFORM TF_ENGINE_SOURCES REPLACE "(.+)" "${PROJECT_SOURCE_DIR}/engine/\\1.c")
+
 if(NOT FRONTEND STREQUAL "qt")
     add_subdirectory(text)
 endif()

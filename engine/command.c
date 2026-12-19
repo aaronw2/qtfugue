@@ -215,9 +215,22 @@ struct Value *handle_quit_command(String *args, int offset)
         else return shareval(val_zero);
     }
 
+#if TF_QT
     /* No terminal to ask on: the window asks before closing, and every
      * world's text is already in its tab. */
     (void)yes;
+#else
+    if (interactive && have_active_socks() && !yes) {
+	fix_screen();
+	puts("There are sockets with unseen text.  Really quit tf? (y/N)\r");
+	fflush(stdout);
+	c = igetchar();
+	redraw();
+	if (lcase(c) != 'y') {
+	    return shareval(val_zero);
+	}
+    }
+#endif
     quit_flag = 1;
     return shareval(val_one);
 }
@@ -244,11 +257,8 @@ struct Value *handle_sh_command(String *args, int offset)
         if (!quiet)
             do_hook(H_SHELL, "%% Executing %s: %s", "%s %s", "command", cmd);
     } else {
-        /* Note: on unix, system("") does nothing, but SHELL should always be
-         * defined, so it won't happen.  On os/2, SHELL usually isn't defined,
-         * and system("") will choose choose the default interpreter; SHELL
-         * will be used if defined, of course.
-         */
+        /* Note: system("") does nothing, but SHELL should always be
+         * defined, so it won't happen. */
         cmd = getvar("SHELL");
         if (!quiet)
             do_hook(H_SHELL, "%% Executing %s: %s", "%s %s", "shell", cmd);
@@ -266,9 +276,11 @@ struct Value *handle_version_command(String *args, int offset)
 {
     oprintf("%% %s.", version);
     oprintf("%% %s.", copyright);
+#if TF_QT
     /* after tf's own, and on one line: /ver takes what is between
      * "version" and the last "% Copyright" */
     oprintf("%% %s.  %s.", qtfugue_version, qtfugue_copyright);
+#endif
     if (*contrib) oprintf("%% %s", contrib);
     if (*mods)    oprintf("%% %s", mods);
     if (*sysname) oprintf("%% Built for %s", sysname);

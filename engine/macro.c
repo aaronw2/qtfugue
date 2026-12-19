@@ -772,38 +772,6 @@ static int add_numbered_macro(Macro *macro, unsigned int hash, int num,
     return macro->num;
 }
 
-/* rebind_key_macros
- * Unbinds macros with keynames, and attempts to rebind them.
- */
-void rebind_key_macros(void)
-{
-    Macro *p;
-    ListEntry *node;
-    const char *code;
-
-    for (node = maclist->tail; node; node = node->prev) {
-        p = MAC(node);
-        if (!*p->keyname) continue;
-        code = get_keycode(p->keyname);
-        if (strcmp(code, p->bind) == 0) {
-            /* same code, don't need to rebind */
-        } else {
-            if (*p->bind) unbind_key(p->bind);
-            FREE(p->bind);
-            p->bind = STRDUP(code);
-            if (!*code) {
-                warnprintf("no code for key \"%s\"", p->keyname);
-            } else if (bind_key_macro(p)) {
-		/* bind_key_macro can't return -1 here */
-                do_hook(H_REDEF, "!Redefined %s %s", "%s %s",
-                    "key", p->keyname);
-            } else {
-                kill_macro(p);
-	    }
-        }
-    }
-}
-
 /* compares m1 and m2 based on reverse priority and fallthru */
 static int rpricmp(const Macro *m1, const Macro *m2)
 {

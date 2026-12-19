@@ -3,12 +3,14 @@
  *  SPDX-License-Identifier: GPL-3.0-or-later
  ************************************************************************/
 
-/* tf's regular expressions, done by Qt (QRegularExpression, tfregex.cpp).
+/* tf's regular expressions: Qt's (QRegularExpression, engine/qt/tfregex.cpp)
+ * in QtFugue, and PCRE2's (text/tfregex.c) in the terminal program.
  *
  * The part of PCRE2's interface tf used, with tf's options built in:
  * DOTALL, DOLLAR_ENDONLY, and CASELESS when asked.  tf's strings are bytes;
- * they are matched as UTF-8 text when they are valid UTF-8, else as
- * Latin-1, and every offset here is a byte offset into them.
+ * Qt matches them as UTF-8 text when they are valid UTF-8, else as Latin-1,
+ * and PCRE2 as UTF-8 when %utf8 is on.  Every offset here is a byte offset
+ * into them.
  */
 
 #ifndef TFREGEX_H
@@ -45,6 +47,9 @@ extern size_t   *tf_match_ovector(tf_match *m);
  * group that matched, as pcre2_match() did, or 0 for no match. */
 extern int       tf_regex_match(const tf_regex *re, const char *subject,
     size_t len, size_t offset, tf_match *m);
+
+/* the C locale changed: use its character classes from now on */
+extern void      tf_regex_locale(void);
 
 /* for tf's banner */
 extern const char *tf_regex_version(void);

@@ -6,7 +6,6 @@
  *  General Public License.  See the file "COPYING" for details.
  ************************************************************************/
 
-
 /***********************************
  * TinyFugue "standard" I/O
  *
@@ -17,7 +16,11 @@
 
 #include "tfconfig.h"
 #include <sys/types.h>
+#ifndef _WIN32
+# include <sys/select.h>
+#endif
 #include <sys/stat.h>
+
 #ifndef _WIN32
 # include <pwd.h>	/* getpwnam() */
 #endif
@@ -30,6 +33,9 @@
 
 #include "search.h"	/* queues */
 #include "tfio.h"
+#if !TF_QT
+# include "tfselect.h"
+#endif
 #include "output.h"
 #include "attr.h"
 #include "macro.h"	/* macro_body() */
@@ -54,6 +60,10 @@ TFILE *tfalert;         /* current alert queue file */
 Screen *fg_screen;	/* current screen, to which tf writes */
 Screen *default_screen;	/* default screen, used if unconnected or !virtscreen */
 
+#if !TF_QT
+static TFILE *filemap[FD_SETSIZE];
+static int selectable_tfiles = 0;
+#endif
 static List userfilelist[1];
 static int max_fileid = 0;
 
@@ -209,6 +219,14 @@ TFILE *tfopen(const char *name, const char *mode)
 	    return NULL;
 	}
         if (!(fp = popen(name, "r"))) return NULL;
+#if !TF_QT
+	if (fileno(fp) >= FD_SETSIZE) {
+	    /* select() can't watch it, and filemap has no room for it */
+	    pclose(fp);
+	    errno = EMFILE;
+	    return NULL;
+	}
+#endif
         result = (TFILE *)XMALLOC(sizeof(TFILE));
         result->type = TF_PIPE;
         result->name = STRDUP(name);
@@ -219,6 +237,10 @@ TFILE *tfopen(const char *name, const char *mode)
         result->node = NULL;
         result->u.fp = fp;
         result->off = result->len = 0;
+#if !TF_QT
+        filemap[fileno(fp)] = result;
+        selectable_tfiles++;
+#endif
         return result;
     }
 
@@ -301,6 +323,10 @@ int tfclose(TFILE *file)
         result = fclose(file->u.fp);
         break;
     case TF_PIPE:
+#if !TF_QT
+        filemap[fileno(file->u.fp)] = NULL;
+        selectable_tfiles--;
+#endif
         result = shell_status(pclose(file->u.fp));
         break;
     default:
@@ -311,6 +337,52 @@ int tfclose(TFILE *file)
     FREE(file);
     return result;
 }
+
+#if !TF_QT
+/* tfselect() is like select(), but also checks buffered TFILEs */
+int tfselect(int nfds, fd_set *readers, fd_set *writers, fd_set *excepts,
+    struct timeval *timeout)
+{
+    int i, count, tfcount = 0;
+    fd_set tfreaders;
+
+    if (!selectable_tfiles)
+        return select(nfds, readers, writers, excepts, timeout);
+
+    FD_ZERO(&tfreaders);
+
+    for (i = 0; i < nfds; i++) {
+        if (filemap[i] && FD_ISSET(i, readers)) {
+            if (filemap[i]->off < filemap[i]->len) {
+                FD_SET(i, &tfreaders);
+                FD_CLR(i, readers);     /* don't check twice */
+                tfcount++;
+            }
+        }
+    }
+
+    if (!tfcount) {
+        return select(nfds, readers, writers, excepts, timeout);
+
+    } else {
+        /* we found at least one; poll the rest, but don't wait */
+        struct timeval zero;
+        zero = tvzero;
+        count = select(nfds, readers, writers, excepts, &zero);
+        if (count < 0) return count;
+        count += tfcount;
+
+        for (i = 0; tfcount && i < nfds; i++) {
+            if (FD_ISSET(i, &tfreaders)) {
+                FD_SET(i, readers);
+                tfcount--;
+            }
+        }
+
+        return count;
+    }
+}
+#endif
 
 /**********
  * Output *
@@ -427,9 +499,9 @@ void vSprintf(String *buf, int flags, const char *fmt, va_list ap)
     static smallstr spec, tempbuf;
     const char *q, *sval;
     char *specptr, quote;
-    char lenmod;
     const conString *Sval;
     int len, min, max, leftjust, stars;
+    char lenmod;
     attr_t attrs = buf->attrs;
 
     if (!(flags & SP_APPEND) && buf->data) Stringtrunc(buf, 0);
@@ -716,6 +788,21 @@ void internal_error2(const char *file, int line, const char *file2, int line2,
 /*********
  * Input *
  *********/
+
+#if !TF_QT
+/* read one char from keyboard, with blocking */
+char igetchar(void)
+{
+    char c;
+    fd_set readers;
+
+    FD_ZERO(&readers);
+    FD_SET(STDIN_FILENO, &readers);
+    while(select(1, &readers, NULL, NULL, NULL) <= 0);
+    read(STDIN_FILENO, &c, 1);
+    return c;
+}
+#endif
 
 int tfreadable(TFILE *file)
 {

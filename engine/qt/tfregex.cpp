@@ -262,6 +262,11 @@ int tf_regex_match(const tf_regex *re, const char *subject, size_t len, size_t o
     return match.lastCapturedIndex() + 1;
 }
 
+void tf_regex_locale(void)
+{
+    // Qt matches Unicode text, whatever the C locale is
+}
+
 const char *tf_regex_version(void)
 {
     static QByteArray v = QByteArray("Qt ") + qVersion();

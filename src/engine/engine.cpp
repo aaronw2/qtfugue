@@ -640,6 +640,11 @@ long tfq_pid(void)
     return long(QCoreApplication::applicationPid());
 }
 
+int tfq_utf8(void)
+{
+    return g_worker->utf8;
+}
+
 void tfq_hostname(char *buf, int size)
 {
     if (size <= 0)

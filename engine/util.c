@@ -16,7 +16,10 @@
  */
 
 #include "tfconfig.h"
-# include <locale.h>
+#include <locale.h>
+#if !TF_QT
+# include <langinfo.h>
+#endif
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <math.h>	/* HUGE_VAL */
@@ -29,6 +32,10 @@
 #include "tfio.h"
 #include "output.h"	/* fix_screen() */
 #include "signals.h"	/* core() */
+#include "utf8.h"
+#if !TF_QT
+# include "tty.h"	/* reset_tty() */
+#endif
 #include "variable.h"
 #include "parse.h"	/* for expression in nextopt() numeric option */
 
@@ -126,6 +133,15 @@ const conString *ascii_to_print(const char *str)
     char c;
 
     for (Stringtrunc(buffer, 0); *str; str++) {
+        if (utf8mode && (*str & 0x80)) {
+            long cp;
+            int n = u8_decode(str, 4, &cp);	/* stops at the '\0' */
+            if (cp >= 0 && u8_cpwidth(cp) >= 0) {
+                Stringncat(buffer, str, n);
+                str += n - 1;
+                continue;
+            }
+        }
         c = unmapchar(*str);
         if (c == '^' || c == '\\') {
             Stringadd(Stringadd(buffer, '\\'), c);
@@ -362,7 +378,8 @@ void startopt(const conString *args, const char *opts)
 
 char nextopt(const char **arg, ValueUnion *uval, int *type, int *offp)
 {
-    char *q, opt;
+    const char *q;
+    char opt;
     const char *end;
     STATIC_BUFFER(buffer);
 
@@ -498,6 +515,22 @@ int ch_locale(Var *var)
 
     tf_setlocale(LC_CTYPE, "LC_CTYPE", "");
     tf_setlocale(LC_TIME,  "LC_TIME",  "");
+
+#if !TF_QT
+    /* Text is UTF-8 when the character set of the locale says so;
+     * "/set utf8" can still change it afterwards. */
+    {
+        const char *codeset = nl_langinfo(CODESET);
+        int is_utf8 = codeset &&
+            (cstrcmp(codeset, "UTF-8") == 0 || cstrcmp(codeset, "utf8") == 0);
+        if (is_utf8 != utf8mode) {
+            /* at startup (var == NULL), there is nothing to redraw yet */
+            utf8_quiet = !var;
+            set_var_by_id(VAR_utf8, is_utf8);
+            utf8_quiet = 0;
+        }
+    }
+#endif
 
     /* XXX memory leak: old re_tables can't be freed if any compiled regexps
      * use it.  But we don't expect the user to change locales very often
@@ -811,6 +844,9 @@ void tftime(String *buf, const conString *fmt, const struct timeval *intv)
 void die(const char *why, int err)
 {
     fix_screen();
+#if !TF_QT
+    reset_tty();
+#endif
     if ((errno = err)) perror(why);
     else {
         fputs(why, stderr);

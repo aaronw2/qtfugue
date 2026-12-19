@@ -12,6 +12,8 @@
 #ifndef TFCONFIG_H
 #define TFCONFIG_H
 
+#define TF_QT 0	/* the terminal program, not the Qt one */
+
 /* GNU and POSIX extensions, before any system header */
 #ifndef _GNU_SOURCE
 # define _GNU_SOURCE 1

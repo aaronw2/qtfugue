@@ -19,6 +19,7 @@
 #include "port.h"
 #include "tf.h"
 #include "util.h"
+#include "utf8.h"
 #include "pattern.h"
 #include "search.h"	/* for tfio.h */
 #include "tfio.h"
@@ -35,7 +36,7 @@ static RegInfo *tf_reg_compile_fl(const char *pattern, int optimize,
 
 void reset_pattern_locale(void)
 {
-    /* QtFugue: Qt matches Unicode text, whatever the C locale is */
+    tf_regex_locale();
 }
 
 int regmatch_in_scope(Value *val, const char *pattern, String *str)
@@ -118,7 +119,7 @@ static RegInfo *tf_reg_compile_fl(const char *pattern, int optimize,
     char emsg[128];
     const char *s;
     size_t eoffset = 0;
-    /* tfregex.c always adds DOTALL and DOLLAR_ENDONLY, as tf did */
+    /* tf_regex_compile() always adds DOTALL and DOLLAR_ENDONLY, as tf did */
     int caseless = 1;
 
     (void)file; (void)line;
@@ -309,6 +310,14 @@ static const char *cmatch(const char *class, int ch)
  */
 /* Based on code by Leo Plotkin. */
 
+/* The length of the character at s: with %utf8 on, a whole UTF-8
+ * character.  (s ends in '\0', which stops u8_decode() in time.) */
+static int charlen(const char *s)
+{
+    long cp;
+    return (utf8mode && (*s & 0x80)) ? u8_decode(s, 4, &cp) : 1;
+}
+
 int smatch(const char *pat, const char *str)
 {
     const char *start = str;
@@ -324,7 +333,7 @@ int smatch(const char *pat, const char *str)
 
         case '?':
             if (!*str || (inword && is_space(*str))) return 1;
-            str++;
+            str += charlen(str);
             pat++;
             break;
 
@@ -332,7 +341,7 @@ int smatch(const char *pat, const char *str)
             while (*pat == '*' || *pat == '?') {
                 if (*pat == '?') {
                     if (!*str || (inword && is_space(*str))) return 1;
-                    str++;
+                    str += charlen(str);
                 }
                 pat++;
             }
