@@ -180,6 +180,12 @@ void TestEngine::session()
         engine.sendLine(QString(), QStringLiteral("/traced"));
         engine.sendLine(QString(), QStringLiteral("/set mecho=off"));
         QVERIFY(waitForLine(QString(), QStringLiteral("got c")));
+#ifndef Q_OS_WIN
+        // output of a command, some of it late, read without waiting for it
+        engine.sendLine(QString(), QStringLiteral("/quote -0 /echo -- quoted !echo one; echo two; sleep 0.3; echo three"));
+        QVERIFY(waitForLine(QString(), QStringLiteral("quoted two")));
+        QVERIFY(waitForLine(QString(), QStringLiteral("quoted three")));
+#endif
         // tf's help, whose index holds places in the file
         engine.sendLine(QString(), QStringLiteral("/help copyright"));
         QVERIFY(waitForLine(QString(), QStringLiteral("QtFugue is Copyright (C) 2026")));

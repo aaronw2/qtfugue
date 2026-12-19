@@ -59,6 +59,7 @@ typedef struct Proc {
     char *pre;			/* prefix string */
     char *suf;			/* suffix string */
     TFILE *input;		/* source of quote input */
+    int waiting;		/* /quote !: run when input has a line */
     struct World *world;	/* where to send output */
     conString *cmd;		/* command or file name */
     Stringp buffer;		/* buffer for prefix+cmd+suffix */
@@ -228,6 +229,7 @@ static struct Value *newproc(int type, int (*func)(Proc *proc), int count,
     proc->cmd = CS(cmd);  /* already did links++ */
     proc->pid = ++hipid;
     proc->input = input;
+    proc->waiting = FALSE;
     proc->world = world;
     Stringzero(proc->buffer);
 
@@ -370,7 +372,7 @@ void runall(int prompted, World *world)
         if (proc->state == PROC_DEAD) continue;
 	promptable = (lpquote || proc->ptime.tv_sec == PTIME_PROMPT);
         if (proc->type == P_QSHELL) {
-            if (is_active(fileno(proc->input->u.fp))) {
+            if (proc->waiting && tfreadable(proc->input)) {
                 if (!(resched = runproc(proc)))
                     killproc(proc, 0);  /* no nuke! */
 	    } else if (promptable != prompted) {
@@ -381,6 +383,7 @@ void runall(int prompted, World *world)
 		continue;
             } else if (promptable || tvcmp(&proc->timer, &now) <= 0) {
                 resched = FALSE;
+                proc->waiting = TRUE;
                 readers_set(fileno(proc->input->u.fp));
             } else {
 		resched = TRUE;
@@ -398,6 +401,22 @@ void runall(int prompted, World *world)
             proctime = proc->timer;
         }
     }
+}
+
+/* Whether a /quote ! waits for output of its command: 0 if none does, 1 if
+ * one does, and 2 if one has some now (runall() will run it). */
+int procs_waiting(void)
+{
+    Proc *proc;
+    int result = 0;
+
+    for (proc = proclist; proc; proc = proc->next) {
+	if (proc->state == PROC_DEAD || proc->type != P_QSHELL || !proc->waiting)
+	    continue;
+	if (tfreadable(proc->input)) return 2;
+	result = 1;
+    }
+    return result;
 }
 
 static int runproc(Proc *p)
@@ -460,7 +479,10 @@ static int do_quote(Proc *proc)
 	}
     }
     if (proc->suf) Stringcat(buffer, proc->suf);
-    if (proc->type == P_QSHELL) readers_clear(fileno(proc->input->u.fp));
+    if (proc->type == P_QSHELL) {
+	proc->waiting = FALSE;
+	readers_clear(fileno(proc->input->u.fp));
+    }
     if (qecho)
 	tfprintf(tferr, "%S%S%A", qprefix, buffer, getattrvar(VAR_qecho_attr));
     switch (proc->disp) {

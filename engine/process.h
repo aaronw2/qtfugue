@@ -14,6 +14,7 @@ extern void kill_procs_by_world(struct World *world);
 extern void kill_procs(void);
 extern void nuke_dead_procs(void);
 extern void runall(int prompted, struct World *world);
+extern int  procs_waiting(void);
 extern int  ch_lpquote(Var *var);
 
 extern struct timeval proctime;		/* when next process should run */

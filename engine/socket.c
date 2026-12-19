@@ -30,6 +30,7 @@
 #include "tfio.h"
 #include "history.h"
 #include "world.h"
+#include "utf8.h"
 #include "socket.h"
 #include "output.h"
 #include "attr.h"
@@ -62,18 +63,14 @@ typedef enum {
 #define SOCKTELNET	0x08	/* server supports telnet protocol */
 #define SOCKMAYTELNET	0x10	/* server might support telnet protocol */
 #define SOCKCOMPRESS	0x20	/* server has enabled MCCP v1 or v2 */
-#define SOCKALLOCADDRS	0x40	/* addrs allocated by tf, not getaddrinfo */
 #define SOCKECHO	0x80	/* receive all sent text (loopback) */
 
 VEC_TYPEDEF(telnet_opts, 256);
 
 typedef struct Sock {		/* an open connection to a server */
-    int fd;			/* socket to server, or pipe to name resolver */
+    int fd;			/* tfq_open()'s id of the connection, or -1 */
     const char *host, *port;	/* server address, human readable */
-    struct addrinfo *addrs;	/* possible server addresses */
-    struct addrinfo *addr;	/* actual server address */
     const char *myhost;		/* explicit client address, human readable */
-    struct addrinfo *myaddr;	/* explicit client address */
     telnet_opts tn_us;		/* our telnet options */
     telnet_opts tn_us_tog;	/* our telnet options we want changed */
     telnet_opts tn_them;	/* server's telnet options */
@@ -100,20 +97,17 @@ typedef struct Sock {		/* an open connection to a server */
 #endif
 } Sock;
 
-typedef struct {
-    int err;
-    size_t size;
-} nbgai_hdr_t;
-
 static Sock *find_sock(const char *name);
 static void  wload(World *w);
 static int   fg_sock(Sock *sock, int quiet);
 static int   opensock(World *world, int flags);
 static int   establish(Sock *new);
+static int   finish_connecting(Sock *sock);
 static void  nuke_dead_socks(void);
 static void  nukesock(Sock *sock);
 static void  handle_prompt(String *str, int offset, int confirmed);
 static void  handle_implicit_prompt(void);
+static void  show_prompt(Sock *sock);
 static void  unprompt(Sock *sock);
 static void  test_prompt(void);
 static void  schedule_prompt(Sock *sock);
@@ -136,10 +130,6 @@ static void  killsock(Sock *sock);
 
 #define telnet_recv(cmd, opt)	f_telnet_recv((UCHAR)cmd, (UCHAR)opt);
 #define no_reply(str) telnet_debug("sent", "[no reply (" str ")", 0)
-
-#ifndef CONN_WAIT
-#define CONN_WAIT 400000
-#endif
 
 #ifndef PROC_WAIT
 #define PROC_WAIT 100000
@@ -232,14 +222,13 @@ String *incoming_text = NULL;
 const int feature_IPv6 = 1;
 const int feature_MCCPv1 = HAVE_MCCP - 0;
 const int feature_MCCPv2 = HAVE_MCCP - 0;
+#if TF_QT
 const int feature_ssl = 1;	/* QSslSocket; a connection fails cleanly if
 				 * Qt has no TLS backend */
+#endif
 const int feature_SOCKS = 0;
 
 static const char *CONFAIL_fmt = "%% Connection to %s failed: %s: %s";
-
-#define ICONFAIL_AI(sock, why) \
-    ICONFAIL((sock), printai((sock)->addr, NULL), (why))
 
 #define CONFAILHP(sock, why) \
 do { \
@@ -316,6 +305,7 @@ void init_sock(void)
 	} \
     } while (0)
 
+#if TF_QT
 /* Make <name> the foreground world before running a line typed in its tab,
  * so the line goes where the user typed it.  A tab whose world has no
  * socket (never connected, or gone) gets no world, never another world's. */
@@ -360,12 +350,14 @@ static void take_gui_input(void)
     }
     tfq_submit_line(line, strlen(line));
 }
+#endif /* TF_QT */
 
 /* main_loop
- * Waits in tfq_wait(), which runs the engine thread's Qt event loop until
- * the earliest process or refresh is due: Qt's sockets deliver data into
- * their buffers, and the GUI's lines arrive in a queue.  Recursion (tf
- * read()) is kept: a nested main_loop just waits in a nested Qt event loop.
+ * Waits in tfq_wait() until something happens: text from a server, input
+ * from the user, output of a /quote !, or the time of the earliest process,
+ * prompt or refresh.  Signal processing and garbage collection is done at
+ * the beginning of each loop, where we're in a "clean" state.  Recursion (tf
+ * read()) is a nested main_loop.
  */
 void main_loop(void)
 {
@@ -373,14 +365,26 @@ void main_loop(void)
     Sock *sock;
     static int depth = 0;
     long timeout_us;
+    int procs;
+#if !TF_QT
+    int woken;
+#endif
     STATIC_STRING(low_memory_msg,
 	"% WARNING: memory is low.  Try reducing history sizes.", 0);
+
+#define wait_at_most(us) \
+    do { if (timeout_us < 0 || timeout_us > (us)) timeout_us = (us); } while (0)
 
     depth++;
     while (!quit_flag) {
         if (depth > 1 && interrupted()) break;
 
+#if !TF_QT
+        /* at loop beginning in case of signals before main_loop() */
+        process_signals();
+#endif
 
+        /* at loop beginning in case of processes before main_loop() */
         gettime(&now);
         if (proctime.tv_sec && tvcmp(&proctime, &now) <= 0)
 	    runall(0, NULL); /* run timed processes */
@@ -395,27 +399,49 @@ void main_loop(void)
         /* figure out when the next timed event is */
         gettime(&now);
         earliest = proctime;
+	{
+	    int n = 0;
+	    for (sock = hsock; sock; sock = sock->next)
+		if (sock->queue.list.head) n++;
+	    if (n != socks_with_lines) {
+		internal_error(__FILE__, __LINE__,
+		    "socks_with_lines (%d) is not correct (%d)!",
+		    socks_with_lines, n);
+		socks_with_lines = n;
+	    }
+	}
 	if (socks_with_lines)
 	    earliest = now;
         if (prompt_timeout.tv_sec > 0) {
 	    set_min_earliest(prompt_timeout);
 	}
+#if !TF_QT
+        if (visual && alert_timeout.tv_sec > 0) {
+            if (tvcmp(&alert_timeout, &now) < 0) {
+		clear_alert();
+	    } else {
+		set_min_earliest(alert_timeout);
+            }
+	}
+#endif
 	/* the status line's clock, once a minute */
-        if (clock_update.tv_sec > 0) {
+        if ((TF_QT || visual) && clock_update.tv_sec > 0) {
             if (now.tv_sec >= clock_update.tv_sec)
                 update_status_field(NULL, STAT_CLOCK);
 	    set_min_earliest(clock_update);
         }
 
+        /* must be after all possible output and before waiting */
         oflush();
+#if TF_QT
 	if (need_refresh) do_refresh();
 	get_window_size();	/* the window may have been resized */
 	tfq_flush_status();
-
 	if (!pending_line)
 	    take_gui_input();
+#endif
 
-        if (pending_line || tfq_input_pending()) {
+        if (pending_line || pending_input || tfq_input_pending()) {
             timeout_us = 0;
         } else if (earliest.tv_sec) {
             if (tvcmp(&earliest, &now) <= 0) {
@@ -423,23 +449,45 @@ void main_loop(void)
             } else {
 		struct timeval tv;
                 tvsub(&tv, &earliest, &now);
-		timeout_us = tv.tv_sec * 1000000L + tv.tv_usec;
+		timeout_us = tv.tv_sec > 1000000 ? 1000000 * 1000L :
+		    tv.tv_sec * 1000000L + tv.tv_usec;
             }
         } else {
 	    timeout_us = -1;
 	}
 
-	/* handle_socket_input() stops after SPAM characters.  The rest is in
-	 * Qt's buffer, which doesn't announce it again: don't sleep on it. */
+#if !TF_QT
+        if (need_refresh)
+	    wait_at_most(visual ? 0 : refreshtime);
+        if (visual && need_more_refresh)
+	    wait_at_most(1000000);
+#endif
+
+	/* /quote ! waits for its command's output */
+	procs = procs_waiting();
+	if (procs > 1) {
+	    proctime = now;
+	    timeout_us = 0;
+	}
+#if TF_QT
+	/* Qt's event loop doesn't watch the pipe: look again soon */
+	else if (procs)
+	    wait_at_most(PROC_WAIT);
+#endif
+
+	/* handle_socket_input() stops after SPAM characters.  The rest is
+	 * already here, so nothing would announce it again: don't sleep on
+	 * it. */
 	for (sock = hsock; sock && timeout_us != 0; sock = sock->next) {
 	    if (sock->constate == SS_CONNECTED && sock->fd >= 0 &&
 		(sock == fsock || background) &&
-		tfq_bytes_available(sock->fd) > 0)
+		(tfq_bytes_available(sock->fd) > 0 ||
+		tfq_conn_state(sock->fd) == TFQ_CLOSED))
 		    timeout_us = 0;
 	}
 
-	/* Wait for socket activity, a typed line, or the timeout.  With a
-	 * zero timeout this only delivers events that are already waiting. */
+	/* With a zero timeout this only looks at what has happened. */
+#if TF_QT
 	tfq_wait(timeout_us);
 
 	/* Typed lines go before socket data that arrived during the same
@@ -456,20 +504,22 @@ void main_loop(void)
 		tfq_set_fg(shown_world);
 	    }
 	}
+#else
+	woken = tfq_wait(timeout_us);
+	if (!woken)
+	    do_refresh();
+	if (pending_input || tfq_input_pending()) {
+	    do_refresh();
+	    if (!handle_keyboard_input(tfq_input_pending()))
+		stop_input();	/* it is at EOF */
+	}
+#endif
 
 	/* connections */
 	for (sock = hsock; sock; sock = sock->next) {
 	    xsock = sock;
 	    if (sock->constate == SS_CONNECTING && sock->fd >= 0) {
-		int state = tfq_conn_state(sock->fd);
-		if (state == TFQ_CONNECTED) {
-		    sock->constate = SS_CONNECTED;
-		    establish(sock);
-		} else if (state == TFQ_FAILED || state == TFQ_CLOSED) {
-		    CONFAIL(sock, sock->host ? sock->host : "connect",
-			tfq_conn_error(sock->fd));
-		    killsock(sock);
-		}
+		finish_connecting(sock);
 	    } else if (sock->constate == SS_CONNECTED && sock->fd >= 0) {
 		if ((sock == fsock || background) &&
 		    (tfq_bytes_available(sock->fd) > 0 ||
@@ -489,16 +539,15 @@ void main_loop(void)
 		}
 	    }
 	}
+
 	/* fsock and/or xsock may have changed during loop above. */
 	xsock = fsock;
 
 	if (prompt_timeout.tv_sec > 0) {
 	    /* reset global prompt timeout */
-	    Sock *psock;
 	    prompt_timeout = tvzero;
-	    for (psock = hsock; psock; psock = psock->next) {
-		schedule_prompt(psock);
-	    }
+	    for (sock = hsock; sock; sock = sock->next)
+		schedule_prompt(sock);
 	}
 
         if (pending_line && read_depth) {    /* end of tf read() */
@@ -522,19 +571,14 @@ void main_loop(void)
     }
 }
 
-
 int sockecho(void)
 {
     return !xsock || (xsock && !TELOPT(xsock, them, TN_ECHO));
 }
 
+#if TF_QT	/* the terminal program's are in text/net.c */
 void close_all(void)
 {
-}
-
-int is_active(int fd)
-{
-    return 0;
 }
 
 void readers_clear(int fd)
@@ -544,12 +588,11 @@ void readers_clear(int fd)
 void readers_set(int fd)
 {
 }
+#endif
 
 int tog_bg(Var *var)
 {
-    Sock *sock;
-    (void)sock;
-    return 1;
+    return 1;	/* main_loop() looks at it */
 }
 
 int tog_keepalive(Var *var)
@@ -669,6 +712,9 @@ static int fg_sock(Sock *sock, int quiet)
     depth++;
 
     if (!virtscreen) update_status_field(NULL, STAT_WORLD);
+#if !TF_QT
+    hide_screen(NULL);
+#endif
 
     if (sock) {
 	if (sock->alert_id == alert_id) {
@@ -681,17 +727,29 @@ static int fg_sock(Sock *sock, int quiet)
             update_status_field(NULL, STAT_ACTIVE);
         }
         fg_screen = sock->world->screen;
+#if !TF_QT
+	unhide_screen(fg_screen); /* must do before hook which might oflush */
+#endif
 	tfq_world_event(sock->world->name, TFQ_WORLD_FOREGROUND);
         world_hook((sock->constate >= SS_ZOMBIE) ?
             "---- World %s (dead) ----" : "---- World %s ----",
            sock->world->name);
 	switch_screen(quiet || !bg_output);
         tog_lp(NULL);
+#if !TF_QT
+        update_prompt(sock->prompt, 1);
+#endif
         if (sockmload) wload(sock->world);
     } else {
         fg_screen = default_screen;
+#if !TF_QT
+	unhide_screen(fg_screen);
+#endif
         world_hook("---- No world ----", NULL);
 	switch_screen(quiet || !bg_output);
+#if !TF_QT
+        update_prompt(NULL, 1);
+#endif
     }
     depth--;
     return 1;
@@ -783,6 +841,8 @@ static int opensock(World *world, int flags)
 {
     /* read each variable once: they can be unset (NULL) */
     const char *proxy = proxy_host, *pport = proxy_port, *myhost = tfhost;
+    Sock *sock;
+    int id;
 
     {
 	/* QtFugue may keep the character and password (its settings, or the
@@ -821,9 +881,6 @@ static int opensock(World *world, int flags)
 	xsock->prompt_timeout = tvzero;
         xsock->next = NULL;
 	xsock->myhost = NULL;
-	xsock->myaddr = NULL;
-	xsock->addrs = NULL;
-	xsock->addr = NULL;
     }
     Stringninit(xsock->buffer, 80);  /* data must be allocated */
     Stringninit(xsock->subbuffer, 1);
@@ -862,8 +919,6 @@ static int opensock(World *world, int flags)
 
     if (flags & CONN_AUTOLOGIN) xsock->flags |= SOCKLOGIN;
     if (world->flags & WORLD_ECHO) xsock->flags |= SOCKECHO;
-    if ((flags & CONN_SSL) || (world->flags & WORLD_SSL)) {
-    }
 
     if (!world->host) {
 	/* opening a connectionless socket */
@@ -889,23 +944,54 @@ static int opensock(World *world, int flags)
     else
 	xsock->myhost = NULL;
 
+#if TF_QT
     if (xsock->myhost)
 	warnprintf("%s: choosing the local address (myhost) is not supported",
 	    world->name);
-    xsock->constate = SS_CONNECTING;
-    xsock->fd = tfq_open(xsock->host, xsock->port,
-	(flags & CONN_SSL) || (world->flags & WORLD_SSL), world->name);
-    if (xsock->fd < 0) {
+#endif
+    sock = xsock;
+    sock->constate = SS_CONNECTING;
+    id = tfq_open(sock->host, sock->port,
+	(flags & CONN_SSL) || (world->flags & WORLD_SSL), world->name,
+	sock->myhost);
+    xsock = sock;
+    if (id < 0) {
 	CONFAILHP(xsock, tfq_conn_error(-1));
 	killsock(xsock);  /* can't nukesock(), this Sock may be recycled. */
 	return 0;
     }
+    if (sock->constate != SS_CONNECTING) {	/* a hook disconnected it */
+	tfq_close(id);
+	return 0;
+    }
+    sock->fd = id;
     tfq_world_event(world->name, TFQ_WORLD_CONNECTING);
+#if TF_QT	/* the terminal program says this for each address */
     do_hook(H_PENDING, "%% Trying to connect to %s: %s %s.", "%s %s %s",
-	world->name, xsock->host, xsock->port);
-    return 2;
+	world->name, sock->host, sock->port);
+#endif
+    return finish_connecting(sock);
 }
 
+/* See how a SS_CONNECTING sock is doing.  Returns 2 if it isn't connected
+ * yet, 1 if it is now, and 0 if it failed. */
+static int finish_connecting(Sock *sock)
+{
+    xsock = sock;
+    if (sock->constate != SS_CONNECTING || sock->fd < 0) return 0;
+    switch (tfq_conn_state(sock->fd)) {
+    case TFQ_CONNECTING:
+	return 2;
+    case TFQ_CONNECTED:
+	sock->constate = SS_CONNECTED;
+	return establish(sock);
+    default:
+	CONFAIL(sock, sock->host ? sock->host : "connect",
+	    tfq_conn_error(sock->fd));
+	killsock(sock);
+	return 0;
+    }
+}
 
 static int establish(Sock *sock)
 {
@@ -1264,12 +1350,17 @@ struct Value *handle_listsockets_command(String *args, int offset)
             sock->constate >= SS_ZOMBIE ? '!' :
 	    sock->constate == SS_OPEN ? 'O' :
 	    sock->constate == SS_CONNECTED && sock->fsastate == TN_SB ? 'S' :
+	    sock->constate == SS_CONNECTED && tfq_conn_cipher(sock->fd) ? 'X' :
 	    sock->constate == SS_CONNECTED ? 'C' :
 	    '#' /* shouldn't happen */;
 	if (sock->flags & SOCKCOMPRESS)
 	    state = lcase(state);
-	if (!numeric && sock->addr)
-	    sprintf(addrbuf, "%-*.*s %.6s",
+	*addrbuf = '\0';
+	if (numeric && sock->fd >= 0 && sock->constate == SS_CONNECTED)
+	    snprintf(addrbuf, sizeof(addrbuf), "%-20.40s %d",
+		tfq_conn_address(sock->fd), tfq_conn_port(sock->fd));
+	else if (!numeric && sock->host)
+	    snprintf(addrbuf, sizeof(addrbuf), "%-*.*s %.6s",
 		hostwidth, hostwidth, sock->host, sock->port);
         oprintf("%c%c%c"
 	    " %s %s %-*.*s %-*.*s %s",
@@ -1279,8 +1370,7 @@ struct Value *handle_listsockets_command(String *args, int offset)
             linebuf, idlebuf,
             typewidth, typewidth, sock->world->type,
 	    namewidth, namewidth, sock->world->name,
-	    "");	/* Qt doesn't expose the address list */
-	(void)addrbuf;
+	    addrbuf);
     }
 
 listsocket_error:
@@ -1358,8 +1448,6 @@ int handle_fake_recv_function(conString *string, const char *world,
 /* tramsmit text to current socket */
 static int transmit(const char *str, unsigned int numtowrite)
 {
-    int numwritten, err;
-
     if (!xsock || xsock->constate != SS_CONNECTED)
         return 0;
     if (tfq_write(xsock->fd, str, numtowrite) < 0) {
@@ -1370,7 +1458,6 @@ static int transmit(const char *str, unsigned int numtowrite)
 	return 0;
     }
     gettime(&xsock->time[SOCK_SEND]);
-    (void)numwritten; (void)err;
     return 1;
 }
 
@@ -1382,27 +1469,6 @@ static int transmit(const char *str, unsigned int numtowrite)
  * the user to know what he's doing.  Some servers accept it, some strip the
  * high bit, some ignore the characters.
  */
-/* The length of the valid UTF-8 character of two or more bytes at s, or 0.
- * (Latin-1 text from QtFugue never has the C1 byte 0x80-0x9F that a
- * second byte would need, so it is never taken for UTF-8 here.) */
-static int utf8_seqlen(const char *str, int avail)
-{
-    const unsigned char *s = (const unsigned char *)str;
-    int n, k;
-
-    if (s[0] >= 0xC2 && s[0] <= 0xDF) n = 2;
-    else if (s[0] >= 0xE0 && s[0] <= 0xEF) n = 3;
-    else if (s[0] >= 0xF0 && s[0] <= 0xF4) n = 4;
-    else return 0;
-    if (avail < n) return 0;
-    if ((s[0] == 0xE0 && s[1] < 0xA0) || (s[0] == 0xED && s[1] > 0x9F) ||
-        (s[0] == 0xF0 && s[1] < 0x90) || (s[0] == 0xF4 && s[1] > 0x8F))
-        return 0;	/* overlong, a surrogate, or past U+10FFFF */
-    for (k = 1; k < n; k++)
-        if ((s[k] & 0xC0) != 0x80) return 0;
-    return n;
-}
-
 int send_line(const char *src, unsigned int len, int eol_flag)
 {
     int max;
@@ -1442,8 +1508,11 @@ int send_line(const char *src, unsigned int len, int eol_flag)
         buf = XREALLOC(buf, buflen = max);
     }
     while (j < len) {
-        int n = utf8_seqlen(src + j, len - j);
-        if (n) {
+        long cp;
+        int n;
+        if (utf8mode && (src[j] & 0x80) &&
+            (n = u8_decode(src + j, len - j, &cp)) > 1 && cp >= 0)
+        {
             /* A UTF-8 character goes whole: its bytes may include 0x80,
              * which on its own stands for '\0'.  (UTF-8 has no 0xFF, so
              * no IAC to double.) */
@@ -1563,10 +1632,15 @@ void world_output(World *world, conString *line)
 		    world->screen->active = 1;
 		    ++active_count;
 		    update_status_field(NULL, STAT_ACTIVE);
+#if TF_QT
 		    /* every world has its own tab, which shows new text
 		     * itself: run the user's ACTIVITY hooks, without tf's
 		     * message */
 		    do_hook(H_ACTIVITY, NULL, "%s", world->name);
+#else
+		    do_hook(H_ACTIVITY, "%% Activity in world %s", "%s",
+			world->name);
+#endif
 		}
 		do_hook(H_BGTEXT, NULL, "%s", world->name);
             }
@@ -1621,7 +1695,7 @@ static void handle_prompt(String *str, int offset, int confirmed)
      * compatibility, but I doubt many users will care.  Leaving
      * it in would not be right for /prompt.
      */
-    tfq_emit(xsock->world->name, xsock->prompt, 1);
+    show_prompt(xsock);
     if (confirmed) xsock->flags |= SOCKPROMPT;
     else xsock->flags &= ~SOCKPROMPT;
     xsock->numquiet = 0;
@@ -1642,6 +1716,15 @@ static void handle_implicit_prompt(void)
     handle_prompt(new, 0, FALSE);
 }
 
+static void show_prompt(Sock *sock)
+{
+#if TF_QT
+    tfq_emit(sock->world->name, sock->prompt, 1);
+#else
+    if (sock == fsock) update_prompt(sock->prompt, 1);
+#endif
+}
+
 /* undo the effects of a false prompt */
 static void unprompt(Sock *sock)
 {
@@ -1650,7 +1733,7 @@ static void unprompt(Sock *sock)
     conStringfree(sock->prompt);
     sock->prompt = NULL;
     sock->prepromptattrs = 0;
-    tfq_emit(sock->world->name, NULL, 1);
+    show_prompt(sock);
 }
 
 static void schedule_prompt(Sock *sock)
@@ -1689,7 +1772,11 @@ static void telnet_subnegotiation(void)
      * truecolour 256 + SSL 2048), repeated to end the list.  Not XTERM:
      * that promises cursor movement and mouse tracking. */
     static conString enum_ttype[] = {
+#if TF_QT
         STRING_LITERAL("QTFUGUE"),
+#else
+        STRING_LITERAL("TINYFUGUE"),
+#endif
         STRING_LITERAL("ANSI-256COLOR"),
         STRING_LITERAL("MTTS 2317"),
         STRING_NULL };
@@ -1764,7 +1851,7 @@ static z_stream *new_zstream(void)
 /* handle input from current socket */
 static int handle_socket_input(const char *simbuffer, int simlen)
 {
-    char rawchar, inbuffer[4096];
+    char rawchar, localchar, inbuffer[4096];
     const char *buffer, *place;
 #if HAVE_MCCP
     char outbuffer[4096];
@@ -1823,31 +1910,6 @@ static int handle_socket_input(const char *simbuffer, int simlen)
 			    "%s", xsock->world->name);
 		    return received;
 		}
-		if (count <= 0) {
-		    int err = errno;
-		    constate_t state = xsock->constate;
-		    if (count < 0 && errno == EINTR)
-			return 0;
-		    /* Socket is blocking; EAGAIN and EWOULDBLOCK impossible. */
-		    if (xsock->buffer->len) {
-			queue_socket_line(xsock, CS(xsock->buffer), 0, 0);
-			Stringtrunc(xsock->buffer, 0);
-		    }
-		    flushxsock();
-		    /* On some systems, a socket that failed nonblocking connect
-		     * selects readable instead of writable.  If SS_CONNECTING,
-		     * that's what happened, so we do CONFAIL not DISCONNECT.
-		     */
-		    zombiesock(xsock); /* before hook, so constate is correct */
-		    if (state == SS_CONNECTING)
-			CONFAIL(xsock, "recv", strerror(err));
-		    else do_hook(H_DISCONNECT, (count < 0) ?
-			"%% Connection to %s closed: %s: %s" :
-			"%% Connection to %s closed by foreign host.",
-			(count < 0) ? "%s %s %s" : "%s",
-			xsock->world->name, "recv", strerror(err));
-		    return received;
-		}
 	    }
 #if HAVE_MCCP
 	    if (xsock->zstream) {
@@ -1902,6 +1964,7 @@ static int handle_socket_input(const char *simbuffer, int simlen)
              * UTF-8 (or Latin-1), and the GUI decodes it.
              */
             rawchar = *place;
+            localchar = localize(rawchar);
 
             /* Telnet processing
              * If we're not sure yet whether server speaks telnet protocol,
@@ -1937,7 +2000,7 @@ static int handle_socket_input(const char *simbuffer, int simlen)
                     /* just change state */
                     break;
                 case TN_IAC:
-                    Stringadd(xsock->buffer, rawchar);  /* literal IAC */
+                    Stringadd(xsock->buffer, localchar);  /* literal IAC */
                     xsock->fsastate = '\0';
                     break;
 
@@ -2151,10 +2214,10 @@ non_telnet:
             } else {
                 /* Normal character. */
                 const char *end;
-                Stringadd(xsock->buffer, rawchar);
+                Stringadd(xsock->buffer, localchar);
                 end = ++place;
                 /* Quickly skip characters that can't possibly be special. */
-                while (end - buffer < count && is_print(*end) && *end != TN_IAC)
+                while (end - buffer < count && is_text(*end) && *end != TN_IAC)
                     end++;
                 Stringfncat(xsock->buffer, (char*)place, end - place);
                 place = end - 1;
@@ -2392,8 +2455,8 @@ const char *world_info(const char *worldname, const char *fieldname)
     } else if (strcmp("src", fieldname) == 0) {
         result = worldname ? world->myhost : world->sock->myhost;
     } else if (strcmp("cipher", fieldname) == 0) {
-	result =
-	    "";
+	result = world->sock && world->sock->fd >= 0 ?
+	    tfq_conn_cipher(world->sock->fd) : NULL;
     } else return NULL;
     return result ? result : "";
 }

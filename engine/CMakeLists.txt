@@ -2,7 +2,7 @@
 # the shared sources for the terminal program.)
 # SPDX-License-Identifier: GPL-3.0-or-later
 add_library(tfengine STATIC ${TF_ENGINE_SOURCES}
-    output.c signals.c socket.c qt/tfregex.cpp tfregex.h)
+    output.c signals.c qt/tfregex.cpp tfregex.h)
 target_include_directories(tfengine BEFORE PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/qt ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(tfengine PRIVATE QTFUGUE_VERSION="${PROJECT_VERSION}")

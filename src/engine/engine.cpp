@@ -498,7 +498,8 @@ static StyledLine makeLine(const char *text, int len, const uint64_t *attrs, uin
 
 extern "C" {
 
-int tfq_open(const char *host, const char *port, int ssl, const char *world)
+int tfq_open(const char *host, const char *port, int ssl, const char *world,
+             const char *)
 {
     return g_worker->open(host, port, ssl != 0, QString::fromUtf8(world ? world : ""));
 }
@@ -570,6 +571,15 @@ int tfq_write(int id, const char *buf, int len)
         return -1;
     const qint64 n = c->socket->write(buf, len);
     return n < 0 ? -1 : int(n);
+}
+
+const char *tfq_conn_address(int id)
+{
+    Connection *c = g_worker->conn(id);
+    if (!c || !c->socket)
+        return "";
+    g_worker->m_scratch = c->socket->peerAddress().toString().toLatin1();
+    return g_worker->m_scratch.constData();
 }
 
 int tfq_conn_port(int id)

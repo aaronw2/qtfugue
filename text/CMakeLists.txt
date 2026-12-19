@@ -13,7 +13,7 @@ if(TF_SSL)
 endif()
 
 add_executable(tf ${TF_ENGINE_SOURCES}
-    frontend.c output.c signals.c socket.c tfregex.c tty.c)
+    frontend.c net.c output.c signals.c tfregex.c tty.c)
 target_include_directories(tf BEFORE PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
     ${PROJECT_SOURCE_DIR}/engine)
 set(TF_LIBDIR "${CMAKE_INSTALL_FULL_DATADIR}/qtfugue/tf-lib")

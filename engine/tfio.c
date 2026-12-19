@@ -17,7 +17,7 @@
 #include "tfconfig.h"
 #include <sys/types.h>
 #ifndef _WIN32
-# include <sys/select.h>
+# include <poll.h>
 #endif
 #include <sys/stat.h>
 
@@ -33,9 +33,6 @@
 
 #include "search.h"	/* queues */
 #include "tfio.h"
-#if !TF_QT
-# include "tfselect.h"
-#endif
 #include "output.h"
 #include "attr.h"
 #include "macro.h"	/* macro_body() */
@@ -60,10 +57,6 @@ TFILE *tfalert;         /* current alert queue file */
 Screen *fg_screen;	/* current screen, to which tf writes */
 Screen *default_screen;	/* default screen, used if unconnected or !virtscreen */
 
-#if !TF_QT
-static TFILE *filemap[FD_SETSIZE];
-static int selectable_tfiles = 0;
-#endif
 static List userfilelist[1];
 static int max_fileid = 0;
 
@@ -219,14 +212,6 @@ TFILE *tfopen(const char *name, const char *mode)
 	    return NULL;
 	}
         if (!(fp = popen(name, "r"))) return NULL;
-#if !TF_QT
-	if (fileno(fp) >= FD_SETSIZE) {
-	    /* select() can't watch it, and filemap has no room for it */
-	    pclose(fp);
-	    errno = EMFILE;
-	    return NULL;
-	}
-#endif
         result = (TFILE *)XMALLOC(sizeof(TFILE));
         result->type = TF_PIPE;
         result->name = STRDUP(name);
@@ -237,10 +222,6 @@ TFILE *tfopen(const char *name, const char *mode)
         result->node = NULL;
         result->u.fp = fp;
         result->off = result->len = 0;
-#if !TF_QT
-        filemap[fileno(fp)] = result;
-        selectable_tfiles++;
-#endif
         return result;
     }
 
@@ -323,10 +304,6 @@ int tfclose(TFILE *file)
         result = fclose(file->u.fp);
         break;
     case TF_PIPE:
-#if !TF_QT
-        filemap[fileno(file->u.fp)] = NULL;
-        selectable_tfiles--;
-#endif
         result = shell_status(pclose(file->u.fp));
         break;
     default:
@@ -337,52 +314,6 @@ int tfclose(TFILE *file)
     FREE(file);
     return result;
 }
-
-#if !TF_QT
-/* tfselect() is like select(), but also checks buffered TFILEs */
-int tfselect(int nfds, fd_set *readers, fd_set *writers, fd_set *excepts,
-    struct timeval *timeout)
-{
-    int i, count, tfcount = 0;
-    fd_set tfreaders;
-
-    if (!selectable_tfiles)
-        return select(nfds, readers, writers, excepts, timeout);
-
-    FD_ZERO(&tfreaders);
-
-    for (i = 0; i < nfds; i++) {
-        if (filemap[i] && FD_ISSET(i, readers)) {
-            if (filemap[i]->off < filemap[i]->len) {
-                FD_SET(i, &tfreaders);
-                FD_CLR(i, readers);     /* don't check twice */
-                tfcount++;
-            }
-        }
-    }
-
-    if (!tfcount) {
-        return select(nfds, readers, writers, excepts, timeout);
-
-    } else {
-        /* we found at least one; poll the rest, but don't wait */
-        struct timeval zero;
-        zero = tvzero;
-        count = select(nfds, readers, writers, excepts, &zero);
-        if (count < 0) return count;
-        count += tfcount;
-
-        for (i = 0; tfcount && i < nfds; i++) {
-            if (FD_ISSET(i, &tfreaders)) {
-                FD_SET(i, readers);
-                tfcount--;
-            }
-        }
-
-        return count;
-    }
-}
-#endif
 
 /**********
  * Output *
@@ -794,11 +725,11 @@ void internal_error2(const char *file, int line, const char *file2, int line2,
 char igetchar(void)
 {
     char c;
-    fd_set readers;
+    struct pollfd p;
 
-    FD_ZERO(&readers);
-    FD_SET(STDIN_FILENO, &readers);
-    while(select(1, &readers, NULL, NULL, NULL) <= 0);
+    p.fd = STDIN_FILENO;
+    p.events = POLLIN;
+    while (poll(&p, 1, -1) <= 0) ;
     read(STDIN_FILENO, &c, 1);
     return c;
 }
@@ -816,27 +747,22 @@ int tfreadable(TFILE *file)
 	return 1; /* tfread will immediately return line or EOF */
 
     } else {
+        if (file->len < 0) return 1;  /* tfread will return eof or error */
+        if (file->off < file->len) return 1;	/* already read into the buffer */
 #if defined(_WIN32)
-	/* Windows' select() takes only sockets: say a pipe is readable
-	 * (tfread will wait for its line) */
+	/* there's no poll() for pipes: say one is readable (tfread will wait
+	 * for its line) */
         return 1;
 #else
-	struct timeval timeout = tvzero;
-	fd_set readers;
-	int count;
+	{
+	    struct pollfd p;
+	    int count;
 
-        if (file->len < 0) return 1;  /* tfread will return eof or error */
-
-	FD_ZERO(&readers);
-	FD_SET(fileno(file->u.fp), &readers);
-
-	count = select(fileno(file->u.fp) + 1, &readers, NULL, NULL, &timeout);
-	if (count < 0) {
-	    return -1;
-	} else if (count == 0) {
-	    return 0;
+	    p.fd = fileno(file->u.fp);
+	    p.events = POLLIN;
+	    count = poll(&p, 1, 0);
+	    return count < 0 ? (errno == EINTR ? 0 : -1) : count > 0;
 	}
-	return 1;
 #endif
     }
 }

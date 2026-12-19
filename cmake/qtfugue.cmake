@@ -166,4 +166,6 @@ if(QTFUGUE_BUILD_TESTS)
     target_link_libraries(test_startup PRIVATE qtfugue_app Qt6::Test)
     add_test(NAME startup COMMAND test_startup)
     set_tests_properties(startup PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
+    # they share the settings of one test user: not two at once
+    set_tests_properties(engine core gui startup PROPERTIES RESOURCE_LOCK settings)
 endif()

@@ -43,8 +43,11 @@ enum tfq_state {
     TFQ_CLOSED     = 3	/* open connection closed by the peer or an error */
 };
 
-/* world: the world's name, for its certificate setting (verified or not) */
-int  tfq_open(const char *host, const char *port, int ssl, const char *world);
+/* world: the world's name, for its certificate setting (verified or not).
+ * myhost: the local address to connect from, or NULL.  Returns -1 if it
+ * can't start; tfq_conn_error(-1) says why. */
+int  tfq_open(const char *host, const char *port, int ssl, const char *world,
+    const char *myhost);
 void tfq_close(int id);
 int  tfq_conn_state(int id);
 const char *tfq_conn_error(int id);	/* valid until the next call */
@@ -52,6 +55,7 @@ const char *tfq_conn_cipher(int id);	/* SSL cipher name, or NULL */
 int  tfq_bytes_available(int id);	/* buffered, unread bytes */
 int  tfq_read(int id, char *buf, int size);	/* returns bytes read, >= 0 */
 int  tfq_write(int id, const char *buf, int len); /* bytes queued, or -1 */
+const char *tfq_conn_address(int id);	/* numeric peer address, or "" */
 int  tfq_conn_port(int id);		/* numeric peer port, or 0 */
 void tfq_set_keepalive(int id, int on);
 

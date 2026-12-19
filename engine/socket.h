@@ -29,9 +29,9 @@ extern struct Sock *xsock;
 extern void    main_loop(void);
 extern void    init_sock(void);
 extern int     sockecho(void);
-extern int     is_active(int fd);
 extern void    readers_clear(int fd);
 extern void    readers_set(int fd);
+extern void    stop_input(void);	/* text only */
 extern struct timeval *socktime(const char *name, int dir);
 extern int     tog_bg(Var *var);
 extern int     tog_keepalive(Var *var);
