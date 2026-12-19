@@ -6,6 +6,7 @@
 
 #include <QAbstractTextDocumentLayout>
 #include <QDesktopServices>
+#include <QEvent>
 #include <QFile>
 #include <QHBoxLayout>
 #include <QKeySequence>
@@ -21,6 +22,8 @@
 #include <QTextTable>
 #include <QUrl>
 #include <QVBoxLayout>
+
+#include <utility>
 
 HelpWindow::HelpWindow(QWidget *parent) : QDialog(parent)
 {
@@ -91,13 +94,25 @@ bool HelpWindow::load(const QString &page)
         c.setPosition(c.selectionStart());
         c.deleteChar();
     }
-    QTextDocument *old = m_at.page.isEmpty() ? nullptr : m_text->document();
     m_text->setDocument(doc);
-    delete old;
+    delete m_doc;
+    m_doc = doc;
     m_at.page = page;
     setWindowTitle(doc->firstBlock().text());
     m_status->clear();
     return true;
+}
+
+void HelpWindow::changeEvent(QEvent *event)
+{
+    QDialog::changeEvent(event);
+    // a page's links are coloured when it is loaded: load it again
+    if (event->type() == QEvent::PaletteChange && !m_at.page.isEmpty()) {
+        const QString page = std::exchange(m_at.page, QString());
+        const int scroll = m_text->verticalScrollBar()->value();
+        load(page);
+        m_text->verticalScrollBar()->setValue(scroll);
+    }
 }
 
 // Headings are linked to as on GitHub: in small letters, without

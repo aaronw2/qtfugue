@@ -92,6 +92,8 @@ private:
     void checkSpelling();	// the current tab's input box, word by word
     void rebuildDictionaryMenu();
     void chooseDictionary(const QString &language);
+    void rebuildThemeMenu();
+    void chooseTheme(const QString &id);
     // worlds: QtFugue's own defined in tf, and what tf can't hold (whether
     // certificates are checked, logins in the password manager) handed to
     // the engine
@@ -126,6 +128,7 @@ private:
     bool m_spellAsYouType = true;
     QAction *m_spellAsYouTypeAction = nullptr;
     QMenu *m_dictionaryMenu = nullptr;
+    QMenu *m_themeMenu = nullptr;
     // tf's status line (status_fields: world, activity, clock...), under the tabs
     QWidget *m_statusArea = nullptr;
     QList<QLabel *> m_statusRows;

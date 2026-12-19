@@ -23,6 +23,7 @@ and `.tfrc` files work too, when you want them.
 - [Typing and sending](#typing-and-sending)
 - [The output](#the-output)
 - [The status line](#the-status-line)
+- [Themes](#themes)
 - [Highlights](#highlights)
 - [Watchfor names](#watchfor-names)
 - [Command buttons](#command-buttons)
@@ -111,6 +112,7 @@ those popping up, untick **Options › Show Hover Text**.
 
 | Item | Does |
 |------|------|
+| Theme | Picks the [colours](#themes) of the window and the output |
 | Font... | Sets the font of the output, input box and status line. Only fixed-width fonts are listed, since MUD output lines up in columns |
 | Next Tab, Previous Tab | Go to another tab |
 | Command Buttons | Shows or hides the [button bar](#command-buttons) |
@@ -321,6 +323,46 @@ tf's commands change it. Type them in any tab, or put them in your
 A script can keep such a variable up to date: see
 [Showing a value on the status line](scripting.md#showing-a-value-on-the-status-line).
 
+## Themes
+
+**View › Theme** changes the colours at once, also of text already shown:
+
+| Theme | Looks |
+|-------|-------|
+| Classic | Dark output in your desktop's own window. Colours are shown exactly as the server sends them |
+| Dark, Light | The whole window |
+| Solarized Dark, Solarized Light | The same, in softer colours |
+| High Contrast | White and bright colours on black |
+
+In every theme but Classic, a colour that would be hard to read on the
+background is made darker or lighter until it isn't.
+
+**Your own theme** is a text file whose name ends in `.theme`, in a folder
+called `themes` in the [configuration folder](#where-qtfugue-keeps-things).
+For example, `themes/Parchment.theme`:
+
+```
+base=Light
+background=#fff8e7
+foreground=#3b2f1e
+color1=#aa0000
+window=#e8dcc0
+```
+
+It appears in the menu without restarting QtFugue. Choose it again after
+you change the file. What you leave out comes from the `base` theme, one of
+those above (Dark if you don't say).
+
+| Name | Colour of |
+|------|-----------|
+| `background`, `foreground` | The output and status line |
+| `link` | Web addresses |
+| `color0` to `color15` | The 16 standard colours: black, red, green, yellow, blue, magenta, cyan and white, then the bright ones |
+| `window`, `windowText`, `button` | The window around the output. Not with `base=Classic` |
+| `input` | The input box, lists and fields |
+| `selection`, `selectedText` | Selected text |
+| `legible` | Not a colour: `false` shows the server's colours exactly as sent |
+
 ## Highlights
 
 A highlight shows text in a colour whenever it arrives.
@@ -528,8 +570,8 @@ All of them can be left out:
 
 ## Where QtFugue keeps things
 
-**Configuration folder**: your settings, and QtFugue's own `tfrc` if it
-has one.
+**Configuration folder**: your settings, QtFugue's own `tfrc` if it has
+one, and your [themes](#themes).
 
 | System  | Folder | Settings file |
 |---------|--------|---------------|

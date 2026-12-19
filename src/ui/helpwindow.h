@@ -10,6 +10,7 @@ class QLabel;
 class QLineEdit;
 class QPushButton;
 class QTextBrowser;
+class QTextDocument;
 class QUrl;
 
 // QtFugue's own help: the Markdown files in docs/, built into the program.
@@ -25,6 +26,9 @@ public:
     bool showPage(const QString &page, const QString &heading = QString());
     QString page() const { return m_at.page; }
 
+protected:
+    void changeEvent(QEvent *event) override;
+
 private:
     struct Place {
         QString page;
@@ -38,6 +42,7 @@ private:
     void updateButtons();
 
     QTextBrowser *m_text;
+    QTextDocument *m_doc = nullptr;	// the page
     QPushButton *m_backButton, *m_forwardButton;
     QLineEdit *m_find;
     QLabel *m_status;

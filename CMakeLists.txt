@@ -98,6 +98,7 @@ qt_add_library(qtfugue_app STATIC
     src/ui/helpwindow.cpp src/ui/helpwindow.h
     src/ui/watchfordialog.cpp src/ui/watchfordialog.h
     src/ui/tfstyle.cpp src/ui/tfstyle.h
+    src/ui/theme.cpp src/ui/theme.h
     src/ui/worldsdialog.cpp src/ui/worldsdialog.h
     src/ui/worldtab.cpp src/ui/worldtab.h)
 target_include_directories(qtfugue_app PUBLIC src)

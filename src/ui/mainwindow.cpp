@@ -79,6 +79,9 @@ MainWindow::MainWindow(Engine *engine, QWidget *parent)
 
     {
         AppSettings s;
+        const Theme theme = Theme::find(s.value(QStringLiteral("window/theme")).toString());
+        m_style.setTheme(theme);
+        theme.applyToApplication();
         m_formats = InputFormats::load(s);
         m_rules = Highlights::load(s);
         m_watchfor = Watchfor::load(s);
@@ -223,6 +226,11 @@ void MainWindow::createMenus()
         applyStatusStyle();
         sendScreenSize();
     });
+    m_themeMenu = view->addMenu(tr("&Theme"));
+    m_themeMenu->setObjectName(QStringLiteral("themeMenu"));
+    // theme files added or changed while QtFugue runs show up too
+    connect(m_themeMenu, &QMenu::aboutToShow, this, &MainWindow::rebuildThemeMenu);
+    rebuildThemeMenu();
     QAction *next = view->addAction(tr("&Next Tab"));
     next->setShortcut(QKeySequence::NextChild);
     connect(next, &QAction::triggered, this,
@@ -329,6 +337,41 @@ void MainWindow::createMenus()
                "version 3 or later.</p>")
                 .arg(QApplication::applicationVersion()));
     });
+}
+
+// ---- themes ----
+
+void MainWindow::rebuildThemeMenu()
+{
+    m_themeMenu->clear();
+    // clear() takes the actions, not the group that held them
+    qDeleteAll(m_themeMenu->findChildren<QActionGroup *>(Qt::FindDirectChildrenOnly));
+    auto *group = new QActionGroup(m_themeMenu);
+    group->setExclusive(true);
+    const auto themes = Theme::all();
+    for (const Theme &t : themes) {
+        QAction *a = m_themeMenu->addAction(QString(t.name).replace(QLatin1Char('&'), QLatin1String("&&")));
+        a->setData(t.id);
+        a->setCheckable(true);
+        a->setChecked(t.id == m_style.theme());
+        group->addAction(a);
+        const QString id = t.id;
+        connect(a, &QAction::triggered, this, [this, id] { chooseTheme(id); });
+    }
+}
+
+void MainWindow::chooseTheme(const QString &id)
+{
+    const Theme theme = Theme::find(id);	// read again: its file may have changed
+    m_style.setTheme(theme);
+    theme.applyToApplication();
+    m_console->applyTheme();
+    for (WorldTab *tab : std::as_const(m_worldTabs)) {
+        tab->applyTheme();
+        updateTabTitle(tab);
+    }
+    applyStatusStyle();
+    AppSettings().setValue(QStringLiteral("window/theme"), theme.id);
 }
 
 // ---- help ----
@@ -527,8 +570,10 @@ void MainWindow::updateTabTitle(WorldTab *tab)
     m_tabs->setTabText(i, title);
     m_tabs->setTabToolTip(i, m_unseen.contains(tab) ? tr("%1, %2, new text").arg(tab->world(), state)
                                                     : tr("%1, %2").arg(tab->world(), state));
-    m_tabs->tabBar()->setTabTextColor(i, m_unseen.contains(tab) ? palette().color(QPalette::Highlight)
-                                                                : QColor());
+    // the application's palette: a new theme reaches the window's later
+    m_tabs->tabBar()->setTabTextColor(i, m_unseen.contains(tab)
+                                             ? QApplication::palette().color(QPalette::Highlight)
+                                             : QColor());
 }
 
 void MainWindow::onWorldEvent(const QString &world, Engine::WorldEvent event)

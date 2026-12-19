@@ -3,6 +3,7 @@
 #pragma once
 
 #include "engine/styledline.h"
+#include "theme.h"
 
 #include <QColor>
 #include <QFont>
@@ -16,6 +17,8 @@
 class TfStyle {
 public:
     TfStyle();
+    void setTheme(const Theme &theme);
+    QString theme() const { return m_theme; }	// its id
 
     QColor foreground() const { return m_fg; }
     QColor background() const { return m_bg; }
@@ -23,9 +26,9 @@ public:
     // the same, with a line's 24-bit colours (256 and up)
     QColor color(int index, const QVector<QRgb> &lineColors) const;
     // text over a limit, e.g. a line too long for the server
-    QColor warning() const { return m_palette[1]; }
+    QColor warning() const { return m_warning; }
     // web links in the output
-    QColor link() const { return m_palette[117]; }
+    QColor link() const { return m_link; }
     // the wavy line under a misspelled word in the input box
     QColor misspelled() const { return m_palette[9]; }
     // nearest of the 256 colours
@@ -36,6 +39,8 @@ public:
     // The format for tf attribute bits (engine/attrbits.h); lineColors are
     // the line's 24-bit colours (StyledLine::colors).
     QTextCharFormat format(quint64 attr, const QVector<QRgb> &lineColors = {}) const;
+    // the same text's format in the present theme, for one made by format()
+    QTextCharFormat restyled(const QTextCharFormat &old) const;
 
     // A line split into runs of equal attributes, decoded to text.
     struct Run {
@@ -50,7 +55,12 @@ public:
     static QString decode(const QByteArray &bytes);
 
 private:
-    QColor m_fg, m_bg;
+    QTextCharFormat build(quint64 attr, QColor fg, QColor bg) const;
+    QColor legible(const QColor &c, const QColor &on) const;
+
+    QString m_theme;
+    bool m_legible = false;
+    QColor m_fg, m_bg, m_link, m_warning;
     QColor m_palette[256];
     QFont m_font;
 };

@@ -85,6 +85,7 @@ public:
     void clearOutput();
     void focusInput();
     void applyStyle();
+    void applyTheme();	// the style's colours changed: show the text there in them
     void formatsChanged();	// the input formats or limit changed
     QPlainTextEdit *output() const { return m_output; }
     InputBox *input() const { return m_input; }
@@ -117,12 +118,14 @@ protected:
 
 private:
     void markLinks();	// in the last line added
+    QTextCharFormat linkFormat(const QString &address) const;
     void sendTo(InputFormats::Mode mode, const QString &target);	// what is typed next
     void openLink(const QUrl &url);
     void showContextMenu(const QPoint &pos);
     void showInputMenu(const QPoint &pos);
     void submit(const QString &text);
     void updateLength();
+    void showOverLimit();	// the counter and text in red, or not
     void updateTarget();
     void scrollPage(int key);
 
@@ -136,6 +139,7 @@ private:
     std::unique_ptr<Scrollback> m_scrollback;
     std::unique_ptr<InputHistory> m_inputHistory;
     QLabel *m_prompt;
+    StyledLine m_promptLine;
     QWidget *m_modeRow;	// the radio buttons, one per way of sending
     QButtonGroup *m_mode;
     QLabel *m_targetLabel;
@@ -144,7 +148,6 @@ private:
     InputBox *m_input;
     SpellChecker *m_spell = nullptr;
     SpellHighlighter *m_spellHighlighter = nullptr;
-    QPalette m_inputPalette, m_lengthPalette;
     bool m_overLimit = false;
     QPoint m_pressPos;	// where the mouse went down in the output
     QUrl m_pressLink;

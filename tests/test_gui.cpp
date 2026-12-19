@@ -5,11 +5,14 @@
 // tab, highlights from a config file, the new-text marker.  Set
 // QTFUGUE_SCREENSHOT=<file.png> to save a picture of the window.
 
+#include "attrbits.h"
+
 #include "core/paths.h"
 #include "engine/engine.h"
 #include "core/scrollback.h"
 #include "core/spellchecker.h"
 #include "ui/helpwindow.h"
+#include "ui/theme.h"
 #include "ui/highlightdialog.h"
 #include "core/tfhelp.h"
 #include "core/watchfor.h"
@@ -42,6 +45,7 @@
 #include <QPlainTextEdit>
 #include <QScrollBar>
 #include <QRadioButton>
+#include <QStyle>
 #include <QTabWidget>
 #include <QTcpServer>
 #include <QTcpSocket>
@@ -80,6 +84,7 @@ private slots:
     void helpWindow();
     void editingKeys();
     void whisperAndPage();
+    void themes();
 
 public slots:
     void openedUrl(const QUrl &url) { m_opened << url; }
@@ -1196,6 +1201,132 @@ void TestGui::whisperAndPage()
     menu = QApplication::activePopupWidget();
     QVERIFY(menu && !menu->findChild<QAction *>(QStringLiteral("whisperTo")));
     menu->close();
+}
+
+void TestGui::themes()
+{
+    AppSettings().remove(QStringLiteral("window/theme"));
+    const QPalette desktop = QApplication::palette();
+    const QString desktopStyle = QApplication::style()->name();
+    QVERIFY(QDir().mkpath(Theme::directory()));
+    const QString path = Theme::directory() + QStringLiteral("/Mine.theme");
+    {
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("; my colours\nbase=Light\nbackground=#fff8e7\ncolor1=#aa0000\nwindow=#e8dcc0\nlink=nonsense\n");
+    }
+    const QString shot = qEnvironmentVariable("QTFUGUE_SCREENSHOT");
+    {
+        Engine engine;	// not started: only the window is tested
+        MainWindow window(&engine);
+        window.show();
+        auto *tab = qobject_cast<WorldTab *>(window.findChild<QTabWidget *>()->widget(0));
+        StyledLine red;	// tf's attributes, as a server's colours arrive
+        red.text = "red text";
+        red.lineAttr = fgcolor2attr(1);
+        tab->appendLine(red, false);
+        StyledLine yellow;
+        yellow.text = "yellow text";
+        yellow.lineAttr = fgcolor2attr(11);
+        tab->appendLine(yellow, false);
+        StyledLine rgb;
+        rgb.text = "pale text";
+        rgb.lineAttr = fgcolor2attr(256);
+        rgb.colors = {qRgb(0xee, 0xee, 0xdd)};
+        tab->appendLine(rgb, false);
+        StyledLine link;
+        link.text = "see https://example.org/ now";
+        tab->appendLine(link, false);
+        auto colours = [&] {
+            return QList<QColor>{colorOf(tab, QStringLiteral("red text")),
+                                 colorOf(tab, QStringLiteral("yellow text")),
+                                 colorOf(tab, QStringLiteral("pale text")),
+                                 colorOf(tab, QStringLiteral("see ")),
+                                 colorOf(tab, QStringLiteral("https")),
+                                 tab->output()->palette().color(QPalette::Base)};
+        };
+        const QList<QColor> classic{0xcd0000, 0xffff00, 0xeeeedd, 0xd0d0d0, 0x87d7ff, 0x101010};
+        QCOMPARE(colours(), classic);	// as sent, in xterm's colours
+        window.findChild<QAction *>(QStringLiteral("qtfugueHelp"))->trigger();
+
+        auto *menu = window.findChild<QMenu *>(QStringLiteral("themeMenu"));
+        auto choose = [&](const QString &name) {
+            emit menu->aboutToShow();
+            const auto actions = menu->actions();
+            for (QAction *a : actions) {
+                if (a->text() == name) {
+                    a->trigger();
+                    QCoreApplication::processEvents();	// Qt tells the widgets then
+                    emit menu->aboutToShow();
+                    return true;
+                }
+            }
+            return false;
+        };
+        auto luminance = [](const QColor &c) { return qGray(c.rgb()); };
+        const auto themes = Theme::all();
+        QCOMPARE(themes.size(), 7);
+        for (const Theme &t : themes) {
+            QVERIFY(choose(t.name));
+            const QList<QColor> got = colours();
+            QCOMPARE(got.last(), t.background);
+            QCOMPARE(got.at(3), t.foreground);
+            if (t.legible)
+                for (int i = 0; i < 5; ++i)	// nothing lost against the background
+                    QVERIFY2(qAbs(luminance(got.at(i)) - luminance(t.background)) > 60,
+                             qPrintable(t.id + QLatin1Char(' ') + QString::number(i)));
+            if (t.window.isValid()) {
+                QCOMPARE(QApplication::palette().color(QPalette::Window), t.window);
+                QCOMPARE(tab->input()->palette().color(QPalette::Base), t.input);
+                QCOMPARE(tab->input()->palette().color(QPalette::Text), t.windowText);
+            }
+            QCOMPARE(AppSettings().value(QStringLiteral("window/theme")).toString(), t.id);
+            QVERIFY(tab->linkAt(QPoint()) == QUrl());
+            if (!shot.isEmpty())
+                QVERIFY(window.grab().save(QString(shot).replace(
+                    QLatin1String(".png"), QStringLiteral("-theme-%1.png").arg(QString(t.id).remove(QLatin1Char(' '))))));
+        }
+        // the file: its own colours over Light's, and nonsense ignored
+        const Theme mine = Theme::find(QStringLiteral("Mine")), light = Theme::find(QStringLiteral("Light"));
+        QCOMPARE(mine.background, QColor(0xfff8e7));
+        QCOMPARE(mine.ansi[1], QColor(0xaa0000));
+        QCOMPARE(mine.window, QColor(0xe8dcc0));
+        QCOMPARE(mine.link, light.link);
+        QCOMPARE(mine.foreground, light.foreground);
+
+        // the warning colour comes and goes in any theme
+        tab->input()->setPlainText(QString(2000, QLatin1Char('x')));
+        const QColor warning = tab->input()->palette().color(QPalette::Text);
+        QVERIFY(choose(QStringLiteral("Dark")));
+        QVERIFY(tab->input()->palette().color(QPalette::Text) != warning);
+        QVERIFY(tab->input()->palette().color(QPalette::Text) != QApplication::palette().color(QPalette::Text));
+        tab->input()->clear();
+        QCOMPARE(tab->input()->palette().color(QPalette::Text), QApplication::palette().color(QPalette::Text));
+
+        // and back: everything as it was
+        QVERIFY(choose(QStringLiteral("Classic")));
+        QCOMPARE(colours(), classic);
+        QCOMPARE(QApplication::palette().color(QPalette::Window), desktop.color(QPalette::Window));
+        QCOMPARE(QApplication::palette().color(QPalette::Text), desktop.color(QPalette::Text));
+        QCOMPARE(QApplication::style()->name(), desktopStyle);
+
+        // a full tab changes in reasonable time
+        for (int i = 0; i < WorldTab::MaxLines; ++i)
+            tab->appendLine(i % 3 ? red : link, false);
+        QElapsedTimer timer;
+        timer.start();
+        QVERIFY(choose(QStringLiteral("Light")));
+        qInfo("%d lines changed theme in %lld ms", WorldTab::MaxLines, timer.elapsed());
+    }
+    {
+        Engine engine;	// the next run has it from the start
+        MainWindow window(&engine);
+        QCOMPARE(QApplication::palette().color(QPalette::Window),
+                 Theme::find(QStringLiteral("Light")).window);
+    }
+    QVERIFY(QFile::remove(path));
+    AppSettings().remove(QStringLiteral("window/theme"));
+    Theme::find(QString()).applyToApplication();
 }
 
 void TestGui::tfrcEditor()

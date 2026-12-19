@@ -302,6 +302,7 @@ WorldTab::WorldTab(const QString &world, const TfStyle *style, const InputFormat
 
     m_prompt = new QLabel;
     m_prompt->setTextFormat(Qt::RichText);
+    m_prompt->setAutoFillBackground(true);	// its colours are the output's
     m_prompt->setVisible(false);
 
     // how the line is sent, and to whom
@@ -349,8 +350,6 @@ WorldTab::WorldTab(const QString &world, const TfStyle *style, const InputFormat
     m_input->setToolTipDuration(4000);
     m_input->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(m_input, &QWidget::customContextMenuRequested, this, &WorldTab::showInputMenu);
-    m_inputPalette = m_input->palette();
-    m_lengthPalette = m_length->palette();
 
     auto *options = new QHBoxLayout;
     options->setContentsMargins(0, 0, 0, 0);
@@ -478,14 +477,19 @@ void WorldTab::updateLength()
     if (over == m_overLimit)
         return;
     m_overLimit = over;
-    QPalette in = m_inputPalette, len = m_lengthPalette;
-    if (over) {
+    showOverLimit();
+}
+
+void WorldTab::showOverLimit()
+{
+    QPalette in, len;	// the application's, but for what is set here
+    if (m_overLimit) {
         in.setColor(QPalette::Text, m_style->warning());
         len.setColor(QPalette::WindowText, m_style->warning());
     }
     m_input->setPalette(in);
     m_length->setPalette(len);
-    m_length->setAccessibleDescription(over ? tr("Over the server's limit") : QString());
+    m_length->setAccessibleDescription(m_overLimit ? tr("Over the server's limit") : QString());
 }
 
 void WorldTab::submit(const QString &text)
@@ -531,6 +535,42 @@ void WorldTab::applyStyle()
     if (m_spellHighlighter)
         m_spellHighlighter->setColor(m_style->misspelled());
     m_prompt->setFont(m_style->font());
+    QPalette prompt = m_prompt->palette();
+    prompt.setColor(QPalette::Window, m_style->background());
+    m_prompt->setPalette(prompt);
+}
+
+void WorldTab::applyTheme()
+{
+    applyStyle();
+    showOverLimit();
+    if (!m_promptLine.text.isEmpty())
+        setPrompt(m_promptLine);
+
+    struct Piece {
+        int start, length;
+        QTextCharFormat format;
+    };
+    QVector<Piece> pieces;
+    QTextCursor c(m_output->document());
+    c.beginEditBlock();
+    for (QTextBlock b = m_output->document()->begin(); b.isValid(); b = b.next()) {
+        pieces.clear();	// first: changing a format can join fragments
+        for (auto it = b.begin(); !it.atEnd(); ++it) {
+            const QTextFragment fragment = it.fragment();
+            const QTextCharFormat old = fragment.charFormat();
+            QTextCharFormat f = m_style->restyled(old);
+            if (old.isAnchor())
+                f.merge(linkFormat(old.anchorHref()));
+            pieces.append({fragment.position(), fragment.length(), f});
+        }
+        for (const Piece &p : std::as_const(pieces)) {
+            c.setPosition(p.start);
+            c.setPosition(p.start + p.length, QTextCursor::KeepAnchor);
+            c.setCharFormat(p.format);
+        }
+    }
+    c.endEditBlock();
 }
 
 WorldTab::~WorldTab() = default;
@@ -598,6 +638,7 @@ void WorldTab::appendLine(const StyledLine &line, bool save)
 
 void WorldTab::setPrompt(const StyledLine &prompt)
 {
+    m_promptLine = prompt;
     if (prompt.text.isEmpty()) {
         m_prompt->clear();
         m_prompt->setVisible(false);
@@ -635,6 +676,16 @@ QSize WorldTab::cells() const
 
 // ---- links ----
 
+QTextCharFormat WorldTab::linkFormat(const QString &address) const
+{
+    QTextCharFormat f;
+    f.setAnchor(true);
+    f.setAnchorHref(address);
+    f.setForeground(m_style->link());
+    f.setFontUnderline(true);
+    return f;
+}
+
 void WorldTab::markLinks()
 {
     const QTextBlock block = m_output->document()->lastBlock();
@@ -643,12 +694,7 @@ void WorldTab::markLinks()
         QTextCursor c(block);
         c.setPosition(block.position() + l.start);
         c.setPosition(block.position() + l.start + l.length, QTextCursor::KeepAnchor);
-        QTextCharFormat f;
-        f.setAnchor(true);
-        f.setAnchorHref(l.url.toString(QUrl::FullyEncoded));
-        f.setForeground(m_style->link());
-        f.setFontUnderline(true);
-        c.mergeCharFormat(f);
+        c.mergeCharFormat(linkFormat(l.url.toString(QUrl::FullyEncoded)));
     }
 }
 
