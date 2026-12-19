@@ -1,5 +1,7 @@
 # Builds QtFugue for Windows with build.ps1, tests it, and keeps the folder
 # that runs on a PC without Qt: the run's page has it under "Artifacts".
+# A pushed tag, as v0.5.0, also publishes it as a release; one with a "-" in
+# it, as v0.6.0-beta, as a pre-release.
 name: Windows
 
 on:
@@ -97,3 +99,41 @@ jobs:
           name: QtFugue-windows-x64
           path: dist
           if-no-files-found: error
+
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check that the tag is this version's
+        run: |
+          version=$(sed -n 's/^project(QtFugue VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          case "$TAG" in
+            "v$version"|"v$version"-*) ;;
+            *) echo "::error::the tag is $TAG, but CMakeLists.txt says $version"; exit 1 ;;
+          esac
+
+      - name: Publish
+        run: |
+          gh run download "$GITHUB_RUN_ID" --name QtFugue-windows-x64 --dir dist
+          zip="QtFugue-${TAG#v}-windows-x64.zip"
+          (cd dist && zip -qr "../$zip" QtFugue)
+          sha256sum "$zip" | tee "$zip.sha256"
+          pre=; case "$TAG" in *-*) pre=--prerelease ;; esac
+          # the release may be there already, if the tag was moved
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$zip" "$zip.sha256" --clobber
+          else
+            gh release create "$TAG" "$zip" "$zip.sha256" --verify-tag $pre \
+              --title "QtFugue ${TAG#v}" --notes-file docs/release-notes.md
+          fi

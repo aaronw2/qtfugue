@@ -196,13 +196,21 @@ dialogs, spelling, saved output and so on) are only in QtFugue.
 
 ### Windows builds from GitHub
 
-GitHub builds and tests QtFugue on Windows after every push
-([.github/workflows/windows.yml](.github/workflows/windows.yml)). To get the
-result, sign in to GitHub, open the newest run with a green tick on the
+The [Releases page](https://github.com/aaronw2/qtfugue/releases) has QtFugue
+for 64-bit Windows as a zip file. Unzip it and start `qtfugue.exe` in its
+`QtFugue` folder; nothing needs installing.
+
+GitHub also builds and tests QtFugue on Windows after every push
+([.github/workflows/windows.yml](.github/workflows/windows.yml)). To get a
+build newer than the last release, sign in to GitHub, open the newest run
+with a green tick on the
 [Windows page](https://github.com/aaronw2/qtfugue/actions/workflows/windows.yml)
-and download **QtFugue-windows-x64** under *Artifacts*. Unzip it and start
-`qtfugue.exe` in its `QtFugue` folder; nothing needs installing. GitHub keeps
-these for 90 days.
+and download **QtFugue-windows-x64** under *Artifacts*. GitHub keeps these
+for 90 days.
+
+To publish a release, set the version in `CMakeLists.txt`, describe it in
+`docs/release-notes.md`, commit, and push a tag named after the version:
+`git tag v0.5.0 && git push origin v0.5.0`.
 
 This build has spell checking (add a [dictionary](#windows)), sounds and
 MCCP compression, but not the password manager. The program isn't signed, so
