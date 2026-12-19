@@ -158,6 +158,14 @@ bool TfDef::parseHighlight(const QString &line, HighlightRule *rule)
         if (!body.startsWith(QLatin1String("/play ")))
             return false;
         r.sound = body.mid(6).trimmed();
+        if (r.sound.startsWith(QLatin1String("-v"))) {
+            const int space = int(r.sound.indexOf(QLatin1Char(' ')));
+            bool ok = false;
+            r.soundVolume = r.sound.mid(2, space - 2).toInt(&ok);
+            if (space < 0 || !ok || r.soundVolume < 1 || r.soundVolume > 100)
+                return false;
+            r.sound = r.sound.mid(space).trimmed();
+        }
         if (!Highlights::isSoundName(r.sound))
             return false;
     }
@@ -251,7 +259,7 @@ QString TfDef::rewrite(const QString &line, const HighlightRule &r)
             out += QStringLiteral(" -w") + r.world;
         out += QStringLiteral(" -mregexp -t") + Highlights::tfQuote(r.effectivePattern());
         if (!r.sound.isEmpty())
-            out += QStringLiteral(" = /play ") + r.sound;
+            out += QStringLiteral(" = ") + Highlights::playCommand(r);
         return r.enabled ? out : QLatin1Char(';') + out;
     }
     // replace the values in place, from the end so positions hold
@@ -263,12 +271,12 @@ QString TfDef::rewrite(const QString &line, const HighlightRule &r)
         hasAttrs = hasAttrs || o.letter == QLatin1Char('a') || o.letter == QLatin1Char('P');
     }
     HighlightRule old;
-    if (!parseHighlight(line, &old) || old.sound != r.sound) {
+    if (!parseHighlight(line, &old) || old.sound != r.sound || old.soundVolume != r.soundVolume) {
         out.truncate(def.nameEnd);
         while (!out.isEmpty() && isSpace(out.back()))
             out.chop(1);
         if (!r.sound.isEmpty())
-            out += QStringLiteral(" = /play ") + r.sound;
+            out += QStringLiteral(" = ") + Highlights::playCommand(r);
     }
     for (int k = int(def.options.size()) - 1; k >= 0; --k) {
         const Option &o = def.options.at(k);

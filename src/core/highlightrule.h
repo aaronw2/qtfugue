@@ -24,6 +24,7 @@ struct HighlightRule {
     bool bold = false;
     bool underline = false;
     QString sound;	// a file of the sounds folder to play, or empty
+    int soundVolume = 100;	// 1-100, a percentage of the volume of all sounds
     QString world;	// empty: every world
     int priority = 10;	// tf's -p: where rules overlap, the higher wins
 
@@ -64,6 +65,8 @@ QRegularExpression tfRegex(const QString &effectivePattern);
 // Whether a rule can play a file of this name: a sound file, with nothing in
 // its name that tf would read as anything else in a macro's body
 bool isSoundName(const QString &name);
+// what plays the rule's sound: /play -v50 page.wav
+QString playCommand(const HighlightRule &rule);
 // tf commands that replace every rule QtFugue's settings hold with these
 // (rules in the .tfrc are left out)
 QStringList tfCommands(const QList<HighlightRule> &rules);

@@ -39,7 +39,7 @@ public:
     // nothing (also when it is muted or too many were played).
     QString play(const QString &name, int percent = 100);
     // the user asked to hear it: no limits
-    QString preview(const QString &name);
+    QString preview(const QString &name, int percent = 100);
     void stop();
 
 signals:

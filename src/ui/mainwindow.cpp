@@ -848,8 +848,8 @@ void MainWindow::editHighlights()
                         tfrc.exists() ? tfrc.savePath() : QString(), this);
     dlg.setSounds(m_sound->sounds(),
                   tr("Sound files in %1").arg(QDir::toNativeSeparators(m_sound->folder())),
-                  [this](const QString &name) {
-                      const QString problem = m_sound->preview(name);
+                  [this](const QString &name, int volume) {
+                      const QString problem = m_sound->preview(name, volume);
                       if (!problem.isEmpty())
                           QMessageBox::warning(QApplication::activeWindow(), tr("Sounds"), problem);
                   });

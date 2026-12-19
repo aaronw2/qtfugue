@@ -31,6 +31,7 @@
 #include "core/worlddef.h"
 
 #include <QSignalSpy>
+#include <QSpinBox>
 #include <QAction>
 #include <QComboBox>
 #include <QMenu>
@@ -862,13 +863,15 @@ void TestGui::sounds()
         r.sound = QStringLiteral("gone.wav");
         HighlightDialog dlg({r}, {}, &style);
         QString heard;
-        dlg.setSounds({QStringLiteral("page.wav")}, QString(), [&](const QString &s) { heard = s; });
+        dlg.setSounds({QStringLiteral("page.wav")}, QString(), [&](const QString &s, int volume) { heard = s + QString::number(volume); });
         auto *sound = dlg.findChild<QComboBox *>(QStringLiteral("sound"));
         QCOMPARE(sound->currentText(), QStringLiteral("gone.wav"));	// kept, though it's missing
         QCOMPARE(dlg.rules().at(0).sound, QStringLiteral("gone.wav"));
         sound->setCurrentIndex(sound->findData(QStringLiteral("page.wav")));
+        dlg.findChild<QSpinBox *>(QStringLiteral("soundVolume"))->setValue(30);
         dlg.findChild<QPushButton *>(QStringLiteral("playSound"))->click();
-        QCOMPARE(heard, QStringLiteral("page.wav"));
+        QCOMPARE(heard, QStringLiteral("page.wav30"));
+        QCOMPARE(dlg.rules().at(0).soundVolume, 30);
         QCOMPARE(dlg.rules().at(0).sound, QStringLiteral("page.wav"));
         QVERIFY(dlg.rules().at(0).problem().isEmpty());	// a sound is enough
     }

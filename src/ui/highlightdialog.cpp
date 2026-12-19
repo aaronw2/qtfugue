@@ -141,11 +141,20 @@ HighlightDialog::HighlightDialog(const QList<HighlightRule> &rules, const QStrin
     m_sound = new QComboBox;
     m_sound->setObjectName(QStringLiteral("sound"));
     m_sound->addItem(tr("None"), QString());
+    m_soundVolume = new QSpinBox;
+    m_soundVolume->setObjectName(QStringLiteral("soundVolume"));
+    m_soundVolume->setAccessibleName(tr("Volume"));
+    m_soundVolume->setRange(1, 100);
+    m_soundVolume->setSingleStep(10);
+    m_soundVolume->setPrefix(tr("Volume "));
+    m_soundVolume->setSuffix(tr("%"));
+    m_soundVolume->setToolTip(tr("How loud this sound is. The volume of all sounds is in Options > Sounds."));
     m_playSound = new QPushButton(tr("P&lay"));
     m_playSound->setObjectName(QStringLiteral("playSound"));
     m_playSound->setEnabled(false);
     auto *soundRow = new QHBoxLayout;
     soundRow->addWidget(m_sound, 1);
+    soundRow->addWidget(m_soundVolume);
     soundRow->addWidget(m_playSound);
     m_problem = new QLabel;
     m_problem->setObjectName(QStringLiteral("problem"));
@@ -230,9 +239,10 @@ HighlightDialog::HighlightDialog(const QList<HighlightRule> &rules, const QStrin
     connect(m_bold, &QCheckBox::toggled, this, &HighlightDialog::editorChanged);
     connect(m_underline, &QCheckBox::toggled, this, &HighlightDialog::editorChanged);
     connect(m_sound, &QComboBox::currentIndexChanged, this, &HighlightDialog::editorChanged);
+    connect(m_soundVolume, &QSpinBox::valueChanged, this, &HighlightDialog::editorChanged);
     connect(m_playSound, &QPushButton::clicked, this, [this] {
         if (m_play)
-            m_play(m_sound->currentData().toString());
+            m_play(m_sound->currentData().toString(), m_soundVolume->value());
     });
     connect(m_world, &QComboBox::editTextChanged, this, &HighlightDialog::editorChanged);
     connect(m_priority, &QSpinBox::valueChanged, this, &HighlightDialog::editorChanged);
@@ -276,7 +286,7 @@ void HighlightDialog::setRules(const QList<HighlightRule> &rules)
 }
 
 void HighlightDialog::setSounds(const QStringList &sounds, const QString &note,
-                                std::function<void(const QString &)> play)
+                                std::function<void(const QString &, int)> play)
 {
     m_loading = true;
     for (const QString &s : sounds)
@@ -358,6 +368,8 @@ void HighlightDialog::loadEditor()
         sound = m_sound->count() - 1;
     }
     m_sound->setCurrentIndex(sound);
+    m_soundVolume->setValue(r.soundVolume);
+    m_soundVolume->setEnabled(!r.sound.isEmpty());
     m_playSound->setEnabled(m_play && !r.sound.isEmpty());
     m_priority->setValue(r.priority);
     m_inTfrc->setChecked(r.inTfrc);
@@ -383,6 +395,8 @@ void HighlightDialog::editorChanged()
     r.bold = m_bold->isChecked();
     r.underline = m_underline->isChecked();
     r.sound = m_sound->currentData().toString();
+    r.soundVolume = m_soundVolume->value();
+    m_soundVolume->setEnabled(!r.sound.isEmpty());
     m_playSound->setEnabled(m_play && !r.sound.isEmpty());
     r.priority = m_priority->value();
     r.inTfrc = m_inTfrc->isChecked();

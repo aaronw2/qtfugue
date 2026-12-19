@@ -39,7 +39,7 @@ public:
     // The sounds a rule can play, a note about where they are, and how to
     // hear one
     void setSounds(const QStringList &sounds, const QString &note,
-                   std::function<void(const QString &)> play);
+                   std::function<void(const QString &, int volume)> play);
 
     // Saves and applies the rules (Apply and OK); returns false, keeping
     // the dialog open, when it couldn't.
@@ -76,8 +76,9 @@ private:
     QCheckBox *m_bold, *m_underline;
     QComboBox *m_world;
     QComboBox *m_sound;
+    QSpinBox *m_soundVolume;
     QPushButton *m_playSound;
-    std::function<void(const QString &)> m_play;
+    std::function<void(const QString &, int)> m_play;
     QLabel *m_problem;
     QPlainTextEdit *m_sample;
     QLabel *m_matches;

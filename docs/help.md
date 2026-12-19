@@ -386,7 +386,7 @@ without deleting it.
 | Highlight | What to colour: the matched text, the whole line, or one bracketed group of the pattern |
 | Colour, Background | One of 16 colours, or **Other Colour...** for the nearest of tf's 256 |
 | Bold, Underline | Added to the colour |
-| Sound | Plays a [sound](#sounds) when the rule matches. **Play** lets you hear it |
+| Sound | Plays a [sound](#sounds) when the rule matches. **Volume** is for this rule only, as a percentage of the volume in **Options › Sounds**. **Play** lets you hear it |
 | World | All worlds, or one |
 | Priority | Where rules overlap, the higher number wins |
 | Save in .tfrc | Keeps the rule in your [tfrc](#the-tfrc-file), where terminal tf sees it too. Such rules are marked **(.tfrc)** |
@@ -417,7 +417,7 @@ when a friend's name appears or someone pages you:
 |---------------------|------|
 | Mute | Plays nothing, and stops what is playing |
 | Only When QtFugue Isn't the Active Window | Plays sounds only while you work in another program |
-| Volume | For all sounds |
+| Volume | For all sounds. Each highlight can also have its own |
 | Open Sounds Folder | Shows the folder |
 | Choose Sounds Folder... | Uses another folder |
 

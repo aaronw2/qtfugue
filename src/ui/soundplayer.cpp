@@ -116,13 +116,13 @@ QString SoundPlayer::play(const QString &name, int percent)
     return QString();
 }
 
-QString SoundPlayer::preview(const QString &name)
+QString SoundPlayer::preview(const QString &name, int percent)
 {
     QString path;
     const QString problem = find(name, &path);
     if (problem.isEmpty()) {
         stop();
-        start(path, 100);
+        start(path, percent);
     }
     return problem;
 }

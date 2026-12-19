@@ -56,6 +56,14 @@ bool Highlights::isSoundName(const QString &name)
     return name.size() <= 200 && re.match(name).hasMatch();
 }
 
+QString Highlights::playCommand(const HighlightRule &r)
+{
+    QString c = QStringLiteral("/play ");
+    if (r.soundVolume != 100)
+        c += QStringLiteral("-v%1 ").arg(r.soundVolume);
+    return c + r.sound;
+}
+
 QString Highlights::macroPrefix()
 {
     return QStringLiteral("qtfugue_hl_");
@@ -178,7 +186,8 @@ bool HighlightRule::sameRule(const HighlightRule &o) const
     return enabled == o.enabled && pattern == o.pattern && caseInsensitive == o.caseInsensitive
         && part == o.part && foreground == o.foreground && background == o.background
         && bold == o.bold && underline == o.underline && world == o.world
-        && priority == o.priority && sound == o.sound;
+        && priority == o.priority && sound == o.sound
+        && soundVolume == o.soundVolume;
 }
 
 bool HighlightRule::operator==(const HighlightRule &o) const
@@ -208,7 +217,7 @@ QStringList Highlights::tfCommands(const QList<HighlightRule> &rules)
         def += QStringLiteral(" -mregexp -t") + tfQuote(r.effectivePattern());
         def += QLatin1Char(' ') + macroPrefix() + QString::number(i + 1);
         if (!r.sound.isEmpty())
-            def += QStringLiteral(" = /play ") + r.sound;
+            def += QStringLiteral(" = ") + playCommand(r);
         cmds << def;
     }
     return cmds;
@@ -231,6 +240,7 @@ QList<HighlightRule> Highlights::load(QSettings &s)
         r.underline = s.value(QStringLiteral("underline"), false).toBool();
         r.world = s.value(QStringLiteral("world")).toString();
         r.sound = s.value(QStringLiteral("sound")).toString();
+        r.soundVolume = qBound(1, s.value(QStringLiteral("soundVolume"), 100).toInt(), 100);
         r.priority = s.value(QStringLiteral("priority"), 10).toInt();
         rules << r;
     }
@@ -259,8 +269,10 @@ void Highlights::save(QSettings &s, const QList<HighlightRule> &rules)
         s.setValue(QStringLiteral("bold"), r.bold);
         s.setValue(QStringLiteral("underline"), r.underline);
         s.setValue(QStringLiteral("world"), r.world);
-        if (!r.sound.isEmpty())
+        if (!r.sound.isEmpty()) {
             s.setValue(QStringLiteral("sound"), r.sound);
+            s.setValue(QStringLiteral("soundVolume"), r.soundVolume);
+        }
     }
     s.endArray();
 }

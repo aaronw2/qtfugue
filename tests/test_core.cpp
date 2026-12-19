@@ -312,6 +312,14 @@ void TestCore::rewriteTfrcLine()
     QVERIFY(TfDef::parseHighlight(loud, &r));
     QCOMPARE(r.sound, QStringLiteral("page.wav"));
     QCOMPARE(TfDef::rewrite(loud, r), loud);
+    r.soundVolume = 40;
+    const QString softer = TfDef::rewrite(loud, r);
+    QVERIFY2(softer.endsWith(QStringLiteral("you\\>' = /play -v40 page.wav")), qPrintable(softer));
+    QVERIFY(TfDef::parseHighlight(softer, &r));
+    QCOMPARE(r.soundVolume, 40);
+    QCOMPARE(r.sound, QStringLiteral("page.wav"));
+    QVERIFY(!TfDef::parseHighlight(QStringLiteral("/def -mregexp -t'x' = /play -vx a.wav"), &r));
+    r.soundVolume = 100;
     r.bold = false;
     r.foreground = -1;	// only the sound is left
     const QString quiet = TfDef::rewrite(loud, r);
@@ -607,6 +615,7 @@ void TestCore::rulesSaved()
     r.part = 3;
     r.world = QStringLiteral("beta");
     r.sound = QStringLiteral("ding.wav");
+    r.soundVolume = 35;
     {
         AppSettings s;
         Highlights::save(s, {r, r});
