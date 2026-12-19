@@ -738,6 +738,83 @@ void TestEngine::session()
     QVERIFY(waitForLine(QString(), QStringLiteral("Determines the default pattern matching")));
 
     // ---- quit ----
+    // ---- memory errors of TinyFugue's own (the checked build sees them) ----
+    {
+        const QString none;
+        const QStringList lines = {
+            // a jump that was optimized away was written over "a"
+            QStringLiteral("/def cond1 = /echo cond $[strcat(\"a\", 1 ? \"b\" : \"c\", \"d\")]"),
+            QStringLiteral("/cond1"),
+            // nothing left of the condition: the slot before the code was read
+            QStringLiteral("/def cond2 = /if (1) /echo cond2 ok%; /endif"),
+            QStringLiteral("/cond2"),
+            // a constant that can't be computed left freed operands behind
+            QStringLiteral("/def cond3 = /echo $[\"x\" / \"y\"]"),
+            QStringLiteral("/cond3"),
+            // patterns and key strings that end in a backslash
+            QStringLiteral("/eval /echo glob [$[\"\" =/ \"[^a]\"]]"),
+            QStringLiteral("/purge -mglob -b\\ nosuchmacro"),
+            QStringLiteral("/def -b'abc\\\\' kb1 = /echo x"),
+            QStringLiteral("/test status_width(\"nosuchfield\")"),
+            // closing tf's own alert stream freed it while still in use
+            QStringLiteral("/eval /echo closed $[tfclose(\"a\")] $[tfwrite(\"a\", \"alert works\")]"),
+            // a number longer than any buffer
+            QStringLiteral("/set sigfigs=700"),
+            QStringLiteral("/eval /echo digits $[strlen(1e-300 / 3) > 600]"),
+            QStringLiteral("/set sigfigs=15"),
+            // these never finished
+            QStringLiteral("/eval /echo repeated [$[strrep(\"\", 9223372036854775807)]]"),
+            QStringLiteral("/eval /echo toolong [$[strrep(\"ab\", 4611686018427387904)]]"),
+            // this used all memory, wrapping its own error message
+            QStringLiteral("/set wrapsize=-1"),
+            QStringLiteral("/test (enumcopy := warn_status)"),
+            QStringLiteral("/test (bigcopy := 2147483647)"),
+            QStringLiteral("/eval /echo copied %{enumcopy} %{bigcopy}"),
+        };
+        for (const QString &l : lines)
+            engine.sendLine(none, l);
+        QVERIFY(waitForLine(none, QStringLiteral("cond abd")));
+        QVERIFY(waitForLine(none, QStringLiteral("cond2 ok")));
+        QVERIFY(waitForLine(none, QStringLiteral("glob [0]")));
+        QVERIFY(waitForLine(none, QStringLiteral("closed -1 1")));
+        QVERIFY(waitForLine(none, QStringLiteral("digits 1")));
+        QVERIFY(waitForLine(none, QStringLiteral("repeated []")));
+        QVERIFY(waitForLine(none, QStringLiteral("toolong []")));
+        QVERIFY(waitForLine(none, QStringLiteral("wrapsize must be an integer")));
+        QVERIFY(waitForLine(none, QStringLiteral("copied on 2147483647")));
+    }
+
+    // ---- servers that misbehave: tf must drop them, and go on ----
+    {
+        const QByteArray compress("\xff\xfb\x56\xff\xfa\x56\xff\xf0", 8);	// WILL, SB COMPRESS2
+        const QByteArray offer("\xff\xfb\x2a", 3);	// an option tf refuses
+        const QByteArray ask("\xff\xfd\x18\xff\xfa\x18\x01\xff\xf0", 9);	// DO, SB TTYPE SEND
+        const QList<QPair<QString, QByteArray>> servers = {
+            {QStringLiteral("badzlib"), compress + QByteArray("not compressed ").repeated(50)},
+            {QStringLiteral("rudeoffers"), (offer + "some text ").repeated(400)},
+            {QStringLiteral("rudeasks"), (ask + "abc").repeated(400)},
+            {QStringLiteral("longline"), QByteArray(3000000, 'x') + "\r\nafter the long line\r\n"},
+        };
+        QTcpServer rude;
+        QVERIFY(rude.listen(QHostAddress::LocalHost));
+        engine.sendLine(QString(), QStringLiteral("/set mccp=1"));
+        for (const auto &s : servers) {
+            engine.sendLine(QString(), QStringLiteral("/addworld -Tlp %1 127.0.0.1 %2").arg(s.first).arg(rude.serverPort()));
+            engine.sendLine(QString(), QStringLiteral("/connect ") + s.first);
+            QVERIFY(rude.waitForNewConnection(5000));
+            QTcpSocket *c = rude.nextPendingConnection();
+            c->write(s.second);
+            QTRY_COMPARE_WITH_TIMEOUT(c->bytesToWrite(), 0, 20000);
+            if (s.first == QLatin1String("longline"))
+                QVERIFY(waitForLine(s.first, QStringLiteral("after the long line"), 60000));
+            c->disconnectFromHost();
+            QTRY_VERIFY2_WITH_TIMEOUT(events.contains({s.first, Engine::Disconnected}), qPrintable(s.first), 20000);
+            c->deleteLater();
+        }
+        engine.sendLine(QString(), QStringLiteral("/echo still here"));
+        QVERIFY(waitForLine(QString(), QStringLiteral("still here")));
+    }
+
     engine.quit();
     QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 5000);
 }
