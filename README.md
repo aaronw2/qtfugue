@@ -237,7 +237,7 @@ Windows may warn about it the first time.
 ### Mac builds from GitHub
 
 The [Releases page](https://github.com/aaronw2/qtfugue/releases) also has disk
-images for macOS 15 or later: `macos-apple-silicon.dmg` for a Mac with an
+images for macOS 12 or later: `macos-apple-silicon.dmg` for a Mac with an
 M-series chip, and `macos-intel.dmg`. Open it and drag QtFugue to Applications.
 It isn't signed by Apple, so the first time macOS refuses to open it: choose
 **System Settings › Privacy & Security**, then **Open Anyway**.

@@ -3,10 +3,9 @@
 This lists everything to download or install before building QtFugue, by
 platform. How to run the build is in the [README](../README.md#building).
 
-**Status.** Linux builds and passes its tests, and so does Windows, where
-GitHub builds it after every push. So is the Mac's, for Apple Silicon and Intel.
-The code compiles for it in a cross check from Linux, but nobody has linked,
-run or tested it there. Expect to fix a few things the first time.
+**Status.** GitHub builds and tests QtFugue on Linux, Windows and macOS (Apple
+Silicon and Intel) after every push. On a Mac, nobody has used it on a real
+desktop yet.
 
 This is about QtFugue, the window. `tf`, the terminal program, needs only a
 C compiler, CMake, pkg-config and PCRE2, and optionally OpenSSL and zlib:

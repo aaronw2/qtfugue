@@ -25,7 +25,7 @@ install what is in it; the
 On others, build it from the source code with `./build.sh`. The same source
 builds `tf`, the terminal program, with `./build.sh --text`.
 
-**Mac (macOS 15 or later):** download `macos-apple-silicon.dmg` for a Mac with an
+**Mac (macOS 12 or later):** download `macos-apple-silicon.dmg` for a Mac with an
 M-series chip, or `macos-intel.dmg`, open it and drag QtFugue to Applications.
 GitHub builds and tests it on Macs, but nobody has used it on one yet: please
 report what doesn't work. It isn't signed by Apple, so the first time macOS
