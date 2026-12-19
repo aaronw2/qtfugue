@@ -24,7 +24,7 @@
 ;/set watch_glob
 
 /def -i watch = \
-    /let _who=$[tolower(%1)]%;\
+    /let _who=$[tolower({1})]%;\
     /if (_who =~ "") \
 	/echo \% You are watching for: %{_watch_list}%;\
 	/break%;\
@@ -42,7 +42,7 @@
     /set _watch_glob={%{_watch_list}}
 
 /def -i unwatch =\
-    /let _who=$[tolower(%1)]%;\
+    /let _who=$[tolower({1})]%;\
     /if (_who =~ "") \
 	/echo \% Use /unwatch <name> or /unwatch -a for all.%;\
 	/break%;\

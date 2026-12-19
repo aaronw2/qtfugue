@@ -43,10 +43,18 @@
     /send -w${world_name} wf #list%;\
     /repeat -60 1 /_wf_unpend ${world_name}
 
+;; The names come from the server, so anyone there may have made them up.
+;; They go into a /def, where a quote would end the pattern and start a
+;; macro's body: take nothing but letters, digits and -_'
+/def -i _wf_are_names = \
+    /return regmatch("^[-A-Za-z0-9_' ]*$$", {*})
+
 ;; The list starts.  Highlight what has arrived so far.
 /def -i -Fp999 -q -mregexp -t'^Currently watching for: *(.*)$' watchfor_head = \
+    /let _first=%{P1}%;\
+    /if (!_wf_are_names(_first)) /return 0%; /endif%;\
     /set _wf_collect=$[world_info("name")]%;\
-    /set _wf_names=%{P1}%;\
+    /set _wf_names=%{_first}%;\
     /_wf_build%;\
     /if (_wf_is_pending(world_info("name"))) /substitute -ag %{*}%; /endif
 
@@ -86,7 +94,7 @@
     /purge -mglob -i watchfor_hl_%{1}%;\
     /if (watchfor_enabled & regmatch(strcat("(^|;)", {1}, "=([^;]*);"), _wf_store)) \
         /let _pat=$[replace(" ", "|", {P2})]%;\
-        /if (_pat !~ "") \
+        /if (_pat !~ "" & _wf_are_names(replace("|", " ", _pat))) \
             /def -i -Fp5 -q -w'%{1}' -mregexp -P0%{watchfor_attr} \
                 -t"(?i)[[:<:]](%{_pat})[[:>:]]" watchfor_hl_%{1}%;\
         /endif%;\
