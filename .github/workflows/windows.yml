@@ -1,5 +1,6 @@
 # Builds QtFugue for Windows with build.ps1, tests it, and keeps the folder
-# that runs on a PC without Qt: the run's page has it under "Artifacts".
+# that runs on a PC without Qt, and a setup program of it: the run's page has
+# them under "Artifacts".
 # A pushed tag, as v0.5.0, also publishes it as a release; one with a "-" in
 # it, as v0.6.0-beta, as a pre-release.
 name: Windows
@@ -46,7 +47,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force $env:VCPKG_DEFAULT_BINARY_CACHE | Out-Null
-          .\build.ps1 -Qt $env:QT_ROOT_DIR -Vcpkg $env:VCPKG_INSTALLATION_ROOT -Test -Deploy -Prefix "$pwd\dist\QtFugue"
+          .\build.ps1 -Qt $env:QT_ROOT_DIR -Vcpkg $env:VCPKG_INSTALLATION_ROOT -Test -Installer -Prefix "$pwd\dist\QtFugue"
 
       - name: Say which checks failed
         if: failure()
@@ -94,6 +95,49 @@ jobs:
           $p.Kill()
           if ($outside) { throw "loaded from elsewhere: $outside" }
 
+      # For one user and for everyone: settings, and what someone added to the
+      # program's folder, come through an upgrade and an uninstall.
+      - name: Try the setup program
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          function Start-Setup($exe, $options) {
+            $p = Start-Process $exe (@('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART') + $options) -PassThru -Wait
+            if ($p.ExitCode -ne 0) { throw "$exe $options ended with $($p.ExitCode)" }
+          }
+          $settings = "$env:APPDATA\QtFugue\QtFugue"
+          New-Item -ItemType Directory -Force "$settings\dictionaries" | Out-Null
+          $mine = "$settings\tfrc", "$settings\qtfugue.ini", "$settings\dictionaries\a.dic", "$env:USERPROFILE\.tfrc"
+          foreach ($f in $mine) { Set-Content $f "; mine $f" }
+          foreach ($try in @('/CURRENTUSER', "$env:LOCALAPPDATA\Programs\QtFugue"), @('/ALLUSERS', "$env:ProgramFiles\QtFugue")) {
+            $mode, $dir = $try
+            Start-Setup build\QtFugue-setup.exe $mode
+            if (-not (Test-Path "$dir\qtfugue.exe")) { throw "$mode didn't install in $dir" }
+            Set-Content "$dir\tf-lib\local.tf" '; mine'
+            Start-Setup build\QtFugue-setup.exe $mode
+            $p = Start-Process "$dir\qtfugue.exe" '-n' -PassThru
+            Start-Sleep 5
+            if ($p.HasExited) { throw "$mode qtfugue.exe ended: exit code $($p.ExitCode)" }
+            $p.Kill(); $p.WaitForExit()
+            # qtfugue may write its own settings, as it always does
+            $now = (Get-FileHash $mine).Hash -join ' '
+            Start-Setup "$dir\unins000.exe" @()
+            for ($i = 0; $i -lt 20 -and (Test-Path "$dir\qtfugue.exe"); $i++) { Start-Sleep 1 }
+            if (Test-Path "$dir\qtfugue.exe") { throw "$mode wasn't uninstalled" }
+            if ((Get-Content "$dir\tf-lib\local.tf") -ne '; mine') { throw "$mode lost local.tf" }
+            if (((Get-FileHash $mine).Hash -join ' ') -ne $now) { throw "$mode uninstalling changed the settings" }
+            foreach ($f in $mine | Where-Object { $_ -notlike '*.ini' }) {
+              if ((Get-Content $f) -ne "; mine $f") { throw "$mode changed $f" }
+            }
+            "$mode ok"
+          }
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: QtFugue-windows-setup
+          path: build/QtFugue-setup.exe
+          if-no-files-found: error
+
       - uses: actions/upload-artifact@v7
         with:
           name: QtFugue-windows-x64
@@ -121,4 +165,8 @@ jobs:
           zip="QtFugue-${TAG#v}-windows-x64.zip"
           (cd dist && zip -qr "../$zip" QtFugue)
           sha256sum "$zip" | tee "$zip.sha256"
-          .github/publish.sh "$zip" "$zip.sha256"
+          gh run download "$GITHUB_RUN_ID" --name QtFugue-windows-setup --dir setup
+          exe="QtFugue-${TAG#v}-windows-x64-setup.exe"
+          mv setup/QtFugue-setup.exe "$exe"
+          sha256sum "$exe" | tee "$exe.sha256"
+          .github/publish.sh "$zip" "$zip.sha256" "$exe" "$exe.sha256"

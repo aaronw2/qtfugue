@@ -56,6 +56,35 @@ How to use it: **[docs/help.md](docs/help.md)**. Writing scripts for it:
 highlights, a page alert, commands and keys:
 **[docs/example.tfrc](docs/example.tfrc)**.
 
+## Installing
+
+| System  | Get |
+|---------|-----|
+| Ubuntu, openSUSE, Fedora, Arch Linux | a [package](#linux-packages) |
+| Windows | the [setup program](#windows-builds-from-github), for you alone or for everyone, or a zip |
+| macOS   | a [disk image](#mac-builds-from-github) |
+| Another Linux, or from this source on Linux or macOS | `./install.sh` |
+
+`install.sh` builds the programs and installs them. It needs the
+[libraries](#linux-and-macos) that building needs, and says so when one is missing.
+
+```sh
+./install.sh                # for you alone, in ~/.local (macOS: ~/Applications)
+./install.sh --system       # for everyone, in /usr/local (macOS: /Applications)
+./install.sh --both         # tf, the terminal program, too; --text for only tf
+./install.sh --uninstall    # remove it (with --system if it was installed so)
+./install.sh --help         # all the options
+```
+
+Run it as yourself, not with `sudo`: it asks for the password when it needs it.
+To upgrade, run it again.
+
+**Your settings stay as they are**, however you install, upgrade or remove
+QtFugue: `~/.tfrc`, `~/.config/qtfugue` (`%APPDATA%\QtFugue` on Windows), saved
+output and dictionaries. So does `local.tf` in tf's library folder, a system's
+own settings for tf. Other files there are replaced; `install.sh` first keeps one
+you changed as `<file>.saved`.
+
 ## Building
 
 QtFugue builds with CMake. The scripts below find the libraries, configure,
@@ -131,6 +160,9 @@ refuses to run scripts, `build.cmd` gets around that for this script only.
 
 - `-Qt` can be left out if Qt is in `C:\Qt` (the newest MSVC 64-bit Qt 6
   there is used) or `QTDIR` is set.
+- `-Installer` makes a setup program of that folder too,
+  `build\QtFugue-setup.exe`. It needs Inno Setup 6:
+  `winget install JRSoftware.InnoSetup`.
 - `-Vcpkg DIR` gives vcpkg's folder if `VCPKG_ROOT` isn't set.
 - `-Deploy` makes `.\dist` (or `-Prefix DIR`): `qtfugue.exe`, tf's
   library, and the Qt and library DLLs it needs, so the folder runs on a
@@ -219,15 +251,21 @@ docker. The result is in `packages/`.
 ### Windows builds from GitHub
 
 The [Releases page](https://github.com/aaronw2/qtfugue/releases) has QtFugue
-for 64-bit Windows as a zip file. Unzip it and start `qtfugue.exe` in its
-`QtFugue` folder; nothing needs installing.
+for 64-bit Windows 10 (1809 or later) and 11:
+
+- `windows-x64-setup.exe` installs it, for you alone or for everyone, with an
+  entry in the Start menu. Run a newer one to upgrade; Windows' *Installed apps*
+  removes it.
+- `windows-x64.zip` needs no installing: unzip it and start `qtfugue.exe` in its
+  `QtFugue` folder.
 
 GitHub also builds and tests QtFugue on Windows after every push
 ([.github/workflows/windows.yml](.github/workflows/windows.yml)). To get a
 build newer than the last release, sign in to GitHub, open the newest run
 with a green tick on the
 [Windows page](https://github.com/aaronw2/qtfugue/actions/workflows/windows.yml)
-and download **QtFugue-windows-x64** under *Artifacts*. GitHub keeps these
+and download **QtFugue-windows-setup** or **QtFugue-windows-x64** under
+*Artifacts*. GitHub keeps these
 for 90 days.
 
 This build has spell checking (add a [dictionary](#windows)), sounds and
@@ -282,6 +320,9 @@ dictionaries, and what a Windows PC or Mac needs to run the result.
 They run with an empty home folder and Qt's test folders, so they never
 read your `.tfrc`, settings or saved output, and never connect beyond
 127.0.0.1.
+
+`tests/installtest.sh` tries `install.sh` in a home folder of its own: that
+settings come through an install, an upgrade and an uninstall unchanged.
 
 `tools/crosscheck.sh` compiles the sources for Windows and macOS from
 Linux, to catch code that would only build on Linux. It needs Zig's

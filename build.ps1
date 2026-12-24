@@ -18,6 +18,9 @@
 #   .\build.ps1 -Deploy -Prefix D:\QtFugue -Dictionaries D:\dicts
 #                                    the same, into D:\QtFugue, with the
 #                                    .dic/.aff files from D:\dicts
+#   .\build.ps1 -Installer           -Deploy, then a setup program of it:
+#                                    .\build\QtFugue-setup.exe (needs Inno
+#                                    Setup 6: winget install JRSoftware.InnoSetup)
 #
 # Anything after the options goes to CMake, e.g.
 #   .\build.ps1 -- -DQTFUGUE_BUILD_TESTS=OFF
@@ -34,6 +37,7 @@ param(
     [switch]$Test,
     [switch]$Install,
     [switch]$Deploy,
+    [switch]$Installer,
     [string]$Prefix,
     [string]$Qt,
     [string]$Vcpkg = $env:VCPKG_ROOT,
@@ -70,6 +74,7 @@ if (-not $BuildDir) {
     $BuildDir = if ($Config -eq 'Release') { Join-Path $src 'build' }
                 else { Join-Path $src ('build-' + $Config.ToLower()) }
 }
+if ($Installer) { $Deploy = $true }
 if ($Deploy) {
     $Install = $true
     if (-not $Prefix) { $Prefix = Join-Path $src 'dist' }
@@ -87,6 +92,21 @@ if (-not $cmake) {
 if (-not $cmake) {
     Fail ("CMake 3.16 or later is needed: winget install Kitware.CMake " +
           "(or https://cmake.org/download/), then open a new window.")
+}
+
+# ---- Inno Setup, for -Installer ----
+if ($Installer) {
+    if ($Config -eq 'Debug') { Fail '-Installer needs a release build: a debug one runs only with Visual Studio.' }
+    $iscc = (Get-Command ISCC -ErrorAction SilentlyContinue).Source
+    if (-not $iscc) {
+        $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6", "$env:ProgramFiles\Inno Setup 6",
+                  "$env:LOCALAPPDATA\Programs\Inno Setup 6") |
+            ForEach-Object { Join-Path $_ 'ISCC.exe' } | Where-Object { Test-Path $_ } | Select-Object -First 1
+    }
+    if (-not $iscc) {
+        Fail ("Inno Setup 6 is needed to make the setup program: winget install JRSoftware.InnoSetup " +
+              "(or https://jrsoftware.org/isdl.php).")
+    }
 }
 
 # ---- Visual Studio's compiler ----
@@ -263,6 +283,15 @@ if ($Deploy) {
     # a build-tree program needs Qt's DLLs too, to start from Explorer
     Step 'Adding the DLLs QtFugue needs, next to the build'
     Deploy-Dlls $exe
+}
+
+if ($Installer) {
+    Step 'Making the setup program'
+    $version = [regex]::Match((Get-Content (Join-Path $src 'CMakeLists.txt') -Raw),
+                              'project\(QtFugue VERSION ([0-9.]+)').Groups[1].Value
+    Run $iscc @('/Qp', "/DAppVersion=$version", "/DSource=$((Resolve-Path $Prefix).Path)",
+                "/DOutput=$((Resolve-Path $BuildDir).Path)", (Join-Path $src 'packaging\windows\qtfugue.iss'))
+    $exe = Join-Path $BuildDir 'QtFugue-setup.exe'
 }
 
 Step "Done: $exe"

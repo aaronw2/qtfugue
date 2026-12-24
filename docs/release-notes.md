@@ -12,8 +12,9 @@ worlds, triggers, macros and `.tfrc`.
 - A version for the Mac, with the Mac's usual keys.
 - One enormous line from a server can no longer hang the program.
 
-**Windows (64-bit):** download the `windows-x64.zip` file below, unzip all of
-it into a folder, and start `qtfugue.exe` there. Nothing needs installing. The
+**Windows (64-bit):** download and start the `windows-x64-setup.exe` file below;
+it installs QtFugue for you alone or for everyone. Or unzip all of the
+`windows-x64.zip` file into a folder, and start `qtfugue.exe` there. The
 program isn't signed, so Windows may warn about it the first time: choose
 *More info*, then *Run anyway*. Spell checking needs a dictionary; the README
 says where to get one. The password manager isn't in this build.
@@ -22,8 +23,10 @@ says where to get one. The password manager isn't in this build.
 Tumbleweed, Fedora and Arch Linux below. Unpack your distribution's file and
 install what is in it; the
 [README](https://github.com/aaronw2/qtfugue#linux-packages) has the command.
-On others, build it from the source code with `./build.sh`. The same source
-builds `tf`, the terminal program, with `./build.sh --text`.
+On others, `./install.sh` builds and installs it from the source code, for you
+alone or for everyone (`--system`), and `tf`, the terminal program, with `--both`.
+
+However you install or upgrade it, your settings stay as they are.
 
 **Mac (macOS 12 or later):** download `macos-apple-silicon.dmg` for a Mac with an
 M-series chip, or `macos-intel.dmg`, open it and drag QtFugue to Applications.

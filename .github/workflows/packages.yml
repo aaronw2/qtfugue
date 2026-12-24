@@ -1,5 +1,6 @@
-# Builds, tests and installs the Linux packages with build-packages.sh. A
-# pushed tag, as v0.5.0, also puts them in that release (see windows.yml).
+# Builds, tests and installs the Linux packages with build-packages.sh, and tries
+# install.sh. A pushed tag, as v0.5.0, also puts them in that release (see
+# windows.yml).
 name: Linux packages
 
 on:
@@ -34,9 +35,33 @@ jobs:
           path: packages/${{ matrix.distribution }}
           if-no-files-found: error
 
+  install-script:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Get the libraries
+        run: |
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y cmake ninja-build g++ pkg-config desktop-file-utils \
+            qt6-base-dev qt6-multimedia-dev qt6keychain-dev libgl-dev libhunspell-dev \
+            libpcre2-dev libssl-dev zlib1g-dev >/dev/null
+
+      - name: For one user
+        run: tests/installtest.sh
+
+      - name: For everyone
+        run: |
+          ./install.sh --system --both
+          [ "$(stat -c %U /usr/local/bin/qtfugue /usr/local/bin/tf | sort -u)" = root ]
+          QT_QPA_PLATFORM=offscreen /usr/local/bin/qtfugue --version
+          ./install.sh --system --uninstall
+          [ ! -e /usr/local/bin/qtfugue ] && [ ! -e /usr/local/share/qtfugue ]
+
   release:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    needs: build
+    needs: [build, install-script]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

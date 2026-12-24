@@ -60,7 +60,8 @@ the optional libraries and an English dictionary:
 ### Building
 
 `./build.sh` (or `./build.sh --test`). The program is `build/qtfugue`.
-`./build.sh --prefix ~/.local --install` installs it.
+`./install.sh` builds and installs it, for you alone or, with `--system`, for
+everyone.
 
 ## Windows
 
@@ -74,6 +75,7 @@ or **MSYS2**.
 | Visual Studio 2022, or *Build Tools for Visual Studio 2022* | <https://visualstudio.microsoft.com/downloads/> | Choose the *Desktop development with C++* workload. It includes the compiler, CMake and Ninja. |
 | Qt 6.4 or later, *MSVC 2022 64-bit* (or *MSVC 2019 64-bit* for older Qt) | The Qt online installer, <https://www.qt.io/download-qt-installer-oss> | A free Qt account is needed to sign in. The default components are enough. |
 | vcpkg (optional) | `git clone https://github.com/microsoft/vcpkg C:\vcpkg`, then `C:\vcpkg\bootstrap-vcpkg.bat` and `setx VCPKG_ROOT C:\vcpkg` | Builds zlib and Hunspell from `vcpkg.json` the first time you configure. Without it, QtFugue builds with no compression or spell checking. |
+| Inno Setup 6.3 or later (optional) | `winget install JRSoftware.InnoSetup`, or <https://jrsoftware.org/isdl.php> | Makes the setup program: `build.ps1 -Installer`. |
 | QtKeychain (optional) | <https://github.com/frankosterfeld/qtkeychain> | Build from source against the installer's Qt: `cmake -DBUILD_WITH_QT6=ON -DCMAKE_PREFIX_PATH=C:\Qt\<version>\msvc2022_64`, then install it. vcpkg's QtKeychain brings a second Qt, so don't use it. Pass its folder to the build after `--`. |
 | Hunspell dictionaries (optional) | <https://github.com/LibreOffice/dictionaries> or <https://github.com/wooorm/dictionaries> | Windows has none of its own. Put the `.dic` and `.aff` files in a `dictionaries` folder next to `qtfugue.exe`, or pass `-Dictionaries DIR` to `build.ps1 -Deploy`. |
 | Git (to get vcpkg, or the source) | <https://git-scm.com/download/win> or `winget install Git.Git` | |

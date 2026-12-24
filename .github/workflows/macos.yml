@@ -106,6 +106,14 @@ jobs:
             echo "::error::loaded from outside the app"; exit 1
           fi
 
+      - name: Try install.sh
+        timeout-minutes: 15
+        run: |
+          brew list pcre2 >/dev/null 2>&1 || brew install pcre2
+          /bin/bash tests/installtest.sh --qt "$QT_ROOT_DIR" -- \
+            -DHUNSPELL_INCLUDE_DIR="$RUNNER_TEMP/hunspell/include" \
+            -DHUNSPELL_LIBRARY="$RUNNER_TEMP/hunspell/libhunspell.a"
+
       - name: Keep a picture of the window
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
