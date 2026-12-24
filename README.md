@@ -115,7 +115,7 @@ The packages, by system:
 | System        | Command |
 |---------------|---------|
 | openSUSE      | `sudo zypper install cmake ninja gcc-c++ qt6-base-devel qt6-multimedia-devel zlib-devel hunspell-devel qtkeychain-qt6-devel myspell-en_US` |
-| Debian/Ubuntu | `sudo apt install cmake ninja-build g++ qt6-base-dev qt6-multimedia-dev zlib1g-dev libhunspell-dev qt6keychain-dev hunspell-en-us` |
+| Debian/Ubuntu | `sudo apt install cmake ninja-build g++ qt6-base-dev qt6-multimedia-dev zlib1g-dev libhunspell-dev qtkeychain-qt6-dev hunspell-en-us` |
 | Fedora        | `sudo dnf install cmake ninja-build gcc-c++ qt6-qtbase-devel qt6-qtmultimedia-devel zlib-devel hunspell-devel qtkeychain-qt6-devel hunspell-en-US` |
 | macOS         | `xcode-select --install`, then `brew install cmake ninja pkgconf qt hunspell qtkeychain` |
 

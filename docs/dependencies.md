@@ -44,7 +44,7 @@ the optional libraries and an English dictionary:
 | Distribution | Command |
 |--------------|---------|
 | openSUSE | `sudo zypper install gcc-c++ cmake ninja qt6-base-devel qt6-multimedia-devel zlib-devel hunspell-devel qtkeychain-qt6-devel myspell-en_US` |
-| Debian, Ubuntu | `sudo apt install g++ cmake ninja-build qt6-base-dev qt6-multimedia-dev zlib1g-dev libhunspell-dev qt6keychain-dev hunspell-en-us` |
+| Debian, Ubuntu | `sudo apt install g++ cmake ninja-build qt6-base-dev qt6-multimedia-dev zlib1g-dev libhunspell-dev qtkeychain-qt6-dev hunspell-en-us` |
 | Fedora | `sudo dnf install gcc-c++ cmake ninja-build qt6-qtbase-devel qt6-qtmultimedia-devel zlib-devel hunspell-devel qtkeychain-qt6-devel hunspell-en-US` |
 | Arch | `sudo pacman -S gcc cmake ninja qt6-base qt6-multimedia zlib hunspell qtkeychain-qt6 hunspell-en_us` |
 

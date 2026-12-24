@@ -45,7 +45,7 @@ jobs:
         run: |
           sudo apt-get -qq update
           sudo apt-get -qq install -y cmake ninja-build g++ pkg-config desktop-file-utils \
-            qt6-base-dev qt6-multimedia-dev qt6keychain-dev libgl-dev libhunspell-dev \
+            qt6-base-dev qt6-multimedia-dev qtkeychain-qt6-dev libgl-dev libhunspell-dev \
             libpcre2-dev libssl-dev zlib1g-dev >/dev/null
 
       - name: For one user

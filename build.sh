@@ -114,7 +114,7 @@ build.sh: CMake couldn't configure the build. QtFugue needs Qt 6.4 or later
 zlib, Hunspell (spell checking), Qt Multimedia (sounds) and QtKeychain
 (password manager):
   openSUSE:      sudo zypper install qt6-base-devel qt6-multimedia-devel zlib-devel hunspell-devel qtkeychain-qt6-devel
-  Debian/Ubuntu: sudo apt install qt6-base-dev qt6-multimedia-dev zlib1g-dev libhunspell-dev qt6keychain-dev
+  Debian/Ubuntu: sudo apt install qt6-base-dev qt6-multimedia-dev zlib1g-dev libhunspell-dev qtkeychain-qt6-dev
   Fedora:        sudo dnf install qt6-qtbase-devel qt6-qtmultimedia-devel zlib-devel hunspell-devel qtkeychain-qt6-devel
   macOS:         brew install qt hunspell qtkeychain pkgconf
 tf, the terminal program (--text), needs PCRE2 and pkg-config instead, and
