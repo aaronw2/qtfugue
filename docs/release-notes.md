@@ -1,6 +1,13 @@
 QtFugue is TinyFugue 5.0 beta 8's engine in a desktop window, with the same
 worlds, triggers, macros and `.tfrc`.
 
+**New in 0.5.2:**
+
+- A setup program for Windows, which installs QtFugue for you alone or for
+  everyone, and upgrades it.
+- `install.sh` for Linux and macOS: builds QtFugue from its source and installs,
+  upgrades or removes it, for you alone or for everyone.
+
 **New in 0.5.1:**
 
 - **World › Add World...** and **World › Delete World**.
