@@ -290,7 +290,7 @@ manager. Nobody has used them on a real Mac's desktop yet.
 
 Set the version in `CMakeLists.txt`, describe it in
 `docs/release-notes.md`, commit, and push a tag named after the version:
-`git tag v0.5.3 && git push origin v0.5.3`.
+`git tag v0.5.4 && git push origin v0.5.4`.
 
 ## Libraries and where to get them
 
