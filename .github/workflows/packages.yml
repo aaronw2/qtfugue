@@ -17,12 +17,17 @@ concurrency:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.runner || 'ubuntu-latest' }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         distribution: [debian-12, debian-13, ubuntu-24.04, ubuntu-26.04, tumbleweed, fedora, arch]
+        cpu: [''] # a PC's; without this line the two below would replace Debian's
+        # for the 64-bit Raspberry Pi OS, which is Debian
+        include:
+          - {distribution: debian-12, cpu: -arm64, runner: ubuntu-24.04-arm}
+          - {distribution: debian-13, cpu: -arm64, runner: ubuntu-24.04-arm}
     steps:
       - uses: actions/checkout@v7
 
@@ -31,7 +36,7 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: QtFugue-${{ matrix.distribution }}
+          name: QtFugue-${{ matrix.distribution }}${{ matrix.cpu }}
           path: packages/${{ matrix.distribution }}
           if-no-files-found: error
 
@@ -76,7 +81,7 @@ jobs:
       - name: Publish
         run: |
           mkdir release
-          for d in debian-12 debian-13 ubuntu-24.04 ubuntu-26.04 tumbleweed fedora arch; do
+          for d in debian-12 debian-13 debian-12-arm64 debian-13-arm64 ubuntu-24.04 ubuntu-26.04 tumbleweed fedora arch; do
             gh run download "$GITHUB_RUN_ID" --name "QtFugue-$d" --dir "packages/$d"
             # all of a distribution's packages in one file
             tar -C packages -czf "release/QtFugue-${TAG#v}-$d.tar.gz" "$d"

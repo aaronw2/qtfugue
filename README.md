@@ -240,6 +240,12 @@ of them, and unpack it. In a folder with only those packages, run:
 | Fedora | `sudo dnf install ./*.rpm` |
 | Arch Linux | `sudo pacman -U ./*.pkg.tar.zst` |
 
+For a Raspberry Pi with the 64-bit Raspberry Pi OS, or another 64-bit ARM
+computer with Debian, take the files that end in `-debian-12-arm64` (bookworm)
+or `-debian-13-arm64` (trixie) and install them as on Debian. `cat
+/etc/os-release` says which you have, and `dpkg --print-architecture` says
+`arm64` if it's 64-bit. There are none for the 32-bit Raspberry Pi OS.
+
 There are three packages: `qtfugue` is the window, `qtfugue-tf` is `tf` for a
 terminal, and both need `qtfugue-common`. To leave one out, name the other two
 instead of `*`. The packages aren't signed.

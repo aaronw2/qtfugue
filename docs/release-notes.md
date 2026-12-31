@@ -4,6 +4,8 @@ worlds, triggers, macros and `.tfrc`.
 **New in 0.5.4:**
 
 - Debian support: packages for Debian 12 and 13.
+- Packages for the 64-bit Raspberry Pi OS, and Debian on other 64-bit ARM
+  computers.
 - The `.deb` and `.rpm` packages can be downloaded one by one, too.
 
 **New in 0.5.2:**
@@ -38,6 +40,12 @@ which has all of them, and install them; the
 [README](https://github.com/aaronw2/qtfugue#linux-packages) has the command.
 On others, `./install.sh` builds and installs it from the source code, for you
 alone or for everyone (`--system`), and `tf`, the terminal program, with `--both`.
+
+**Raspberry Pi (64-bit Raspberry Pi OS):** download the files that end in
+`debian-13-arm64` for the version made from Debian 13 (trixie), or
+`debian-12-arm64` for Debian 12 (bookworm), and install them as on Debian.
+GitHub builds and tests them on ARM computers, but nobody has used them on a
+Raspberry Pi yet: please report what doesn't work.
 
 However you install or upgrade it, your settings stay as they are.
 
