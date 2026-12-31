@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        distribution: [ubuntu-24.04, ubuntu-26.04, tumbleweed, fedora, arch]
+        distribution: [debian-12, debian-13, ubuntu-24.04, ubuntu-26.04, tumbleweed, fedora, arch]
     steps:
       - uses: actions/checkout@v7
 
@@ -76,11 +76,18 @@ jobs:
       - name: Publish
         run: |
           mkdir release
-          for d in ubuntu-24.04 ubuntu-26.04 tumbleweed fedora arch; do
+          for d in debian-12 debian-13 ubuntu-24.04 ubuntu-26.04 tumbleweed fedora arch; do
             gh run download "$GITHUB_RUN_ID" --name "QtFugue-$d" --dir "packages/$d"
-            # one file for each: GitHub would rename some of the packages'
-            # names, and they are installed together anyway
+            # all of a distribution's packages in one file
             tar -C packages -czf "release/QtFugue-${TAG#v}-$d.tar.gz" "$d"
+            # and each .deb and .rpm by itself, named after its distribution:
+            # Fedora's and openSUSE's have the same names, and GitHub would
+            # change the "~" in them
+            for f in "packages/$d"/*.deb "packages/$d"/*.rpm; do
+              [ -e "$f" ] || continue
+              name=$(basename "$f" | sed -E 's/[-_][0-9].*//')
+              cp "$f" "release/$name-${TAG#v}-$d.${f##*.}"
+            done
           done
-          cd release && sha256sum *.tar.gz > "QtFugue-${TAG#v}-linux.sha256" && cd ..
+          cd release && sha256sum *.tar.gz *.deb *.rpm > "QtFugue-${TAG#v}-linux.sha256" && cd ..
           .github/publish.sh release/*

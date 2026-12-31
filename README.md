@@ -60,7 +60,7 @@ highlights, a page alert, commands and keys:
 
 | System  | Get |
 |---------|-----|
-| Ubuntu, openSUSE, Fedora, Arch Linux | a [package](#linux-packages) |
+| Debian, Ubuntu, openSUSE, Fedora, Arch Linux | a [package](#linux-packages) |
 | Windows | the [setup program](#windows-builds-from-github), for you alone or for everyone, or a zip |
 | macOS   | a [disk image](#mac-builds-from-github) |
 | Another Linux, or from this source on Linux or macOS | `./install.sh` |
@@ -229,12 +229,13 @@ dialogs, spelling, saved output and so on) are only in QtFugue.
 ### Linux packages
 
 The [Releases page](https://github.com/aaronw2/qtfugue/releases) has packages
-for 64-bit PCs, one `.tar.gz` file for each distribution. Unpack it, and in the
-folder it makes, run:
+for 64-bit PCs. Download the `.deb` or `.rpm` files that end in your
+distribution's name (as `-debian-13.deb`), or its `.tar.gz` file, which has all
+of them, and unpack it. In a folder with only those packages, run:
 
 | Distribution | Install |
 |--------------|---------|
-| Ubuntu 24.04, Ubuntu 26.04 | `sudo apt install ./*.deb` |
+| Debian 12 and 13, Ubuntu 24.04 and 26.04 | `sudo apt install ./*.deb` |
 | openSUSE Tumbleweed | `sudo zypper install --allow-unsigned-rpm ./*.rpm` |
 | Fedora | `sudo dnf install ./*.rpm` |
 | Arch Linux | `sudo pacman -U ./*.pkg.tar.zst` |
@@ -244,9 +245,9 @@ terminal, and both need `qtfugue-common`. To leave one out, name the other two
 instead of `*`. The packages aren't signed.
 
 To build them yourself, run `./build-packages.sh`, or `./build-packages.sh deb`
-for Ubuntu's only and `rpm` for openSUSE's and Fedora's. It builds and tests
-each in a container of its distribution, so it runs on any Linux with podman or
-docker. The result is in `packages/`.
+for Debian's and Ubuntu's only and `rpm` for openSUSE's and Fedora's. It builds
+and tests each in a container of its distribution, so it runs on any Linux with
+podman or docker. The result is in `packages/`.
 
 ### Windows builds from GitHub
 

@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
-# Build the Linux packages of QtFugue and tf: .deb for Ubuntu, .rpm for openSUSE
-# and Fedora, and Arch Linux's. Each is built and tested in a container of its
+# Build the Linux packages of QtFugue and tf: .deb for Debian and Ubuntu, .rpm for
+# openSUSE and Fedora, and Arch Linux's. Each is built and tested in a container of its
 # distribution, then installed in a clean one to see that it works, so this runs
 # on any Linux. It needs podman or docker, and downloads a few GB the first time.
 #
 #   ./build-packages.sh                 all of them
-#   ./build-packages.sh deb             Ubuntu 24.04 and 26.04
+#   ./build-packages.sh deb             Debian 12 and 13, Ubuntu 24.04 and 26.04
 #   ./build-packages.sh rpm             openSUSE Tumbleweed and Fedora
-#   ./build-packages.sh fedora arch     only these (ubuntu-24.04, ubuntu-26.04,
-#                                       tumbleweed, fedora, arch)
+#   ./build-packages.sh fedora arch     only these (debian-12, debian-13,
+#                                       ubuntu-24.04, ubuntu-26.04, tumbleweed,
+#                                       fedora, arch)
 #   ./build-packages.sh -p 2 ...        two at a time (more needs more memory)
 #   ./build-packages.sh -j 4 ...        four compilers for each (default: one
 #                                       for each processor)
@@ -30,16 +31,18 @@ while [ $# -gt 0 ]; do
         -j|--jobs)     export JOBS="${2:?-j needs a number}"; shift ;;
         -h|--help)     usage; exit 0 ;;
         -*)            echo "build-packages.sh: unknown option: $1" >&2; usage >&2; exit 2 ;;
-        all)           wanted+=(ubuntu-24.04 ubuntu-26.04 tumbleweed fedora arch) ;;
-        deb)           wanted+=(ubuntu-24.04 ubuntu-26.04) ;;
+        all)           wanted+=(debian-12 debian-13 ubuntu-24.04 ubuntu-26.04 tumbleweed fedora arch) ;;
+        deb)           wanted+=(debian-12 debian-13 ubuntu-24.04 ubuntu-26.04) ;;
         rpm)           wanted+=(tumbleweed fedora) ;;
         *)             wanted+=("$1") ;;
     esac
     shift
 done
-[ ${#wanted[@]} -gt 0 ] || wanted=(ubuntu-24.04 ubuntu-26.04 tumbleweed fedora arch)
+[ ${#wanted[@]} -gt 0 ] || wanted=(debian-12 debian-13 ubuntu-24.04 ubuntu-26.04 tumbleweed fedora arch)
 
 declare -A image=(
+    [debian-12]=docker.io/library/debian:12
+    [debian-13]=docker.io/library/debian:13
     [ubuntu-24.04]=docker.io/library/ubuntu:24.04
     [ubuntu-26.04]=docker.io/library/ubuntu:26.04
     [tumbleweed]=registry.opensuse.org/opensuse/tumbleweed:latest
