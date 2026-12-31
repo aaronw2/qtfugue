@@ -1,6 +1,11 @@
 QtFugue is TinyFugue 5.0 beta 8's engine in a desktop window, with the same
 worlds, triggers, macros and `.tfrc`.
 
+**New in 0.5.3:**
+
+- Packages for Debian 12 and 13.
+- The `.deb` and `.rpm` packages can be downloaded one by one, too.
+
 **New in 0.5.2:**
 
 - A setup program for Windows, which installs QtFugue for you alone or for
