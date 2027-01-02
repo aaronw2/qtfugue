@@ -234,7 +234,8 @@ dialogs, spelling, saved output and so on) are only in QtFugue.
 
 ### Linux packages
 
-The [Releases page](https://github.com/aaronw2/qtfugue/releases) has packages
+The [Releases page](https://github.com/aaronw2/qtfugue/releases) (click
+**Assets** under a release to see its files) has packages
 for 64-bit PCs. Download the `.deb` or `.rpm` files that end in your
 distribution's name (as `-debian-13.deb`), or its `.tar.gz` file, which has all
 of them, and unpack it. In a folder with only those packages, run:
@@ -263,7 +264,8 @@ podman or docker. The result is in `packages/`.
 
 ### Windows builds from GitHub
 
-The [Releases page](https://github.com/aaronw2/qtfugue/releases) has QtFugue
+The [Releases page](https://github.com/aaronw2/qtfugue/releases) (click
+**Assets** under a release to see its files) has QtFugue
 for 64-bit Windows 10 (1809 or later) and 11:
 
 - `windows-x64-setup.exe` installs it, for you alone or for everyone, with an
@@ -287,7 +289,8 @@ Windows may warn about it the first time.
 
 ### Mac builds from GitHub
 
-The [Releases page](https://github.com/aaronw2/qtfugue/releases) also has disk
+The [Releases page](https://github.com/aaronw2/qtfugue/releases) (click
+**Assets** under a release to see its files) also has disk
 images for macOS 12 or later: `macos-apple-silicon.dmg` for a Mac with an
 M-series chip, and `macos-intel.dmg`. Open it and drag QtFugue to Applications.
 It isn't signed by Apple, so the first time macOS refuses to open it: choose
