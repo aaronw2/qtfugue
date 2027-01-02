@@ -1,6 +1,16 @@
 QtFugue is TinyFugue 5.0 beta 8's engine in a desktop window, with the same
 worlds, triggers, macros and `.tfrc`.
 
+**New in 0.6.0:**
+
+- QtFugue tells you about new releases: once a day it looks on GitHub, shows
+  what's new and offers to download and install it. **Help › Check Every Day**
+  turns that off, and **Help › Check for New Release...** looks at once.
+- **Help › Report a Bug...** and **Request a Feature...** open a form on GitHub.
+- Command buttons and macros can be for one world: they then show only in its
+  tab, and different worlds can use the same key. Yours stay for all worlds until
+  you choose a **World** for them.
+
 **New in 0.5.8:**
 
 - **Mail**, a box to tick beside **Page**'s **To** box, leaves what you type as
