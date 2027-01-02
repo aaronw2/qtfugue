@@ -78,7 +78,7 @@ From the top down:
 |---------------------|-------------------------------------------------------|------|
 | Tabs                | One per world, plus **tf** for tf's own messages      | [Tabs](#tabs) |
 | Output              | What the world sends                                  | [The output](#the-output) |
-| Send-as buttons     | Send a line as typed, or as a say, page and so on     | [Sending as](#sending-as-say-whisper-page-spoof-or-shout) |
+| Send-as buttons     | Send a line as typed, or as a say, page and so on     | [Sending as](#sending-as-say-whisper-page-spoof-shout-or-ooc) |
 | Length counter      | Bytes the world will get, and the most it takes       | [Line length](#line-length) |
 | Input box           | Where you type                                        | [Typing](#typing-and-sending) |
 | Status line         | The current world, activity elsewhere, the time       | [The status line](#the-status-line) |
@@ -137,12 +137,13 @@ those popping up, untick **Options › Show Hover Text**.
 | Highlights... | Colours text that matches a [rule](#highlights) |
 | Watchfor Names... | Sets how names on your [watchfor list](#watchfor-names) look |
 | Edit tfrc... | Opens the [tfrc](#the-tfrc-file) beside tf's help |
-| Input Formats... | Changes what Say, Whisper, Page, Spoof and Shout send, and the [line limit](#line-length) |
+| Input Formats... | Changes what Say, Whisper, Page, Spoof, Shout and OOC send, and the [line limit](#line-length) |
 | Command Buttons... | Changes the [button bar](#command-buttons) |
 | Macros... | Opens the [Macros](#macros) dialog |
 | Send Text as UTF-8 | Off for Fuzzball and other older servers. See [Accented letters](#accented-letters-and-utf-8) |
 | Show Hover Text | Turns the pop-up explanations on or off |
 | Sounds | Mutes [sounds](#sounds), sets their volume and their folder |
+| Dock Icon When Text Arrives | On a Mac only: shows a badge, also bounces, or does nothing when text arrives while you use another program |
 | Check Spelling as You Type | Underlines misspelled words in the input box |
 | Check Spelling... | Goes through the input box word by word |
 | Dictionary | Picks the [spelling](#spelling) dictionary |
@@ -225,8 +226,10 @@ to reorder them.
 | `(name)`  | Not connected |
 | `name •`  | New text since you last looked |
 
-If text arrives while you are using another program, QtFugue's taskbar or
-Dock icon asks for attention.
+If text arrives while you are using another program, QtFugue's taskbar icon
+asks for attention. On a Mac, the Dock icon gets a badge with the number of
+worlds that have new text. **Options › Dock Icon When Text Arrives** can make
+it bounce too, or do nothing.
 
 Click the cross on a tab to close it. If the world is connected, QtFugue
 asks first, then disconnects. Tabs open when you quit come back next time
@@ -267,7 +270,7 @@ Drag the bar above the send-as buttons to make the box taller.
 A line starting with `/` is a command for tf in every tab, such as
 `/help` or `/recall 20`.
 
-### Sending as say, whisper, page, spoof or shout
+### Sending as say, whisper, page, spoof, shout or OOC
 
 In a world's tab, the buttons above the input box choose what happens to
 each line you send. Click one, or use its shortcut:
@@ -280,6 +283,7 @@ each line you send. Click one, or use its shortcut:
 | Page    | Ctrl+4   | `page Bob=Hi` |
 | Spoof   | Ctrl+5   | `spoof Hi` |
 | Shout   | Ctrl+6   | `@shout Hi` |
+| OOC     | Ctrl+7   | `;Hi` |
 
 For Whisper and Page a **To** box appears for the name. It remembers the
 last 20.
@@ -287,6 +291,9 @@ last 20.
 These suit TinyMUCK and Fuzzball servers. For another server, choose
 **Options › Input Formats...** and change them: `{text}` stands for what
 you typed and `{to}` for the name. **Restore Defaults** brings these back.
+
+OOC is for speaking out of character, where the server takes `;` for that.
+On some servers `;` is a pose instead.
 
 `@shout` comes with Fuzzball's starter database. Your server may call it
 something else, not have it, charge for it or limit how often you use it.
@@ -483,8 +490,8 @@ rule's **Sound** to **None**, or it plays every time. The quiet time can't be
 set in the Highlights dialog, and a rule like this one isn't listed there.
 
 While you are in another tab, the world's tab is marked when the page
-arrives. While you are in another program, QtFugue's taskbar or Dock icon
-asks for attention. To hear pages only while you work in another program, tick
+arrives. While you are in another program, QtFugue's taskbar icon asks for
+attention, or its Dock icon gets a badge. To hear pages only while you work in another program, tick
 **Options › Sounds › Only When QtFugue Isn't the Active Window**. The sound
 then also counts as played when it was left out, so the 60 seconds start
 anyway. QtFugue doesn't show pop-up notifications on the desktop.
@@ -666,7 +673,7 @@ refuses to save over it.
 | Ctrl+A / Ctrl+E | Start / end of the input box |
 | Ctrl+U / Ctrl+K | Erase to the start / to the end |
 | Ctrl+W | Erase the word before the cursor |
-| Ctrl+1 to Ctrl+6 | Send as Command, Say, Whisper, Page, Spoof, Shout |
+| Ctrl+1 to Ctrl+7 | Send as Command, Say, Whisper, Page, Spoof, Shout, OOC |
 | Ctrl+F | Find in the output |
 | Ctrl+C | Copy |
 | Ctrl+. | Stop the macro in this tab's world |

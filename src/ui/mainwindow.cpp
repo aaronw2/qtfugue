@@ -54,6 +54,12 @@
 
 #include <algorithm>
 
+#ifdef Q_OS_MACOS
+static constexpr bool HasDock = true;
+#else
+static constexpr bool HasDock = false;
+#endif
+
 static QString key(const QString &world)
 {
     return world.toLower();	// tf compares world names without case
@@ -328,6 +334,8 @@ void MainWindow::createMenus()
     // sounds, when QtFugue was built with Qt Multimedia
     if (SoundPlayer::builtIn())
         createSoundMenu(options);
+    if (HasDock)
+        createDockMenu(options);
     // spelling, when QtFugue was built with Hunspell
     if (SpellChecker::builtIn()) {
         options->addSeparator();
@@ -651,8 +659,27 @@ void MainWindow::markActivity(WorldTab *tab)
         m_unseen.insert(tab);
         updateTabTitle(tab);
     }
-    if (!isActiveWindow())
+    if (HasDock)
+        markDock(tab);
+    else if (!isActiveWindow())
         QApplication::alert(this);
+}
+
+void MainWindow::markDock(WorldTab *tab)
+{
+    if (QGuiApplication::applicationState() == Qt::ApplicationActive
+        || m_dockNotice == QLatin1String("nothing"))
+        return;
+    const bool first = m_dockTabs.isEmpty();	// since QtFugue was last in use
+    m_dockTabs.insert(tab);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
+    qApp->setBadgeNumber(m_dockTabs.size());
+#endif
+    // without a time, a Mac's icon bounces until QtFugue is in use again
+    if (m_dockNotice == QLatin1String("keepBouncing"))
+        QApplication::alert(this);
+    else if (m_dockNotice == QLatin1String("bounce") && first)
+        QApplication::alert(this, 1000);
 }
 
 void MainWindow::updateTabTitle(WorldTab *tab)
@@ -904,6 +931,42 @@ void MainWindow::createSoundMenu(QMenu *options)
         const QString dir = QFileDialog::getExistingDirectory(this, tr("Sounds Folder"), m_sound->folder());
         if (!dir.isEmpty())
             m_sound->setFolder(dir);
+    });
+}
+
+void MainWindow::createDockMenu(QMenu *options)
+{
+    const QList<QPair<QString, QString>> choices = {
+        {QStringLiteral("badge"), tr("Show a Badge")},
+        {QStringLiteral("bounce"), tr("Show a Badge and Bounce Briefly")},
+        {QStringLiteral("keepBouncing"), tr("Show a Badge and Keep Bouncing")},
+        {QStringLiteral("nothing"), tr("Do Nothing")},
+    };
+    const QString setting = QStringLiteral("window/dockNotice");
+    m_dockNotice = AppSettings().value(setting).toString();
+    if (std::none_of(choices.begin(), choices.end(), [this](const auto &c) { return c.first == m_dockNotice; }))
+        m_dockNotice = choices.first().first;
+    QMenu *menu = options->addMenu(tr("Dock Icon When Text Arrives"));
+    menu->setObjectName(QStringLiteral("dockMenu"));
+    auto *group = new QActionGroup(menu);
+    for (const auto &c : choices) {
+        QAction *a = menu->addAction(c.second);
+        a->setData(c.first);
+        a->setCheckable(true);
+        a->setChecked(c.first == m_dockNotice);
+        group->addAction(a);
+        connect(a, &QAction::triggered, this, [this, setting, id = c.first] {
+            m_dockNotice = id;
+            AppSettings().setValue(setting, id);
+        });
+    }
+    connect(qApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState state) {
+        if (state != Qt::ApplicationActive || m_dockTabs.isEmpty())
+            return;
+        m_dockTabs.clear();
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
+        qApp->setBadgeNumber(0);
+#endif
     });
 }
 

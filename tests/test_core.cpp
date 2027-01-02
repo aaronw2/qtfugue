@@ -785,12 +785,14 @@ void TestCore::compose()
     QCOMPARE(f.compose(InputFormats::Page, QStringLiteral("Alice"), QStringLiteral("hi {to}")),
              QStringLiteral("page Alice=hi {to}"));
     QCOMPARE(f.compose(InputFormats::Shout, QString(), QStringLiteral("Hi all")), QStringLiteral("@shout Hi all"));
+    QCOMPARE(f.compose(InputFormats::Ooc, QString(), QStringLiteral("brb")), QStringLiteral(";brb"));
     QCOMPARE(f.compose(InputFormats::Spoof, QString(), QStringLiteral("A wind blows.")),
              QStringLiteral("spoof A wind blows."));
     // tf commands are never wrapped
     QCOMPARE(f.compose(InputFormats::Say, QString(), QStringLiteral("/dc")), QStringLiteral("/dc"));
     f.spoof = QStringLiteral("@emit {text}");
     QCOMPARE(f.compose(InputFormats::Spoof, QString(), QStringLiteral("x")), QStringLiteral("@emit x"));
+    f.ooc = QStringLiteral("ooc {text}");
 
     AppSettings s;
     f.limit = 2000;

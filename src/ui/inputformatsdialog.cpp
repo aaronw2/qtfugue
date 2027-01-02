@@ -23,6 +23,7 @@ InputFormatsDialog::InputFormatsDialog(const InputFormats &formats, QWidget *par
     m_page = new QLineEdit;
     m_spoof = new QLineEdit;
     m_shout = new QLineEdit;
+    m_ooc = new QLineEdit;
     m_limit = new QSpinBox;
     m_limit->setRange(16, 1 << 20);
     m_limit->setSuffix(tr(" bytes"));
@@ -34,6 +35,7 @@ InputFormatsDialog::InputFormatsDialog(const InputFormats &formats, QWidget *par
     form->addRow(tr("&Page:"), m_page);
     form->addRow(tr("Sp&oof:"), m_spoof);
     form->addRow(tr("S&hout:"), m_shout);
+    form->addRow(tr("OO&C:"), m_ooc);
     form->addRow(tr("Line &limit:"), m_limit);
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel
@@ -58,6 +60,7 @@ void InputFormatsDialog::load(const InputFormats &f)
     m_page->setText(f.page);
     m_spoof->setText(f.spoof);
     m_shout->setText(f.shout);
+    m_ooc->setText(f.ooc);
     m_limit->setValue(f.limit);
 }
 
@@ -75,6 +78,7 @@ InputFormats InputFormatsDialog::formats() const
     f.page = take(m_page, d.page);
     f.spoof = take(m_spoof, d.spoof);
     f.shout = take(m_shout, d.shout);
+    f.ooc = take(m_ooc, d.ooc);
     f.limit = m_limit->value();
     return f;
 }

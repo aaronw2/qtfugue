@@ -92,6 +92,7 @@ private slots:
     void spelling();
     void downloadDictionary();
     void typingInOutput();
+    void dockMenu();
     void sendUtf8();
     void hoverText();
     void sounds();
@@ -258,10 +259,15 @@ void TestGui::twoWorlds()
     typeLine(alpha, QStringLiteral("Hello all"));
     QVERIFY(readUntil(a, "\n").contains("@shout Hello all\r\n"));
 
+    QTest::keyClick(alpha->input(), Qt::Key_7, Qt::ControlModifier);	// Ctrl+7: OOC
+    QCOMPARE(alpha->mode(), InputFormats::Ooc);
+    typeLine(alpha, QStringLiteral("back in a minute"));
+    QVERIFY(readUntil(a, "\n").contains(";back in a minute\r\n"));
+
     // a click picks one, and typing goes on in the input
     QTest::mouseClick(modeButtons.at(InputFormats::Say), Qt::LeftButton, {}, QPoint(8, modeButtons.at(InputFormats::Say)->height() / 2));
     QCOMPARE(alpha->mode(), InputFormats::Say);
-    QVERIFY(!modeButtons.at(InputFormats::Shout)->isChecked());
+    QVERIFY(!modeButtons.at(InputFormats::Ooc)->isChecked());
     QVERIFY(alpha->input()->hasFocus());
 
     // several lines at once, Shift+Enter between them
@@ -731,6 +737,41 @@ void TestGui::spelling()
     QVERIFY(marked(tab).isEmpty());
     QCOMPARE(AppSettings().value(QStringLiteral("spelling/language")).toString(), QStringLiteral("uu_UU"));
     qunsetenv("DICPATH");
+}
+
+// A Mac's Options › Dock Icon When Text Arrives: a badge unless another is
+// chosen, which is kept.  Other systems don't have it.
+void TestGui::dockMenu()
+{
+    const QString setting = QStringLiteral("window/dockNotice");
+    AppSettings().remove(setting);
+    Engine engine;	// not started: only the window is tested
+    auto ticked = [](const MainWindow &w) {
+        QStringList out;
+        const auto actions = w.findChild<QMenu *>(QStringLiteral("dockMenu"))->actions();
+        for (const QAction *a : actions)
+            if (a->isChecked())
+                out << a->data().toString();
+        return out;
+    };
+    {
+        MainWindow window(&engine);
+        auto *menu = window.findChild<QMenu *>(QStringLiteral("dockMenu"));
+#ifndef Q_OS_MACOS
+        QVERIFY(!menu);
+        return;
+#endif
+        QVERIFY(menu);
+        QCOMPARE(ticked(window), QStringList{QStringLiteral("badge")});
+        for (QAction *a : menu->actions())
+            if (a->data().toString() == QLatin1String("bounce"))
+                a->trigger();
+        QCOMPARE(ticked(window), QStringList{QStringLiteral("bounce")});
+    }
+    QCOMPARE(AppSettings().value(setting).toString(), QStringLiteral("bounce"));
+    MainWindow again(&engine);
+    QCOMPARE(ticked(again), QStringList{QStringLiteral("bounce")});
+    AppSettings().remove(setting);
 }
 
 // Typing after a click in the output goes to the input box, the first letter

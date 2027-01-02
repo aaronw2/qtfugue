@@ -68,6 +68,8 @@ private:
     void sendScreenSize();
     void createMenus();
     void createSoundMenu(QMenu *options);
+    void createDockMenu(QMenu *options);	// on a Mac
+    void markDock(WorldTab *tab);
     void soundProblem(const QString &name, const QString &problem);
     void runCommand(const QString &command);	// a tf command in tf's own tab
     void applyHighlights();
@@ -136,6 +138,11 @@ private:
     WorldTab *m_console;
     QHash<QString, WorldTab *> m_worldTabs;	// key: world name, lower case
     QSet<WorldTab *> m_unseen;
+    // on a Mac, what the Dock icon does about text that arrives while another
+    // program is in use: badge, bounce (and badge), keepBouncing (and badge)
+    // or nothing
+    QString m_dockNotice;
+    QSet<WorldTab *> m_dockTabs;	// those the badge counts
     QStringList m_worlds;			// defined worlds, in definition order
     HelpWindow *m_help = nullptr;	// made when first asked for
     QMenu *m_connectMenu = nullptr;
