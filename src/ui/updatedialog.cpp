@@ -58,11 +58,13 @@ UpdateDialog::UpdateDialog(const Updates::Release &release, const Updates::Platf
     m_progress->setVisible(false);
 
     auto *buttons = new QDialogButtonBox;
-    m_install = buttons->addButton(platform.kind == Updates::Platform::MacImage
-                                       ? tr("&Download and Open") : tr("&Download and Install"),
-                                   QDialogButtonBox::ActionRole);
+    m_install = new QPushButton(platform.kind == Updates::Platform::MacImage
+                                    ? tr("&Download and Open") : tr("&Download and Install"), this);
     m_install->setObjectName(QStringLiteral("install"));
-    m_install->setVisible(platform.kind != Updates::Platform::Other);
+    if (platform.kind == Updates::Platform::Other)
+        m_install->hide();	// and not in the box: older Qt shows all that are in it
+    else
+        buttons->addButton(m_install, QDialogButtonBox::ActionRole);
     m_page = buttons->addButton(tr("&Release Page"), QDialogButtonBox::ActionRole);
     m_page->setObjectName(QStringLiteral("releasePage"));
     m_page->setToolTip(release.page.toString());

@@ -1151,12 +1151,10 @@ void TestCore::releasePlatforms()
     for (const char *os : {"ID=ubuntu\nVERSION_ID=\"25.10\"\n", "ID=debian\nVERSION_ID=\"11\"\n", "ID=arch\n", ""})
         QCOMPARE(linuxPlatform(os, QStringLiteral("x86_64")).kind, Platform::Other);
     QCOMPARE(linuxPlatform("ID=fedora\n", QStringLiteral("arm64")).kind, Platform::Other);
-    QCOMPARE(platform().kind == Platform::MacImage,
 #ifdef Q_OS_MACOS
-             true);
+    QCOMPARE(platform().kind, Platform::MacImage);
 #else
-             false);	// and the tests aren't installed
-    QCOMPARE(platform().kind, Platform::Other);
+    QCOMPARE(platform().kind, Platform::Other);	// the tests aren't installed
 #endif
 }
 
