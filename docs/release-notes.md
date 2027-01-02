@@ -1,6 +1,12 @@
 QtFugue is TinyFugue 5.0 beta 8's engine in a desktop window, with the same
 worlds, triggers, macros and `.tfrc`.
 
+**New in 0.5.8:**
+
+- **Mail**, a box to tick beside **Page**'s **To** box, leaves what you type as
+  mail (`page #mail`) for someone who isn't connected.
+- The **To** box says that it takes several names, with spaces between them.
+
 **New in 0.5.7:**
 
 - **OOC**, after Shout above the input box (Ctrl+7), sends what you type with a
