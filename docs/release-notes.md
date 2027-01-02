@@ -1,6 +1,10 @@
 QtFugue is TinyFugue 5.0 beta 8's engine in a desktop window, with the same
 worlds, triggers, macros and `.tfrc`.
 
+**New in 0.5.6:**
+
+- Click in the output and start typing: the letters now go to the input box.
+
 **New in 0.5.5:**
 
 - Windows and Mac: **Options › Dictionary › Download Dictionary...** gets a
