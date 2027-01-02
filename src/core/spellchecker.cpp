@@ -3,6 +3,7 @@
 
 #include "spellchecker.h"
 
+#include "dictionaryencoding.h"
 #include "links.h"
 
 #include <QCoreApplication>
@@ -12,8 +13,6 @@
 #include <QLocale>
 #include <QSaveFile>
 #include <QStandardPaths>
-#include <QStringDecoder>
-#include <QStringEncoder>
 #include <QTextBoundaryFinder>
 #include <QTextStream>
 
@@ -128,7 +127,7 @@ bool SpellChecker::load(const QString &language)
         emit dictionaryChanged();
         return false;
     }
-    m_encoding = Hunspell_get_dic_encoding(m_handle);
+    m_encoding = DictionaryEncoding::table(Hunspell_get_dic_encoding(m_handle));
     // the words added before
     QFile f(personalDictionaryPath());
     if (f.open(QIODevice::ReadOnly | QIODevice::Text)) {
@@ -149,27 +148,12 @@ bool SpellChecker::load(const QString &language)
 
 QByteArray SpellChecker::encode(const QString &s) const
 {
-    // dictionaries name their encoding as ISO8859-1, UTF-8, ...
-    QByteArray name = m_encoding.toUpper();
-    if (name.startsWith("ISO8859"))
-        name.insert(3, '-');
-    auto enc = QStringConverter::encodingForName(name.constData());
-    if (!enc || *enc == QStringConverter::Utf8)
-        return s.toUtf8();
-    QStringEncoder e(*enc);
-    return e.encode(s);
+    return DictionaryEncoding::encode(s, m_encoding);
 }
 
 QString SpellChecker::decode(const char *s) const
 {
-    QByteArray name = m_encoding.toUpper();
-    if (name.startsWith("ISO8859"))
-        name.insert(3, '-');
-    auto enc = QStringConverter::encodingForName(name.constData());
-    if (!enc || *enc == QStringConverter::Utf8)
-        return QString::fromUtf8(s);
-    QStringDecoder d(*enc);
-    return d.decode(QByteArray(s));
+    return DictionaryEncoding::decode(QByteArray(s), m_encoding);
 }
 
 bool SpellChecker::check(const QString &word) const

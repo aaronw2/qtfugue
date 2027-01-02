@@ -177,9 +177,12 @@ its own, so build QtKeychain from source against the installer's Qt
 then install it), and pass its folder after `--`, as above. `-Deploy`
 doesn't copy its DLL yet: copy `qt6keychain.dll` next to `qtfugue.exe`.
 
-Windows has no system-wide Hunspell dictionaries. Download them (see
-below) and put them in the `dictionaries` folder next to `qtfugue.exe`, or
-in `%APPDATA%\QtFugue\QtFugue\dictionaries`.
+Windows has no system-wide Hunspell dictionaries. **Options › Dictionary ›
+Download Dictionary...** gets one and starts using it. Or download the
+`.dic` and `.aff` file of a language yourself, from
+[LibreOffice's dictionaries](https://github.com/LibreOffice/dictionaries),
+and put both in the `dictionaries` folder next to `qtfugue.exe`, or in
+`%APPDATA%\QtFugue\QtFugue\dictionaries`.
 
 **MSYS2 (MinGW-w64)** should also work. Install
 `mingw-w64-ucrt-x86_64-{cmake,ninja,gcc,qt6-base,qt6-multimedia,zlib,hunspell}` and

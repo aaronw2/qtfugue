@@ -14,6 +14,7 @@
 #include "worldsdialog.h"
 #include "addworlddialog.h"
 #include "macrosdialog.h"
+#include "core/dictionarydownload.h"
 #include "core/passwordstore.h"
 #include "core/paths.h"
 #include "core/spellchecker.h"
@@ -27,6 +28,7 @@
 #include <QApplication>
 #include <QCloseEvent>
 #include <QDir>
+#include <QEventLoop>
 #include <QFileDialog>
 #include <QFontDialog>
 #include <QInputDialog>
@@ -38,6 +40,7 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QPlainTextEdit>
+#include <QProgressDialog>
 #include <QStatusBar>
 #include <QTabBar>
 #include <QTabWidget>
@@ -468,6 +471,12 @@ void MainWindow::checkSpelling()
     WorldTab *tab = currentTab();
     if (!tab)
         return;
+    if (!m_spell->isReady() && DictionaryDownload::offered()) {
+        QMessageBox::warning(this, tr("Check Spelling"),
+                             tr("There is no spelling dictionary. To get one, choose "
+                                "Options › Dictionary › Download Dictionary."));
+        return;
+    }
     if (!m_spell->isReady()) {
         QMessageBox::warning(this, tr("Check Spelling"),
                              tr("There is no spelling dictionary. Install a Hunspell dictionary "
@@ -503,9 +512,10 @@ void MainWindow::rebuildDictionaryMenu()
     qDeleteAll(m_dictionaryMenu->findChildren<QActionGroup *>(Qt::FindDirectChildrenOnly));
     const QStringList languages = SpellChecker::availableLanguages();
     if (languages.isEmpty()) {
-        QAction *none = m_dictionaryMenu->addAction(tr("No dictionaries found (install a Hunspell dictionary)"));
+        QAction *none = m_dictionaryMenu->addAction(
+            DictionaryDownload::offered() ? tr("No dictionaries found")
+                                          : tr("No dictionaries found (install a Hunspell dictionary)"));
         none->setEnabled(false);
-        return;
     }
     auto *group = new QActionGroup(m_dictionaryMenu);
     group->setExclusive(true);
@@ -516,6 +526,12 @@ void MainWindow::rebuildDictionaryMenu()
         a->setChecked(m_spell->isReady() && l == m_spell->language());
         group->addAction(a);
         connect(a, &QAction::triggered, this, [this, l] { chooseDictionary(l); });
+    }
+    if (DictionaryDownload::offered()) {
+        m_dictionaryMenu->addSeparator();
+        QAction *download = m_dictionaryMenu->addAction(tr("&Download Dictionary..."));
+        download->setObjectName(QStringLiteral("downloadDictionary"));
+        connect(download, &QAction::triggered, this, &MainWindow::downloadDictionary);
     }
 }
 
@@ -532,6 +548,53 @@ void MainWindow::chooseDictionary(const QString &language)
         return;
     }
     AppSettings().setValue(QStringLiteral("spelling/language"), language);
+}
+
+void MainWindow::downloadDictionary()
+{
+    QStringList languages = DictionaryDownload::languages();
+    std::sort(languages.begin(), languages.end(), [](const QString &a, const QString &b) {
+        return dictionaryName(a).localeAwareCompare(dictionaryName(b)) < 0;
+    });
+    QStringList names;
+    for (const QString &l : std::as_const(languages))
+        names << dictionaryName(l);
+    // start at the system's language: fr_CA's is fr
+    const QString system = QLocale::system().name();
+    qsizetype current = languages.indexOf(system);
+    if (current < 0)
+        current = languages.indexOf(system.section(QLatin1Char('_'), 0, 0));
+    if (current < 0)
+        current = languages.indexOf(QStringLiteral("en_US"));
+    bool ok = false;
+    const QString name = QInputDialog::getItem(this, tr("Download Dictionary"),
+                                               tr("Dictionary to download from LibreOffice's collection:"),
+                                               names, int(current), false, &ok);
+    if (!ok)
+        return;
+    const QString language = languages.at(names.indexOf(name));
+
+    DictionaryDownload download;
+    {
+        QProgressDialog progress(tr("Downloading the %1 dictionary...").arg(name), tr("Cancel"), 0, 0, this);
+        progress.setWindowTitle(tr("Download Dictionary"));
+        progress.setWindowModality(Qt::WindowModal);
+        progress.setMinimumDuration(400);
+        QEventLoop loop;
+        connect(&download, &DictionaryDownload::finished, &loop, &QEventLoop::quit);
+        connect(&progress, &QProgressDialog::canceled, &loop, &QEventLoop::quit);
+        download.start(language);
+        progress.setValue(0);
+        loop.exec();
+        if (progress.wasCanceled())
+            return;
+    }
+    if (!download.errorString().isEmpty()) {
+        QMessageBox::warning(this, tr("Download Dictionary"),
+                             tr("Couldn't download the %1 dictionary.\n\n%2").arg(name, download.errorString()));
+        return;
+    }
+    chooseDictionary(language);
 }
 
 void MainWindow::runCommand(const QString &command)

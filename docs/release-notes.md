@@ -30,8 +30,8 @@ worlds, triggers, macros and `.tfrc`.
 it installs QtFugue for you alone or for everyone. Or unzip all of the
 `windows-x64.zip` file into a folder, and start `qtfugue.exe` there. The
 program isn't signed, so Windows may warn about it the first time: choose
-*More info*, then *Run anyway*. Spell checking needs a dictionary; the README
-says where to get one. The password manager isn't in this build.
+*More info*, then *Run anyway*. Spell checking needs a dictionary:
+**Options › Dictionary › Download Dictionary...** gets one. The password manager isn't in this build.
 
 **Linux (64-bit):** there are packages for Debian 12 and 13, Ubuntu 24.04
 and 26.04, openSUSE Tumbleweed, Fedora and Arch Linux below. Download the `.deb`
@@ -54,7 +54,8 @@ M-series chip, or `macos-intel.dmg`, open it and drag QtFugue to Applications.
 GitHub builds and tests it on Macs, but nobody has used it on one yet: please
 report what doesn't work. It isn't signed by Apple, so the first time macOS
 refuses to open it: choose **System Settings › Privacy & Security**, then **Open
-Anyway**. Spell checking needs a dictionary. The password manager isn't in this
+Anyway**. Spell checking needs a dictionary: **Options › Dictionary › Download
+Dictionary...** gets one. The password manager isn't in this
 build.
 
 How to use it: [docs/help.md](https://github.com/aaronw2/qtfugue/blob/main/docs/help.md).

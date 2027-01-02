@@ -55,6 +55,6 @@ private:
 
     Hunhandle *m_handle = nullptr;
     QString m_language;
-    QByteArray m_encoding;	// the dictionary's
+    const char16_t *m_encoding = nullptr;	// the dictionary's: see DictionaryEncoding
     QSet<QString> m_ignored;
 };

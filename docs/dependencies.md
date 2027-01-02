@@ -77,7 +77,7 @@ or **MSYS2**.
 | vcpkg (optional) | `git clone https://github.com/microsoft/vcpkg C:\vcpkg`, then `C:\vcpkg\bootstrap-vcpkg.bat` and `setx VCPKG_ROOT C:\vcpkg` | Builds zlib and Hunspell from `vcpkg.json` the first time you configure. Without it, QtFugue builds with no compression or spell checking. |
 | Inno Setup 6.3 or later (optional) | `winget install JRSoftware.InnoSetup`, or <https://jrsoftware.org/isdl.php> | Makes the setup program: `build.ps1 -Installer`. |
 | QtKeychain (optional) | <https://github.com/frankosterfeld/qtkeychain> | Build from source against the installer's Qt: `cmake -DBUILD_WITH_QT6=ON -DCMAKE_PREFIX_PATH=C:\Qt\<version>\msvc2022_64`, then install it. vcpkg's QtKeychain brings a second Qt, so don't use it. Pass its folder to the build after `--`. |
-| Hunspell dictionaries (optional) | <https://github.com/LibreOffice/dictionaries> or <https://github.com/wooorm/dictionaries> | Windows has none of its own. Put the `.dic` and `.aff` files in a `dictionaries` folder next to `qtfugue.exe`, or pass `-Dictionaries DIR` to `build.ps1 -Deploy`. |
+| Hunspell dictionaries (optional) | <https://github.com/LibreOffice/dictionaries> or <https://github.com/wooorm/dictionaries> | Windows has none of its own. **Options › Dictionary › Download Dictionary...** gets one. Or put the `.dic` and `.aff` files in a `dictionaries` folder next to `qtfugue.exe`, or pass `-Dictionaries DIR` to `build.ps1 -Deploy`. |
 | Git (to get vcpkg, or the source) | <https://git-scm.com/download/win> or `winget install Git.Git` | |
 
 Build from PowerShell in the source folder:
@@ -121,7 +121,7 @@ in its Qt tools package).
 | Qt 6 | `brew install qt` | Or use the Qt online installer (<https://www.qt.io/download-qt-installer-oss>) and run `./build.sh --qt ~/Qt/<version>/macos`. |
 | Hunspell (optional) | `brew install hunspell` | |
 | QtKeychain (optional) | `brew install qtkeychain` | Uses the macOS Keychain. |
-| Dictionaries (optional) | <https://github.com/LibreOffice/dictionaries> or <https://github.com/wooorm/dictionaries> | Put the `.dic` and `.aff` files in `~/Library/Spelling`, or have `build.sh --deploy --dictionaries DIR` put them in the app. |
+| Dictionaries (optional) | <https://github.com/LibreOffice/dictionaries> or <https://github.com/wooorm/dictionaries> | **Options › Dictionary › Download Dictionary...** gets one. Or put the `.dic` and `.aff` files in `~/Library/Spelling`, or have `build.sh --deploy --dictionaries DIR` put them in the app. |
 
 zlib comes with macOS.
 

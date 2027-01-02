@@ -54,6 +54,8 @@ private slots:
     void historyBackForward();
     void spellingWords();
     void spellChecker();
+    void spellingEncodings_data();
+    void spellingEncodings();
     void tfRegex_data();
     void tfRegex();
     void tfRegexOffsets();
@@ -1089,6 +1091,51 @@ static void writeDictionary(const QString &dir, const QString &lang, const QStri
     QFile dic(dir + QLatin1Char('/') + lang + QStringLiteral(".dic"));
     QVERIFY(dic.open(QIODevice::WriteOnly));
     dic.write(QByteArray::number(words.size()) + '\n' + words.join(QLatin1Char('\n')).toUtf8() + '\n');
+}
+
+// Dictionaries in the older 8-bit encodings: known words with accents are
+// right, and suggestions come back readable.
+void TestCore::spellingEncodings_data()
+{
+    QTest::addColumn<QByteArray>("encoding");
+    QTest::addColumn<QByteArray>("bytes");
+    QTest::addColumn<QString>("word");
+    QTest::addColumn<QString>("wrong");
+    QTest::newRow("German") << QByteArray("ISO8859-1") << QByteArray("sch\xf6n") << QStringLiteral("schön") << QStringLiteral("schönn");
+    QTest::newRow("Polish") << QByteArray("ISO8859-2") << QByteArray("\xbf\xf3\xb3ty") << QStringLiteral("żółty") << QStringLiteral("żółtyy");
+    QTest::newRow("Greek") << QByteArray("ISO8859-7") << QByteArray("\xeb\xdd\xee\xe7") << QStringLiteral("λέξη") << QStringLiteral("λέξηη");
+    QTest::newRow("Estonian") << QByteArray("ISO8859-15") << QByteArray("\xb8" "anr") << QStringLiteral("žanr") << QStringLiteral("žanrr");
+    QTest::newRow("Russian") << QByteArray("KOI8-R") << QByteArray("\xd3\xcc\xcf\xd7\xcf") << QStringLiteral("слово") << QStringLiteral("словоо");
+    QTest::newRow("Bulgarian") << QByteArray("microsoft-cp1251") << QByteArray("\xe4\xf3\xec\xe0") << QStringLiteral("дума") << QStringLiteral("думаа");
+}
+
+void TestCore::spellingEncodings()
+{
+    if (!SpellChecker::builtIn())
+        QSKIP("built without Hunspell");
+    QFETCH(QByteArray, encoding);
+    QFETCH(QByteArray, bytes);
+    QFETCH(QString, word);
+    QFETCH(QString, wrong);
+    QTemporaryDir dir;
+    QFile aff(dir.path() + QStringLiteral("/tt_TT.aff"));
+    QVERIFY(aff.open(QIODevice::WriteOnly));
+    aff.write("SET " + encoding + '\n');
+    aff.close();
+    QFile dic(dir.path() + QStringLiteral("/tt_TT.dic"));
+    QVERIFY(dic.open(QIODevice::WriteOnly));
+    dic.write("1\n" + bytes + '\n');
+    dic.close();
+    qputenv("DICPATH", QFile::encodeName(dir.path()));
+    SpellChecker spell;
+    const bool loaded = spell.load(QStringLiteral("tt_TT"));
+    qunsetenv("DICPATH");
+    QVERIFY(loaded);
+    QCOMPARE(spell.language(), QStringLiteral("tt_TT"));
+    QVERIFY(spell.check(word));
+    QVERIFY(!spell.check(wrong));
+    QVERIFY(!spell.check(QStringLiteral("日本")));	// not in any of them
+    QVERIFY(spell.suggest(wrong).contains(word));
 }
 
 void TestCore::spellChecker()

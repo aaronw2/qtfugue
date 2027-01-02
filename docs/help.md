@@ -596,8 +596,10 @@ Hunspell dictionary; it appears in the menu without restarting QtFugue:
 
 - **Linux:** install a package such as `hunspell-en-us` (Debian, Ubuntu),
   `hunspell-en-US` (Fedora) or `myspell-en_US` (openSUSE).
-- **Windows and macOS:** download a `.dic` and `.aff` file, for example
-  from [LibreOffice's dictionaries](https://github.com/LibreOffice/dictionaries),
+- **Windows and macOS:** choose **Options › Dictionary › Download
+  Dictionary...** and pick a language. QtFugue gets it from LibreOffice's
+  collection and starts using it. For one that isn't listed, download its
+  `.dic` and `.aff` file yourself, for example from [LibreOffice's dictionaries](https://github.com/LibreOffice/dictionaries),
   and put both in the `dictionaries` folder of QtFugue's
   [data folder](#where-qtfugue-keeps-things).
 

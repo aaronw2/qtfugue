@@ -10,6 +10,7 @@
 #include "core/paths.h"
 #include "engine/engine.h"
 #include "core/scrollback.h"
+#include "core/dictionarydownload.h"
 #include "core/spellchecker.h"
 #include "ui/buttonsdialog.h"
 #include "ui/helpwindow.h"
@@ -39,6 +40,8 @@
 #include <QSpinBox>
 #include <QAction>
 #include <QComboBox>
+#include <QInputDialog>
+#include <QTcpSocket>
 #include <QMenu>
 #include <QTextLayout>
 #include <QDir>
@@ -86,6 +89,7 @@ private slots:
     void links();
     void commandHistory();
     void spelling();
+    void downloadDictionary();
     void sendUtf8();
     void hoverText();
     void sounds();
@@ -725,6 +729,80 @@ void TestGui::spelling()
     QVERIFY(marked(tab).isEmpty());
     QCOMPARE(AppSettings().value(QStringLiteral("spelling/language")).toString(), QStringLiteral("uu_UU"));
     qunsetenv("DICPATH");
+}
+
+// Options › Dictionary › Download Dictionary, from a web server of ours: one
+// that has the files, then one that doesn't.
+void TestGui::downloadDictionary()
+{
+    if (!SpellChecker::builtIn())
+        QSKIP("built without Hunspell");
+    QDir(DictionaryDownload::directory()).removeRecursively();
+    QVERIFY(DictionaryDownload::languages().contains(QStringLiteral("en_US")));
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    bool missing = false;
+    QStringList asked;
+    connect(&server, &QTcpServer::newConnection, &server, [&] {
+        QTcpSocket *s = server.nextPendingConnection();
+        connect(s, &QTcpSocket::readyRead, s, [&, s] {
+            const QByteArray path = s->readAll().split(' ').value(1);
+            asked << QString::fromLatin1(path);
+            const QByteArray body = path.endsWith(".aff") ? "SET UTF-8\n" : "1\nzyzzyva\n";
+            s->write((missing ? "HTTP/1.1 404 Not Found" : "HTTP/1.1 200 OK")
+                     + QByteArray("\r\nConnection: close\r\nContent-Length: ") + QByteArray::number(body.size())
+                     + "\r\n\r\n" + body);
+            s->disconnectFromHost();
+        });
+    });
+    DictionaryDownload::setSource(QUrl(QStringLiteral("http://127.0.0.1:%1/").arg(server.serverPort())));
+
+    Engine engine;	// not started: only the window is tested
+    MainWindow window(&engine);
+    window.show();
+    auto download = [&](const QString &code) {
+        QTimer::singleShot(0, &window, [&window, code] {
+            auto *dlg = window.findChild<QInputDialog *>();
+            QVERIFY(dlg);
+            const QStringList names = dlg->comboBoxItems().filter(QStringLiteral(" - ") + code);
+            QCOMPARE(names.size(), 1);
+            dlg->setTextValue(names.first());
+            dlg->accept();
+        });
+        auto *action = window.findChild<QAction *>(QStringLiteral("downloadDictionary"));
+        QVERIFY(action);
+        action->trigger();
+    };
+
+    // downloaded, in use and remembered
+    download(QStringLiteral("de_DE"));
+    QCOMPARE(asked, (QStringList{QStringLiteral("/de/de_DE_frami.aff"), QStringLiteral("/de/de_DE_frami.dic")}));
+    QVERIFY(QFile::exists(DictionaryDownload::directory() + QStringLiteral("/de_DE.dic")));
+    QCOMPARE(AppSettings().value(QStringLiteral("spelling/language")).toString(), QStringLiteral("de_DE"));
+    SpellChecker spell;
+    QVERIFY(spell.load(QStringLiteral("de_DE")));
+    QVERIFY(spell.check(QStringLiteral("zyzzyva")));
+    QVERIFY(!spell.check(QStringLiteral("zyzyva")));
+
+    // not there: it says so, and leaves things as they were
+    missing = true;
+    bool warned = false;
+    QTimer closer;
+    connect(&closer, &QTimer::timeout, &window, [&] {
+        if (auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget())) {
+            warned = true;
+            box->accept();
+        }
+    });
+    closer.start(20);
+    download(QStringLiteral("it_IT"));
+    QVERIFY(warned);
+    QVERIFY(!QFile::exists(DictionaryDownload::directory() + QStringLiteral("/it_IT.aff")));
+    QCOMPARE(AppSettings().value(QStringLiteral("spelling/language")).toString(), QStringLiteral("de_DE"));
+
+    DictionaryDownload::setSource(QUrl());
+    QDir(DictionaryDownload::directory()).removeRecursively();
+    AppSettings().remove(QStringLiteral("spelling/language"));
 }
 
 // Options › Worlds: the .tfrc's worlds edited in place, a new one kept in

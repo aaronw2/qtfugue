@@ -79,6 +79,8 @@ qt_add_library(qtfugue_app STATIC
     src/core/certificatecheck.cpp src/core/certificatecheck.h
     src/core/commandbutton.cpp src/core/commandbutton.h
     src/core/commandmacro.cpp src/core/commandmacro.h
+    src/core/dictionaryencoding.cpp src/core/dictionaryencoding.h
+    src/core/dictionarydownload.cpp src/core/dictionarydownload.h
     src/core/highlightrule.cpp src/core/highlightrule.h
     src/core/inputformat.cpp src/core/inputformat.h
     src/core/inputhistory.cpp src/core/inputhistory.h

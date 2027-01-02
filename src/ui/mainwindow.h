@@ -101,6 +101,7 @@ private:
     void checkSpelling();	// the current tab's input box, word by word
     void rebuildDictionaryMenu();
     void chooseDictionary(const QString &language);
+    void downloadDictionary();	// asks which
     void rebuildThemeMenu();
     void chooseTheme(const QString &id);
     // worlds: QtFugue's own defined in tf, and what tf can't hold (whether
