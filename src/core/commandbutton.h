@@ -13,10 +13,11 @@ struct CommandButton {
     QString label;
     QString command;	// one command per line
     QString key{};	// that presses it, as QKeySequence's PortableText
+    QString world{};	// empty: in every world's tab
 
     bool operator==(const CommandButton &o) const 
     {
-        return label == o.label && command == o.command && key == o.key;
+        return label == o.label && command == o.command && key == o.key && world == o.world;
     }
 };
 

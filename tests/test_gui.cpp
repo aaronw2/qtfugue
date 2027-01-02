@@ -25,6 +25,7 @@
 #include "ui/searchbar.h"
 #include "ui/tfstyle.h"
 #include "ui/soundplayer.h"
+#include "ui/worldcombo.h"
 #include "ui/worldtab.h"
 #include "ui/addworlddialog.h"
 #include "ui/worldsdialog.h"
@@ -107,6 +108,7 @@ private slots:
     void whisperAndPage();
     void themes();
     void hotKeys();
+    void worldButtons();
 
 public slots:
     void openedUrl(const QUrl &url) { m_opened << url; }
@@ -1836,7 +1838,7 @@ void TestGui::hotKeys()
     QList<CommandButton> buttons{{QStringLiteral("wa"), QStringLiteral("wa")},
                                  {QStringLiteral("north"), QStringLiteral("go north")}};
     {
-        ButtonsDialog dlg(buttons, used);
+        ButtonsDialog dlg(buttons, used, {QStringLiteral("alpha")});
         dlg.show();
         auto *table = dlg.findChild<QTableWidget *>();
         auto *key = dlg.findChild<HotKeyEdit *>(QStringLiteral("key"));
@@ -1946,6 +1948,135 @@ void TestGui::hotKeys()
     AppSettings s;
     s.remove(QStringLiteral("buttons"));
     s.remove(QStringLiteral("macros"));
+}
+
+// Buttons and macros for one world: seen in its tab only, where their keys go
+// before those of the ones for all worlds.
+void TestGui::worldButtons()
+{
+    // in the dialog: a key may be used again for another world
+    {
+        ButtonsDialog dlg({{"all", "all", "F5"}, {"one", "one", "F5", "alpha"}, {"two", "two", "F5", "beta"}},
+                          {}, {QStringLiteral("default"), QStringLiteral("alpha"), QStringLiteral("beta")});
+        dlg.show();
+        auto *table = dlg.findChild<QTableWidget *>();
+        auto *world = dlg.findChild<WorldCombo *>(QStringLiteral("world"));
+        auto *why = dlg.findChild<QLabel *>(QStringLiteral("problem"));
+        QVERIFY(!world->isEnabled());	// no button selected
+        QCOMPARE(world->count(), 3);	// all worlds, alpha, beta
+        table->setCurrentCell(1, 0);
+        QCOMPARE(world->world(), QStringLiteral("alpha"));
+        QVERIFY2(why->text().isEmpty(), qPrintable(why->text()));
+        world->setWorld(QStringLiteral("BETA"));
+        QVERIFY(why->text().contains(QStringLiteral("the button two")));
+        world->setWorld(QString());
+        QVERIFY(why->text().contains(QStringLiteral("the button all")));
+        QVERIFY(dlg.buttons().at(1).world.isEmpty());
+        world->setEditText(QStringLiteral("gamma"));	// one not defined yet
+        QVERIFY(why->text().isEmpty());
+        QCOMPARE(dlg.buttons().at(1).world, QStringLiteral("gamma"));
+        QCOMPARE(dlg.buttons().at(2).world, QStringLiteral("beta"));
+        table->setCurrentCell(2, 0);	// and the picker follows
+        QCOMPARE(world->world(), QStringLiteral("beta"));
+        const QString shot = qEnvironmentVariable("QTFUGUE_SCREENSHOT");
+        if (!shot.isEmpty())
+            QVERIFY(dlg.grab().save(QString(shot).replace(QLatin1String(".png"), QLatin1String("-world-buttons.png"))));
+    }
+
+    CommandMacro walk, other;
+    walk.name = other.name = QStringLiteral("walk");	// the same name, in two worlds
+    walk.commands = other.commands = QStringLiteral("look");
+    walk.onButtonBar = true;
+    walk.world = QStringLiteral("Alpha");	// case doesn't matter
+    walk.key = QStringLiteral("F6");
+    other.world = QStringLiteral("beta");
+    QVERIFY(CommandMacros::problem({walk, other}, 0).isEmpty());
+    CommandMacro everywhere = other;
+    everywhere.world.clear();
+    QVERIFY(!CommandMacros::problem({walk, everywhere}, 0).isEmpty());
+    {
+        MacrosDialog dlg({walk, other}, std::make_unique<TfStyle>().get(), {}, {QStringLiteral("beta")});
+        QCOMPARE(dlg.findChild<WorldCombo *>(QStringLiteral("world"))->world(), QStringLiteral("Alpha"));
+        QCOMPARE(dlg.macros().at(0), walk);
+    }
+    {
+        AppSettings s;
+        const QList<CommandButton> buttons{{"all", "all", "F5"}, {"one", "one", "F5", "alpha"}};
+        CommandButtons::save(s, buttons);
+        QVERIFY(CommandButtons::load(s) == buttons);
+        CommandMacros::save(s, {walk, other});
+        QVERIFY(CommandMacros::load(s) == (QList<CommandMacro>{walk, other}));
+    }
+    {
+        Engine engine;	// not started: lines come from the signal
+        MainWindow window(&engine);
+        window.show();
+        window.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        StyledLine line;
+        line.text = "hello";
+        emit engine.lineReceived(QStringLiteral("alpha"), line);
+        emit engine.lineReceived(QStringLiteral("beta"), line);
+        auto *tabs = window.findChild<QTabWidget *>();
+        auto show = [&](const QString &world) {
+            for (int i = 0; i < tabs->count(); ++i)
+                if (qobject_cast<WorldTab *>(tabs->widget(i))->world() == world)
+                    tabs->setCurrentIndex(i);
+            return qobject_cast<WorldTab *>(tabs->currentWidget())->world() == world;
+        };
+        auto *all = window.findChild<QAction *>(QStringLiteral("button:all"));
+        auto *one = window.findChild<QAction *>(QStringLiteral("button:one"));
+        QAction *walks[2] = {};	// alpha's, beta's
+        const auto macros = window.findChildren<QAction *>(QStringLiteral("macro:walk"));
+        QCOMPARE(macros.size(), 2);
+        std::copy(macros.begin(), macros.end(), walks);
+        int alls = 0, ones = 0, runs = 0;
+        connect(all, &QAction::triggered, this, [&] { ++alls; });
+        connect(one, &QAction::triggered, this, [&] { ++ones; });
+        connect(walks[0], &QAction::triggered, this, [&] { ++runs; });
+        auto press = [&](Qt::Key k) {
+            QTest::keyClick(qobject_cast<WorldTab *>(tabs->currentWidget())->input(), k);
+        };
+
+        QVERIFY(show(QString()));	// tf's own tab
+        QVERIFY(all->isVisible() && !one->isVisible() && !walks[0]->isVisible() && !walks[1]->isVisible());
+        QVERIFY(show(QStringLiteral("alpha")));
+        QVERIFY(all->isVisible() && one->isVisible() && walks[0]->isVisible() && !walks[1]->isVisible());
+        QVERIFY(one->toolTip().contains(QLatin1String("F5")) && !all->toolTip().contains(QLatin1String("F5")));
+        press(Qt::Key_F5);	// its own button's
+        press(Qt::Key_F6);
+        QCOMPARE(ones, 1);
+        QCOMPARE(alls, 0);
+        QCOMPARE(runs, 1);
+        QVERIFY(walks[0]->isChecked());	// running there
+        QVERIFY(show(QStringLiteral("beta")));
+        QVERIFY(all->isVisible() && !one->isVisible() && !walks[0]->isVisible() && walks[1]->isVisible());
+        QVERIFY(!walks[1]->isChecked());
+        press(Qt::Key_F5);
+        press(Qt::Key_F6);	// nobody's here
+        QCOMPARE(ones, 1);
+        QCOMPARE(alls, 1);
+        QCOMPARE(runs, 1);
+        QVERIFY(show(QStringLiteral("alpha")));
+        press(Qt::Key_F5);
+        QCOMPARE(ones, 2);
+        // and the bar itself has them
+        auto *bar = window.findChild<QToolBar *>(QStringLiteral("commandButtons"));
+        QTRY_VERIFY(bar->widgetForAction(one)->isVisible() && bar->widgetForAction(walks[0])->isVisible());
+        QVERIFY(bar->widgetForAction(one)->geometry().right() < bar->widgetForAction(walks[0])->geometry().left());
+        QVERIFY(show(QStringLiteral("beta")));
+        QTRY_VERIFY(!bar->widgetForAction(one)->isVisible() && !bar->widgetForAction(walks[0])->isVisible());
+        QVERIFY(bar->widgetForAction(all)->isVisible());
+        QVERIFY(show(QStringLiteral("alpha")));
+        QTRY_VERIFY(bar->widgetForAction(one)->isVisible());
+        const QString shot = qEnvironmentVariable("QTFUGUE_SCREENSHOT");
+        if (!shot.isEmpty())
+            QVERIFY(window.grab().save(QString(shot).replace(QLatin1String(".png"), QLatin1String("-world-tab.png"))));
+    }
+    AppSettings s;
+    s.remove(QStringLiteral("buttons"));
+    s.remove(QStringLiteral("macros"));
+    s.remove(QStringLiteral("session"));
 }
 
 void TestGui::tfrcEditor()

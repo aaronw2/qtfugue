@@ -532,6 +532,12 @@ button** and press the key, such as F5, Ctrl+G or Ctrl+Shift+L. The cross
 in the field removes it. The key works from the input box, also while the
 bar is hidden, and is shown when you rest the mouse on the button.
 
+**To keep a button for one world**, select its row and choose the **World** it
+is for. It then shows only in that world's tab. The others are for all worlds.
+
+Buttons for different worlds can have the same key. If one for all worlds has
+that key too, the world's own button goes first in its tab.
+
 The number pad's digits and signs can be keys too, with Num Lock on: `8`
 for `north`, say. They then no longer type, but the digits above the
 letters do. Keys that type, and keys QtFugue already uses, are refused.
@@ -572,6 +578,7 @@ Choose **Options › Macros...** and click **Add**:
 | Regular expressions | Treats each stop word as a [regular expression](scripting.md#patterns) |
 | Show with the command buttons | Puts it on the button bar too |
 | Key | Runs it, or stops it. As for [command buttons](#command-buttons) |
+| World | All worlds, or one: then it shows only in that world's tab. Macros for different worlds can have the same name and key |
 
 **To run one**, choose it from the **Macros** menu or click its button. It
 runs in the current tab's world and stays with that world if you change

@@ -5,6 +5,7 @@
 
 #include "colorbutton.h"
 #include "tfstyle.h"
+#include "worldcombo.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -132,12 +133,7 @@ HighlightDialog::HighlightDialog(const QList<HighlightRule> &rules, const QStrin
     m_bold = new QCheckBox(tr("&Bold"));
     m_bold->setObjectName(QStringLiteral("bold"));
     m_underline = new QCheckBox(tr("U&nderline"));
-    m_world = new QComboBox;
-    m_world->setEditable(true);
-    m_world->addItem(tr("All worlds"), QString());
-    for (const QString &w : worlds)
-        if (w.compare(QLatin1String("default"), Qt::CaseInsensitive) != 0)
-            m_world->addItem(w, w);
+    m_world = new WorldCombo(worlds);
     m_sound = new QComboBox;
     m_sound->setObjectName(QStringLiteral("sound"));
     m_sound->addItem(tr("None"), QString());
@@ -373,11 +369,7 @@ void HighlightDialog::loadEditor()
     m_playSound->setEnabled(m_play && !r.sound.isEmpty());
     m_priority->setValue(r.priority);
     m_inTfrc->setChecked(r.inTfrc);
-    const int w = r.world.isEmpty() ? 0 : m_world->findData(r.world, Qt::UserRole, Qt::MatchFixedString);
-    if (w >= 0)
-        m_world->setCurrentIndex(w);
-    else
-        m_world->setEditText(r.world);
+    m_world->setWorld(r.world);
     m_loading = false;
     refreshPreview();
 }
@@ -400,8 +392,7 @@ void HighlightDialog::editorChanged()
     m_playSound->setEnabled(m_play && !r.sound.isEmpty());
     r.priority = m_priority->value();
     r.inTfrc = m_inTfrc->isChecked();
-    const QString w = m_world->currentText().trimmed();
-    r.world = (w.isEmpty() || w == m_world->itemText(0)) ? QString() : w;
+    r.world = m_world->world();
     refreshItem(m_current);
     refreshPreview();
 }

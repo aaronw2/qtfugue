@@ -35,7 +35,8 @@ QStringList CommandMacro::stopWordList() const
 bool CommandMacro::operator==(const CommandMacro &o) const
 {
     return name == o.name && commands == o.commands && delay == o.delay
-           && stopWords == o.stopWords && regex == o.regex && onButtonBar == o.onButtonBar && key == o.key;
+           && stopWords == o.stopWords && regex == o.regex && onButtonBar == o.onButtonBar && key == o.key
+           && world == o.world;
 }
 
 QList<CommandMacro> CommandMacros::load(QSettings &s)
@@ -52,6 +53,7 @@ QList<CommandMacro> CommandMacros::load(QSettings &s)
         m.regex = s.value(QStringLiteral("regex"), false).toBool();
         m.onButtonBar = s.value(QStringLiteral("onButtonBar"), false).toBool();
         m.key = s.value(QStringLiteral("key")).toString();
+        m.world = s.value(QStringLiteral("world")).toString();
         if (!m.name.isEmpty())
             macros << m;
     }
@@ -74,6 +76,8 @@ void CommandMacros::save(QSettings &s, const QList<CommandMacro> &macros)
         s.setValue(QStringLiteral("onButtonBar"), m.onButtonBar);
         if (!m.key.isEmpty())
             s.setValue(QStringLiteral("key"), m.key);
+        if (!m.world.isEmpty())
+            s.setValue(QStringLiteral("world"), m.world);
     }
     s.endArray();
 }
@@ -83,8 +87,12 @@ QString CommandMacros::problem(const QList<CommandMacro> &macros, int index)
     const CommandMacro &m = macros.at(index);
     if (m.name.trimmed().isEmpty())
         return QObject::tr("The macro has no name.");
+    // two worlds' macros may have the same name: they are never seen together
+    auto together = [&m](const CommandMacro &o) {
+        return m.world.isEmpty() || o.world.isEmpty() || m.world.compare(o.world, Qt::CaseInsensitive) == 0;
+    };
     for (int i = 0; i < macros.size(); ++i)
-        if (i != index && macros.at(i).name.trimmed().compare(m.name.trimmed(), Qt::CaseInsensitive) == 0)
+        if (i != index && together(macros.at(i)) && macros.at(i).name.trimmed().compare(m.name.trimmed(), Qt::CaseInsensitive) == 0)
             return QObject::tr("Another macro is called %1.").arg(m.name.trimmed());
     if (m.commandList().isEmpty())
         return QObject::tr("The macro has no commands.");

@@ -11,6 +11,7 @@
 class ColorButton;
 class QCheckBox;
 class QComboBox;
+class WorldCombo;
 class QDialogButtonBox;
 class QLabel;
 class QLineEdit;
@@ -74,7 +75,7 @@ private:
     QComboBox *m_part;
     ColorButton *m_fg, *m_bg;
     QCheckBox *m_bold, *m_underline;
-    QComboBox *m_world;
+    WorldCombo *m_world;
     QComboBox *m_sound;
     QSpinBox *m_soundVolume;
     QPushButton *m_playSound;

@@ -45,7 +45,7 @@ void HotKeyEdit::keyPressEvent(QKeyEvent *event)
     setKeySequence(QKeySequence(got[0]));
 }
 
-QString HotKeyEdit::problem(const QKeySequence &key, const QList<Used> &used)
+QString HotKeyEdit::problem(const QKeySequence &key, const QList<Used> &used, const QString &world)
 {
     if (key.isEmpty())
         return QString();
@@ -60,7 +60,7 @@ QString HotKeyEdit::problem(const QKeySequence &key, const QList<Used> &used)
         return tr("%1 is for typing. Add Ctrl or Alt, or use a function key or the number pad.").arg(name);
 #endif
     for (const Used &u : used)
-        if (u.key == key)
+        if (u.key == key && (!u.ofWorld || u.world.compare(world, Qt::CaseInsensitive) == 0))
             return tr("%1 is already used for %2.").arg(name, u.by);
     return QString();
 }

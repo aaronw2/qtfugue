@@ -126,6 +126,7 @@ MainWindow::MainWindow(Engine *engine, QWidget *parent)
 
     connect(m_tabs, &QTabWidget::tabCloseRequested, this, &MainWindow::closeTab);
     connect(m_tabs, &QTabWidget::currentChanged, this, [this](int) {
+        showForWorld();	// its buttons and macros
         updateMacroActions();	// checked: the macro running in this tab's world
         if (WorldTab *tab = currentTab()) {
             m_engine->setForeground(tab->world());	// the status line's world
@@ -1074,8 +1075,8 @@ void MainWindow::editMacros()
 {
     QList<HotKeyEdit::Used> used = usedKeys();
     for (const CommandButton &b : std::as_const(m_buttons))
-        used.append({HotKeyEdit::fromSetting(b.key), tr("the button %1").arg(b.label)});
-    MacrosDialog dlg(m_macros, &m_style, used, this);
+        used.append({HotKeyEdit::fromSetting(b.key), tr("the button %1").arg(b.label), true, b.world});
+    MacrosDialog dlg(m_macros, &m_style, used, m_worlds, this);
     if (dlg.exec() != QDialog::Accepted)
         return;
     m_macros = dlg.macros();
@@ -1098,8 +1099,9 @@ void MainWindow::rebuildMacros()
         auto *a = new QAction(m.name, this);
         a->setCheckable(true);
         a->setObjectName(QStringLiteral("macro:") + m.name);
-        a->setToolTip(tr("Send one at a time: %1").arg(m.commandList().join(QStringLiteral("; "))));
-        setKey(a, m.key);
+        a->setData(tr("Send one at a time: %1").arg(m.commandList().join(QStringLiteral("; "))));	// the tip
+        a->setAutoRepeat(false);	// held down, its key runs it once
+        addAction(a);	// works with the button bar hidden; InputBox looks here too
         connect(a, &QAction::triggered, this, [this, i] { runMacro(i); });
         m_macroActions << a;
     }
@@ -1526,8 +1528,8 @@ void MainWindow::editButtons()
 {
     QList<HotKeyEdit::Used> used = usedKeys();
     for (const CommandMacro &m : std::as_const(m_macros))
-        used.append({HotKeyEdit::fromSetting(m.key), tr("the macro %1").arg(m.name)});
-    ButtonsDialog dlg(m_buttons, used, this);
+        used.append({HotKeyEdit::fromSetting(m.key), tr("the macro %1").arg(m.name), true, m.world});
+    ButtonsDialog dlg(m_buttons, used, m_worlds, this);
     if (dlg.exec() != QDialog::Accepted)
         return;
     m_buttons = dlg.buttons();
@@ -1547,34 +1549,57 @@ void MainWindow::rebuildButtonBar()
         a->setObjectName(QStringLiteral("button:") + b.label);
         m_buttonActions << a;
         m_buttonBar->addAction(a);
-        a->setToolTip(tr("Send: %1").arg(b.command));
-        setKey(a, b.key);
+        a->setData(tr("Send: %1").arg(b.command));	// the tip
+        a->setAutoRepeat(false);	// its key held down sends once
+        addAction(a);	// works with the button bar hidden; InputBox looks here too
         connect(a, &QAction::triggered, this, [this, b] { runButton(b); });
     }
-    bool macros = false;
-    for (int i = 0; i < m_macros.size(); ++i) {
-        if (!m_macros.at(i).onButtonBar)
-            continue;
-        if (!macros && !m_buttons.isEmpty())
-            m_buttonBar->addSeparator();
-        macros = true;
-        m_buttonBar->addAction(m_macroActions.at(i));
-    }
-    if (!m_buttons.isEmpty() || macros)
-        m_buttonBar->addSeparator();
+    m_macroSeparator = m_buttonBar->addSeparator();
+    for (int i = 0; i < m_macros.size(); ++i)
+        if (m_macros.at(i).onButtonBar)
+            m_buttonBar->addAction(m_macroActions.at(i));
+    m_editSeparator = m_buttonBar->addSeparator();
     QAction *edit = m_buttonBar->addAction(tr("Edit Buttons..."));
     connect(edit, &QAction::triggered, this, &MainWindow::editButtons);
+    showForWorld();
 }
 
-void MainWindow::setKey(QAction *action, const QString &key)
+void MainWindow::showForWorld()
 {
-    const QKeySequence k = HotKeyEdit::fromSetting(key);
-    if (k.isEmpty())
-        return;
-    action->setShortcut(k);
-    action->setAutoRepeat(false);	// held down, it sends once
-    action->setToolTip(tr("%1 (%2)").arg(action->toolTip(), k.toString(QKeySequence::NativeText)));
-    addAction(action);	// works with the button bar hidden; InputBox looks here too
+    const WorldTab *tab = currentTab();
+    const QString current = tab ? key(tab->world()) : QString();
+    struct Item {
+        QAction *action;
+        QKeySequence key;
+        QString world;
+        bool here;
+    };
+    QList<Item> items;
+    auto add = [&](QAction *a, const QString &k, const QString &world) {
+        items.append({a, HotKeyEdit::fromSetting(k), world, world.isEmpty() || key(world) == current});
+    };
+    for (int i = 0; i < m_buttonActions.size(); ++i)
+        add(m_buttonActions.at(i), m_buttons.at(i).key, m_buttons.at(i).world);
+    for (int i = 0; i < m_macroActions.size(); ++i)
+        add(m_macroActions.at(i), m_macros.at(i).key, m_macros.at(i).world);
+    QList<QKeySequence> own;	// keys of this world's
+    for (const Item &i : std::as_const(items))
+        if (i.here && !i.world.isEmpty() && !i.key.isEmpty())
+            own << i.key;
+    for (const Item &i : std::as_const(items)) {
+        const bool hasKey = i.here && !i.key.isEmpty() && (!i.world.isEmpty() || !own.contains(i.key));
+        i.action->setVisible(i.here);
+        i.action->setShortcut(hasKey ? i.key : QKeySequence());
+        const QString tip = i.action->data().toString();
+        i.action->setToolTip(hasKey ? tr("%1 (%2)").arg(tip, i.key.toString(QKeySequence::NativeText)) : tip);
+    }
+    const auto visible = [](const QAction *a) { return a->isVisible(); };
+    const bool buttons = std::any_of(m_buttonActions.cbegin(), m_buttonActions.cend(), visible);
+    bool macros = false;
+    for (int i = 0; i < m_macroActions.size(); ++i)
+        macros = macros || (m_macros.at(i).onButtonBar && m_macroActions.at(i)->isVisible());
+    m_macroSeparator->setVisible(buttons && macros);
+    m_editSeparator->setVisible(buttons || macros);
 }
 
 QList<HotKeyEdit::Used> MainWindow::usedKeys() const

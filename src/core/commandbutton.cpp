@@ -19,7 +19,8 @@ QList<CommandButton> CommandButtons::load(QSettings &s)
         s.setArrayIndex(i);
         CommandButton b{s.value(QStringLiteral("label")).toString(),
                         s.value(QStringLiteral("command")).toString(),
-                        s.value(QStringLiteral("key")).toString()};
+                        s.value(QStringLiteral("key")).toString(),
+                        s.value(QStringLiteral("world")).toString()};
         if (!b.label.isEmpty() && !b.command.isEmpty())
             buttons << b;
     }
@@ -37,6 +38,8 @@ void CommandButtons::save(QSettings &s, const QList<CommandButton> &buttons)
         s.setValue(QStringLiteral("command"), buttons.at(i).command);
         if (!buttons.at(i).key.isEmpty())
             s.setValue(QStringLiteral("key"), buttons.at(i).key);
+        if (!buttons.at(i).world.isEmpty())
+            s.setValue(QStringLiteral("world"), buttons.at(i).world);
     }
     s.endArray();
 }

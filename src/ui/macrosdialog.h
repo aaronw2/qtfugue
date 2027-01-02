@@ -15,6 +15,7 @@ class QListWidget;
 class QPlainTextEdit;
 class QPushButton;
 class TfStyle;
+class WorldCombo;
 
 // Command macros: a list, and an editor for the selected macro.
 class MacrosDialog : public QDialog {
@@ -22,7 +23,7 @@ class MacrosDialog : public QDialog {
 public:
     // used: keys the macros can't have
     MacrosDialog(const QList<CommandMacro> &macros, const TfStyle *style,
-                 const QList<HotKeyEdit::Used> &used, QWidget *parent = nullptr);
+                 const QList<HotKeyEdit::Used> &used, const QStringList &worlds, QWidget *parent = nullptr);
     QList<CommandMacro> macros() const { return m_macros; }
 
 private:
@@ -52,5 +53,6 @@ private:
     QCheckBox *m_regex;
     QCheckBox *m_onButtonBar;
     HotKeyEdit *m_key;
+    WorldCombo *m_world;
     QLabel *m_problem;
 };

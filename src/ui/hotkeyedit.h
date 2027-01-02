@@ -17,6 +17,10 @@ public:
     struct Used {
         QKeySequence key;
         QString by;
+        // a button's or macro's: only in the way of others for the same
+        // world, or all worlds (empty).  A world's own goes before those.
+        bool ofWorld = false;
+        QString world{};
     };
 
     explicit HotKeyEdit(QWidget *parent = nullptr);
@@ -28,8 +32,9 @@ public:
     }
     static QString toSetting(const QKeySequence &key) { return key.toString(QKeySequence::PortableText); }
     static bool isKeypadCharacter(QKeyCombination key);
-    // what keeps <key> from being used, or empty
-    static QString problem(const QKeySequence &key, const QList<Used> &used);
+    // what keeps <key> from being used for something of <world>, or empty
+    static QString problem(const QKeySequence &key, const QList<Used> &used,
+                           const QString &world = QString());
 
 protected:
     void keyPressEvent(QKeyEvent *event) override;

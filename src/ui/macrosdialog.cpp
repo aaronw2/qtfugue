@@ -4,6 +4,7 @@
 #include "macrosdialog.h"
 
 #include "tfstyle.h"
+#include "worldcombo.h"
 
 #include <QCheckBox>
 #include <QDialogButtonBox>
@@ -19,7 +20,8 @@
 #include <QVBoxLayout>
 
 MacrosDialog::MacrosDialog(const QList<CommandMacro> &macros, const TfStyle *style,
-                           const QList<HotKeyEdit::Used> &used, QWidget *parent)
+                           const QList<HotKeyEdit::Used> &used, const QStringList &worlds,
+                           QWidget *parent)
     : QDialog(parent), m_macros(macros), m_used(used)
 {
     setWindowTitle(tr("Macros"));
@@ -28,7 +30,8 @@ MacrosDialog::MacrosDialog(const QList<CommandMacro> &macros, const TfStyle *sty
         "A macro sends its commands to the world in the current tab one at a time, waiting "
         "between them, and stops early when one of its stop words shows up in that world's "
         "output (a friend's name, say). Run one from the Macros menu or the command buttons; "
-        "run it again, or choose Macros › Stop Macro, to stop it. Changes apply from a "
+        "run it again, or choose Macros › Stop Macro, to stop it. A macro for one world shows "
+        "only in that world's tab. Changes apply from a "
         "macro's next run."));
     intro->setWordWrap(true);
 
@@ -79,6 +82,8 @@ MacrosDialog::MacrosDialog(const QList<CommandMacro> &macros, const TfStyle *sty
     m_onButtonBar->setObjectName(QStringLiteral("onButtonBar"));
     m_key = new HotKeyEdit;
     m_key->setObjectName(QStringLiteral("key"));
+    m_world = new WorldCombo(worlds);
+    m_world->setObjectName(QStringLiteral("world"));
     m_problem = new QLabel;
     m_problem->setObjectName(QStringLiteral("problem"));
     m_problem->setWordWrap(true);
@@ -96,6 +101,7 @@ MacrosDialog::MacrosDialog(const QList<CommandMacro> &macros, const TfStyle *sty
     form->addRow(QString(), m_regex);
     form->addRow(QString(), m_onButtonBar);
     form->addRow(tr("&Key:"), m_key);
+    form->addRow(tr("W&orld:"), m_world);
     form->addRow(QString(), m_problem);
     m_editor = new QWidget;
     m_editor->setLayout(form);
@@ -128,6 +134,7 @@ MacrosDialog::MacrosDialog(const QList<CommandMacro> &macros, const TfStyle *sty
     connect(m_regex, &QCheckBox::toggled, this, &MacrosDialog::editorChanged);
     connect(m_onButtonBar, &QCheckBox::toggled, this, &MacrosDialog::editorChanged);
     connect(m_key, &QKeySequenceEdit::keySequenceChanged, this, &MacrosDialog::editorChanged);
+    connect(m_world, &QComboBox::editTextChanged, this, &MacrosDialog::editorChanged);
     connect(buttons, &QDialogButtonBox::accepted, this, [this] {
         if (checkAll())
             accept();
@@ -145,6 +152,8 @@ void MacrosDialog::refreshItem(int row)
 {
     const CommandMacro &m = m_macros.at(row);
     QString text = m.name.trimmed().isEmpty() ? tr("(new macro)") : m.name.trimmed();
+    if (!m.world.isEmpty())
+        text += QStringLiteral("   ") + tr("(%1)").arg(m.world);
     if (m.onButtonBar)
         text += QStringLiteral("   ") + tr("(command buttons)");
     m_list->item(row)->setText(text);
@@ -206,6 +215,7 @@ void MacrosDialog::loadEditor()
     m_regex->setChecked(m.regex);
     m_onButtonBar->setChecked(m.onButtonBar);
     m_key->setKeySequence(HotKeyEdit::fromSetting(m.key));
+    m_world->setWorld(m.world);
     m_loading = false;
     refreshProblem();
 }
@@ -222,6 +232,7 @@ void MacrosDialog::editorChanged()
     m.regex = m_regex->isChecked();
     m.onButtonBar = m_onButtonBar->isChecked();
     m.key = HotKeyEdit::toSetting(m_key->keySequence());
+    m.world = m_world->world();
     for (int i = 0; i < m_macros.size(); ++i)	// a name can clash with another's
         refreshItem(i);
     refreshProblem();
@@ -236,8 +247,8 @@ QString MacrosDialog::problem(int index) const
     for (int i = 0; i < m_macros.size(); ++i)
         if (i != index)
             used.append({HotKeyEdit::fromSetting(m_macros.at(i).key),
-                         tr("the macro %1").arg(m_macros.at(i).name.trimmed())});
-    return HotKeyEdit::problem(HotKeyEdit::fromSetting(m_macros.at(index).key), used);
+                         tr("the macro %1").arg(m_macros.at(i).name.trimmed()), true, m_macros.at(i).world});
+    return HotKeyEdit::problem(HotKeyEdit::fromSetting(m_macros.at(index).key), used, m_macros.at(index).world);
 }
 
 void MacrosDialog::refreshProblem()

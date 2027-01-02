@@ -3,7 +3,10 @@
 
 #include "buttonsdialog.h"
 
+#include "worldcombo.h"
+
 #include <QDialogButtonBox>
+#include <QFormLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
@@ -14,23 +17,25 @@
 #include <QVBoxLayout>
 
 namespace {
-enum Column { Label, Command, Key, Columns };
+enum Column { Label, Command, Key, World, Columns };
 constexpr int KeyRole = Qt::UserRole;	// the key, as settings hold it
+constexpr int WorldRole = Qt::UserRole;	// the world, empty for all
 } // namespace
 
 ButtonsDialog::ButtonsDialog(const QList<CommandButton> &buttons, const QList<HotKeyEdit::Used> &used,
-                             QWidget *parent)
+                             const QStringList &worlds, QWidget *parent)
     : QDialog(parent), m_used(used)
 {
     setWindowTitle(tr("Command Buttons"));
     auto *intro = new QLabel(tr("Each button sends its command to the world in the current "
                                 "tab, as if you typed it. Separate several commands with "
                                 "%; as in tf, or use a tf macro. A key presses its "
-                                "button, also when the buttons are hidden."));
+                                "button, also when the buttons are hidden. A button for one world "
+                                "shows only in that world's tab."));
     intro->setWordWrap(true);
 
     m_table = new QTableWidget(0, Columns);
-    m_table->setHorizontalHeaderLabels({tr("Label"), tr("Command"), tr("Key")});
+    m_table->setHorizontalHeaderLabels({tr("Label"), tr("Command"), tr("Key"), tr("World")});
     m_table->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
     m_table->horizontalHeader()->setSectionResizeMode(Command, QHeaderView::Stretch);
     m_table->verticalHeader()->setVisible(false);
@@ -51,11 +56,12 @@ ButtonsDialog::ButtonsDialog(const QList<CommandButton> &buttons, const QList<Ho
 
     m_key = new HotKeyEdit;
     m_key->setObjectName(QStringLiteral("key"));
-    auto *keyLabel = new QLabel(tr("&Key for the selected button:"));
-    keyLabel->setBuddy(m_key);
-    auto *keyRow = new QHBoxLayout;
-    keyRow->addWidget(keyLabel);
-    keyRow->addWidget(m_key, 1);
+    m_world = new WorldCombo(worlds);
+    m_world->setObjectName(QStringLiteral("world"));
+    auto *selected = new QFormLayout;
+    selected->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+    selected->addRow(tr("&Key for the selected button:"), m_key);
+    selected->addRow(tr("&World it is for:"), m_world);
     m_problem = new QLabel;
     m_problem->setObjectName(QStringLiteral("problem"));
     m_problem->setWordWrap(true);
@@ -65,7 +71,7 @@ ButtonsDialog::ButtonsDialog(const QList<CommandButton> &buttons, const QList<Ho
     layout->addWidget(intro);
     layout->addWidget(m_table, 1);
     layout->addLayout(row);
-    layout->addLayout(keyRow);
+    layout->addLayout(selected);
     layout->addWidget(m_problem);
     layout->addWidget(box);
 
@@ -86,13 +92,14 @@ ButtonsDialog::ButtonsDialog(const QList<CommandButton> &buttons, const QList<Ho
     connect(m_down, &QPushButton::clicked, this, [this] { move(1); });
     connect(m_table, &QTableWidget::currentCellChanged, this, &ButtonsDialog::updateButtons);
     connect(m_key, &QKeySequenceEdit::keySequenceChanged, this, &ButtonsDialog::keyChanged);
+    connect(m_world, &QComboBox::editTextChanged, this, &ButtonsDialog::worldChanged);
     connect(box, &QDialogButtonBox::accepted, this, [this] {
         if (checkAll())
             accept();
     });
     connect(box, &QDialogButtonBox::rejected, this, &QDialog::reject);
     updateButtons();
-    resize(560, 460);
+    resize(600, 480);
 }
 
 void ButtonsDialog::addRow(const CommandButton &b)
@@ -105,6 +112,10 @@ void ButtonsDialog::addRow(const CommandButton &b)
     key->setData(KeyRole, b.key);
     key->setFlags(key->flags() & ~Qt::ItemIsEditable);	// set below the table
     m_table->setItem(r, Key, key);
+    auto *world = new QTableWidgetItem(b.world.isEmpty() ? tr("All worlds") : b.world);
+    world->setData(WorldRole, b.world);
+    world->setFlags(world->flags() & ~Qt::ItemIsEditable);
+    m_table->setItem(r, World, world);
     updateButtons();
 }
 
@@ -131,6 +142,21 @@ void ButtonsDialog::updateButtons()
     m_key->setEnabled(r >= 0);
     const QSignalBlocker quiet(m_key);
     m_key->setKeySequence(key ? HotKeyEdit::fromSetting(key->data(KeyRole).toString()) : QKeySequence());
+    m_world->setEnabled(r >= 0);
+    const QSignalBlocker quietToo(m_world);
+    const QTableWidgetItem *world = r >= 0 ? m_table->item(r, World) : nullptr;
+    m_world->setWorld(world ? world->data(WorldRole).toString() : QString());
+    m_problem->setText(keyProblem(r));
+}
+
+void ButtonsDialog::worldChanged()
+{
+    const int r = m_table->currentRow();
+    if (r < 0)
+        return;
+    const QString world = m_world->world();
+    m_table->item(r, World)->setText(world.isEmpty() ? tr("All worlds") : world);
+    m_table->item(r, World)->setData(WorldRole, world);
     m_problem->setText(keyProblem(r));
 }
 
@@ -146,14 +172,15 @@ void ButtonsDialog::keyChanged(const QKeySequence &key)
 
 QString ButtonsDialog::keyProblem(int row) const
 {
-    if (row < 0 || !m_table->item(row, Key))
+    if (row < 0 || !m_table->item(row, World))
         return QString();
     auto key = [this](int r) { return HotKeyEdit::fromSetting(m_table->item(r, Key)->data(KeyRole).toString()); };
+    auto world = [this](int r) { return m_table->item(r, World)->data(WorldRole).toString(); };
     QList<HotKeyEdit::Used> used = m_used;
     for (int r = 0; r < m_table->rowCount(); ++r)
         if (r != row)
-            used.append({key(r), tr("the button %1").arg(m_table->item(r, Label)->text())});
-    return HotKeyEdit::problem(key(row), used);
+            used.append({key(r), tr("the button %1").arg(m_table->item(r, Label)->text()), true, world(r)});
+    return HotKeyEdit::problem(key(row), used, world(row));
 }
 
 bool ButtonsDialog::checkAll()
@@ -178,6 +205,7 @@ QList<CommandButton> ButtonsDialog::buttons() const
         b.label = m_table->item(r, 0) ? m_table->item(r, 0)->text().trimmed() : QString();
         b.command = m_table->item(r, 1) ? m_table->item(r, 1)->text().trimmed() : QString();
         b.key = m_table->item(r, Key)->data(KeyRole).toString();
+        b.world = m_table->item(r, World)->data(WorldRole).toString();
         if (b.command.isEmpty())
             continue;
         if (b.label.isEmpty())

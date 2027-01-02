@@ -86,7 +86,10 @@ private:
     void runButton(const CommandButton &button);
     // keys for buttons and macros: those QtFugue has a use for itself
     QList<HotKeyEdit::Used> usedKeys() const;
-    void setKey(QAction *action, const QString &key);
+    // Shows the buttons and macros for the current tab's world, and gives
+    // them their keys; a world's own button or macro has a key before one
+    // for all worlds.
+    void showForWorld();
     // macros: commands sent one at a time to a world, stopping at a stop word
     void editMacros();
     void rebuildMacros();	// the actions shared by the menu and the button bar
@@ -127,6 +130,8 @@ private:
     QList<CommandButton> m_buttons;
     QList<QAction *> m_buttonActions;	// one per button
     QToolBar *m_buttonBar = nullptr;
+    QAction *m_macroSeparator = nullptr;	// on the bar, before the macros
+    QAction *m_editSeparator = nullptr;	// and before Edit Buttons
     QList<CommandMacro> m_macros;
     QList<QAction *> m_macroActions;	// one per macro, checked while it runs
     QMenu *m_macroMenu = nullptr;
