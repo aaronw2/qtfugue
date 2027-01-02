@@ -4,6 +4,15 @@ worlds, triggers, macros and `.tfrc`.
 **To download it, click the word Assets below, at the end of these notes:** that
 opens the list of files. The notes say which one you need.
 
+**New in 0.6.2:**
+
+- You can run QtFugue twice at the same time: worlds, highlights, buttons,
+  macros and options you save in one are soon used in the other. If both change
+  the same list, QtFugue asks before replacing it. Open each world in only one
+  of them.
+- A new sound, `psst.ogg`, for whispers: choose it for a rule in **Options ›
+  Highlights...**. The help has the pattern to use.
+
 **New in 0.6.1:**
 
 - openSUSE Tumbleweed: the package of `tf`, the terminal program, uses OpenSSL,
