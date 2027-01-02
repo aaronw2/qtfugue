@@ -87,6 +87,7 @@ int main(int argc, char *argv[])
     window.show();
     engine.start(libDir, parser.isSet(fileOpt) || !config.isEmpty() ? config : QString(),
                  !parser.isSet(noConnectOpt));
+    window.followSettings();
     window.startUpdateChecks();
     return app.exec();
 }

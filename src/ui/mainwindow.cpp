@@ -34,6 +34,7 @@
 #include <QDir>
 #include <QEventLoop>
 #include <QFileDialog>
+#include <QFileSystemWatcher>
 #include <QFontDialog>
 #include <QInputDialog>
 #include <QKeySequence>
@@ -116,8 +117,9 @@ MainWindow::MainWindow(Engine *engine, QWidget *parent)
     applyStatusStyle();
     m_sound = new SoundPlayer(this);
     m_spell = new SpellChecker(this);
+    m_language = AppSettings().value(QStringLiteral("spelling/language")).toString();
     if (SpellChecker::builtIn())
-        m_spell->load(AppSettings().value(QStringLiteral("spelling/language")).toString());
+        m_spell->load(m_language);
 
     m_console = new WorldTab(QString(), &m_style, &m_formats, m_tabs);
     if (SpellChecker::builtIn())
@@ -327,7 +329,7 @@ void MainWindow::createMenus()
     utf8->setChecked(m_engine->utf8());
     connect(utf8, &QAction::toggled, this, [this](bool on) {
         m_engine->setUtf8(on);
-        AppSettings().setValue(QStringLiteral("text/utf8"), on);
+        saveSetting(QStringLiteral("text/utf8"), on);
     });
     QAction *hover = options->addAction(tr("Show Hover Te&xt"));
     hover->setObjectName(QStringLiteral("showHoverText"));
@@ -336,7 +338,7 @@ void MainWindow::createMenus()
     setHoverText(hover->isChecked());
     connect(hover, &QAction::toggled, this, [this](bool on) {
         setHoverText(on);
-        AppSettings().setValue(QStringLiteral("window/hoverText"), on);
+        saveSetting(QStringLiteral("window/hoverText"), on);
     });
     // sounds, when QtFugue was built with Qt Multimedia
     if (SoundPlayer::builtIn())
@@ -405,8 +407,8 @@ void MainWindow::createMenus()
     daily->setObjectName(QStringLiteral("checkDaily"));
     daily->setCheckable(true);
     daily->setChecked(AppSettings().value(QStringLiteral("updates/daily"), true).toBool());
-    connect(daily, &QAction::toggled, this, [](bool on) {
-        AppSettings().setValue(QStringLiteral("updates/daily"), on);
+    connect(daily, &QAction::toggled, this, [this](bool on) {
+        saveSetting(QStringLiteral("updates/daily"), on);
     });
     help->addSeparator();
     QAction *about = help->addAction(tr("&About QtFugue"));
@@ -534,6 +536,12 @@ void MainWindow::rebuildThemeMenu()
 void MainWindow::chooseTheme(const QString &id)
 {
     const Theme theme = Theme::find(id);	// read again: its file may have changed
+    showTheme(theme);
+    AppSettings().setValue(QStringLiteral("window/theme"), theme.id);
+}
+
+void MainWindow::showTheme(const Theme &theme)
+{
     m_style.setTheme(theme);
     theme.applyToApplication();
     m_console->applyTheme();
@@ -542,7 +550,6 @@ void MainWindow::chooseTheme(const QString &id)
         updateTabTitle(tab);
     }
     applyStatusStyle();
-    AppSettings().setValue(QStringLiteral("window/theme"), theme.id);
 }
 
 // ---- help ----
@@ -585,7 +592,7 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
 void MainWindow::setSpellCheckAsYouType(bool on)
 {
     m_spellAsYouType = on;
-    AppSettings().setValue(QStringLiteral("spelling/asYouType"), on);
+    saveSetting(QStringLiteral("spelling/asYouType"), on);
     m_console->setSpellCheckAsYouType(on);
     for (WorldTab *tab : std::as_const(m_worldTabs))
         tab->setSpellCheckAsYouType(on);
@@ -672,6 +679,7 @@ void MainWindow::chooseDictionary(const QString &language)
             m_spell->load(before);
         return;
     }
+    m_language = language;
     AppSettings().setValue(QStringLiteral("spelling/language"), language);
 }
 
@@ -1012,6 +1020,221 @@ void MainWindow::restoreSession()
         m_tabs->setCurrentWidget(tab);
 }
 
+// ---- settings another QtFugue saved ----
+
+void MainWindow::setTfrcPath(const QString &path, const QString &saveTo)
+{
+    m_tfrcPath = path;
+    m_tfrcSaveTo = saveTo;
+    m_tfrcKnown.load(path);
+}
+
+void MainWindow::tfrcSaved()
+{
+    m_tfrcKnown.load(m_tfrcPath);
+}
+
+bool MainWindow::mayReplace(bool same, const QString &dialog)
+{
+    if (same)
+        return true;
+    QMessageBox box(QMessageBox::Warning, dialog,
+                    tr("Another QtFugue changed these settings while this was open."),
+                    QMessageBox::NoButton, QApplication::activeWindow());
+    box.setInformativeText(tr("If you save yours, its changes are lost. To see them, go back, "
+                              "cancel, and open %1 again.").arg(dialog));
+    QAbstractButton *save = box.addButton(tr("&Save Mine"), QMessageBox::DestructiveRole);
+    save->setObjectName(QStringLiteral("saveMine"));
+    QPushButton *back = box.addButton(tr("&Go Back"), QMessageBox::RejectRole);
+    back->setObjectName(QStringLiteral("goBack"));
+    box.setDefaultButton(back);
+    box.setEscapeButton(back);
+    box.exec();
+    return box.clickedButton() == save;
+}
+
+bool MainWindow::sameOwnWorlds(QSettings &s) const
+{
+    const QList<WorldDef> saved = Worlds::load(s);
+    return Worlds::allOptions(s) == m_worldOptions
+        && std::equal(saved.begin(), saved.end(), m_ownWorlds.begin(), m_ownWorlds.end(),
+                      [](const WorldDef &a, const WorldDef &b) {
+                          return a.name == b.name && a.sameForTf(b) && a.sameCredentials(b);
+                      });
+}
+
+void MainWindow::saveSetting(const QString &name, const QVariant &value)
+{
+    if (!m_reloading)
+        AppSettings().setValue(name, value);
+}
+
+void MainWindow::followSettings()
+{
+    m_reloadTimer = new QTimer(this);
+    m_reloadTimer->setSingleShot(true);
+    m_reloadTimer->setInterval(300);	// several files may be saved together
+    connect(m_reloadTimer, &QTimer::timeout, this, &MainWindow::reloadSettings);
+    m_watcher = new QFileSystemWatcher(this);
+    auto changed = [this] { m_reloadTimer->start(); };
+    connect(m_watcher, &QFileSystemWatcher::directoryChanged, this, changed);
+    connect(m_watcher, &QFileSystemWatcher::fileChanged, this, changed);
+    QDir().mkpath(Paths::configDir());
+    reloadSettings();	// starts watching, and catches what changed since they were read
+}
+
+void MainWindow::reloadSettings()
+{
+    if (m_closing || m_engineDone)
+        return;
+    // A file that is replaced, as most are when saved, is no longer watched.
+    // The folder tells of a new one.
+    for (const QString &path : {Paths::configDir(), Paths::settingsFile(), m_tfrcPath})
+        if (QFileInfo::exists(path) && !m_watcher->files().contains(path)
+            && !m_watcher->directories().contains(path))
+            m_watcher->addPath(path);
+    // not under an open dialog or menu, which work with what there is now
+    if (QApplication::activeModalWidget() || QApplication::activePopupWidget()) {
+        m_reloadTimer->start(1000);
+        return;
+    }
+    m_reloadTimer->setInterval(300);
+    m_reloading = true;	// what follows saves nothing, or two copies could answer each other
+    AppSettings s;
+    auto check = [this](const char *action, bool on) {
+        if (auto *a = findChild<QAction *>(QLatin1String(action)))
+            a->setChecked(on);	// does the rest, if it wasn't
+    };
+    auto choose = [this](const char *menu, const QVariant &data) {
+        if (auto *m = findChild<QMenu *>(QLatin1String(menu)))
+            for (QAction *a : m->actions())
+                if (a->data() == data)
+                    a->setChecked(true);
+    };
+
+    const Theme theme = Theme::find(s.value(QStringLiteral("window/theme")).toString());
+    if (theme.id != m_style.theme()) {
+        showTheme(theme);
+        rebuildThemeMenu();
+    }
+    check("sendUtf8", s.value(QStringLiteral("text/utf8"), false).toBool());
+    check("showHoverText", s.value(QStringLiteral("window/hoverText"), true).toBool());
+    check("checkDaily", s.value(QStringLiteral("updates/daily"), true).toBool());
+    check("spellAsYouType", s.value(QStringLiteral("spelling/asYouType"), true).toBool());
+    m_sound->reload();
+    check("muteSounds", m_sound->muted());
+    check("soundsInBackground", m_sound->onlyInBackground());
+    choose("soundVolume", m_sound->volume());
+    const QString notice = s.value(QStringLiteral("window/dockNotice")).toString();
+    if (HasDock && !notice.isEmpty() && notice != m_dockNotice) {
+        m_dockNotice = notice;
+        choose("dockMenu", notice);
+    }
+    const QString language = s.value(QStringLiteral("spelling/language")).toString();
+    if (SpellChecker::builtIn() && !language.isEmpty() && language != m_language) {
+        m_language = language;
+        const QString before = m_spell->language();
+        m_spell->load(language);
+        if (m_spell->language() != language && !before.isEmpty())
+            m_spell->load(before);	// not here
+        rebuildDictionaryMenu();
+    }
+
+    const InputFormats formats = InputFormats::load(s);
+    if (!(formats == m_formats)) {
+        m_formats = formats;
+        m_console->formatsChanged();
+        for (WorldTab *tab : std::as_const(m_worldTabs))
+            tab->formatsChanged();
+    }
+    const Watchfor watchfor = Watchfor::load(s);
+    if (watchfor.tfCommands() != m_watchfor.tfCommands()) {
+        m_watchfor = watchfor;
+        applyWatchfor();
+    }
+    const QList<HighlightRule> rules = Highlights::load(s);
+    if (rules != m_rules) {
+        m_rules = rules;
+        applyHighlights();
+    }
+    const QList<CommandButton> buttons = CommandButtons::load(s);
+    const QList<CommandMacro> macros = CommandMacros::load(s);
+    const bool newMacros = !(macros == m_macros), newButtons = !(buttons == m_buttons);
+    m_macros = macros;
+    m_buttons = buttons;
+    if (newMacros)
+        rebuildMacros();	// the button bar too
+    else if (newButtons)
+        rebuildButtonBar();
+
+    // the other one made QtFugue's own tfrc, from the one both had read
+    if (!m_tfrcSaveTo.isEmpty() && m_tfrcPath != m_tfrcSaveTo && QFileInfo(m_tfrcSaveTo).isFile())
+        m_tfrcPath = m_tfrcSaveTo;
+    TfrcFile tfrc;
+    if (!tfrc.load(m_tfrcPath))
+        tfrc = m_tfrcKnown;	// gone, or being replaced
+    const QStringList commands = tfrc.highlightCommands(m_tfrcKnown);
+    for (const QString &c : commands)
+        runCommand(c);
+    reloadWorlds(Worlds::load(s), tfrc);
+    // Anything else in it could be a command that isn't for twice.
+    if (tfrc.otherLines() != m_tfrcKnown.otherLines())
+        m_console->appendNote(tr("---- %1 was changed elsewhere. Its worlds and highlights are in "
+                                 "use now, the rest when QtFugue starts again ----")
+                                  .arg(QDir::toNativeSeparators(m_tfrcPath)));
+    m_tfrcKnown = tfrc;
+    m_reloading = false;
+}
+
+void MainWindow::reloadWorlds(const QList<WorldDef> &own, const TfrcFile &tfrc)
+{
+    AppSettings s;
+    const QList<WorldDef> before = m_tfrcKnown.worlds() + m_ownWorlds;
+    QList<WorldDef> now = tfrc.worlds();
+    Worlds::loadOptions(s, &now);
+    now += own;
+    auto find = [](const QList<WorldDef> &list, const QString &name) -> const WorldDef * {
+        for (const WorldDef &w : list)
+            if (key(w.name) == key(name))
+                return &w;
+        return nullptr;
+    };
+    const QHash<QString, Worlds::Options> options = Worlds::allOptions(s);
+    bool changed = options != m_worldOptions || before.size() != now.size();
+    m_worldOptions = options;
+    for (const WorldDef &w : std::as_const(now)) {
+        const WorldDef *old = find(before, w.name);
+        changed = changed || !old || !old->sameForTf(w) || !old->sameCredentials(w);
+    }
+    if (!changed)
+        return;
+    for (const WorldDef &old : before) {
+        const WorldTab *tab = tabFor(old.name, false);
+        // one that is connected here stays until QtFugue starts again
+        if (!find(now, old.name) && (!tab || tab->state() == WorldTab::NotConnected))
+            runCommand(Worlds::undefineCommand(old.name));
+    }
+    for (const WorldDef &w : std::as_const(now)) {
+        const WorldDef *old = find(before, w.name);
+        if (!old || !old->sameForTf(w))
+            runCommand(Worlds::defineCommand(w));
+    }
+    m_ownWorlds = own;
+    for (WorldDef &w : now) {	// as worldsToEdit() has them
+        if (!w.inPasswordManager)
+            continue;
+        PasswordStore::Credentials c;
+        QString error;
+        if (!PasswordStore::available() || !PasswordStore::read(w.name, &c, &error)) {
+            const Engine::Credentials known = m_credentials.value(key(w.name));
+            c = {known.character, known.password};
+        }
+        w.character = c.character;
+        w.password = c.password;
+    }
+    updateEngineWorlds(now);
+}
+
 // ---- sounds ----
 
 void MainWindow::createSoundMenu(QMenu *options)
@@ -1030,9 +1253,11 @@ void MainWindow::createSoundMenu(QMenu *options)
     background->setChecked(m_sound->onlyInBackground());
     connect(background, &QAction::toggled, m_sound, &SoundPlayer::setOnlyInBackground);
     QMenu *volume = menu->addMenu(tr("&Volume"));
+    volume->setObjectName(QStringLiteral("soundVolume"));
     auto *group = new QActionGroup(volume);
     for (int v : {100, 75, 50, 25}) {
         QAction *a = volume->addAction(tr("%1%").arg(v));
+        a->setData(v);
         a->setCheckable(true);
         a->setChecked(m_sound->volume() == v);
         group->addAction(a);
@@ -1147,6 +1372,9 @@ bool MainWindow::saveHighlights(TfrcFile *tfrc, const QList<HighlightRule> &rule
     QList<HighlightRule> mine, theirs;
     for (const HighlightRule &r : rules)
         (r.inTfrc ? theirs : mine) << r;
+    AppSettings s;
+    if (!mayReplace(Highlights::load(s) == m_rules, tr("Highlights")))
+        return false;
     QStringList tfCommands;
     if (tfrc->exists()) {
         QString error;
@@ -1156,15 +1384,15 @@ bool MainWindow::saveHighlights(TfrcFile *tfrc, const QList<HighlightRule> &rule
             return false;
         }
         m_tfrcPath = tfrc->path();	// moved, if this was the first save
+        tfrcSaved();
     } else if (!theirs.isEmpty()) {
         QMessageBox::warning(this, tr("Highlights"), tr("There is no .tfrc to save rules in."));
         return false;
     }
     for (const QString &c : std::as_const(tfCommands))
         runCommand(c);
-    m_rules = mine;
-    AppSettings s;
-    Highlights::save(s, m_rules);
+    Highlights::save(s, mine);
+    m_rules = Highlights::load(s);	// as another QtFugue's are compared with
     applyHighlights();
     *saved = tfrc->highlights() + m_rules;
     return true;
@@ -1173,6 +1401,8 @@ bool MainWindow::saveHighlights(TfrcFile *tfrc, const QList<HighlightRule> &rule
 void MainWindow::highlightText(const QString &text)
 {
     const HighlightRule rule = HighlightRule::forText(text);
+    AppSettings s;
+    m_rules = Highlights::load(s);	// with what another QtFugue added
     // highlighted before: keep that rule's look, and turn it on
     const auto old = std::find_if(m_rules.begin(), m_rules.end(), [&rule](const HighlightRule &r) {
         return r.world.isEmpty() && r.caseInsensitive
@@ -1182,7 +1412,6 @@ void MainWindow::highlightText(const QString &text)
         m_rules << rule;
     else
         old->enabled = true;
-    AppSettings s;
     Highlights::save(s, m_rules);
     applyHighlights();
     if (WorldTab *tab = currentTab())
@@ -1198,13 +1427,17 @@ void MainWindow::editMacros()
     for (const CommandButton &b : std::as_const(m_buttons))
         used.append({HotKeyEdit::fromSetting(b.key), tr("the button %1").arg(b.label), true, b.world});
     MacrosDialog dlg(m_macros, &m_style, used, m_worlds, this);
-    if (dlg.exec() != QDialog::Accepted)
-        return;
+    AppSettings s;
+    do {
+        if (dlg.exec() != QDialog::Accepted)
+            return;
+        s.sync();	// reads what another QtFugue saved
+    } while (!mayReplace(CommandMacros::load(s) == m_macros, tr("Macros")));
     m_macros = dlg.macros();
     for (CommandMacro &m : m_macros)
         m.name = m.name.trimmed();
-    AppSettings s;
     CommandMacros::save(s, m_macros);
+    m_macros = CommandMacros::load(s);
     rebuildMacros();
     for (const CommandMacro &m : std::as_const(m_macros))
         if (m.onButtonBar)
@@ -1385,7 +1618,7 @@ void MainWindow::applyStatusStyle()
 void MainWindow::startWorlds()
 {
     AppSettings s;
-    const QHash<QString, Worlds::Options> options = Worlds::allOptions(s);
+    const QHash<QString, Worlds::Options> options = m_worldOptions = Worlds::allOptions(s);
     QSet<QString> verify;
     QHash<QString, QString> trusted;
     for (auto it = options.constBegin(); it != options.constEnd(); ++it) {
@@ -1518,9 +1751,10 @@ void MainWindow::deleteWorld(const QString &name)
 // tf is brought in line.
 bool MainWindow::saveWorlds(TfrcFile *tfrc, const QList<WorldDef> &before, const QList<WorldDef> &worlds)
 {
-    QList<WorldDef> theirs, mine;
+    QList<WorldDef> theirs;	// the .tfrc's
     for (const WorldDef &w : worlds)
-        (w.inTfrc ? theirs : mine) << w;
+        if (w.inTfrc)
+            theirs << w;
     if (!theirs.isEmpty() && !tfrc->exists()) {
         QMessageBox::warning(this, tr("Worlds"), tr("There is no .tfrc to save worlds in."));
         return false;
@@ -1532,6 +1766,9 @@ bool MainWindow::saveWorlds(TfrcFile *tfrc, const QList<WorldDef> &before, const
         return nullptr;
     };
 
+    AppSettings s;
+    if (!mayReplace(sameOwnWorlds(s), tr("Worlds")))
+        return false;
     // the password manager first: if it refuses, nothing else has changed
     QString error;
     // (built without one, a world set to use it by a build with one keeps
@@ -1553,13 +1790,13 @@ bool MainWindow::saveWorlds(TfrcFile *tfrc, const QList<WorldDef> &before, const
         QMessageBox::warning(this, tr("Worlds"), error);
         return false;
     }
-    if (tfrc->exists())
+    if (tfrc->exists()) {
         m_tfrcPath = tfrc->path();	// moved, if this was the first save
-    AppSettings s;
+        tfrcSaved();
+    }
     Worlds::save(s, worlds);
-    m_ownWorlds = mine;
-    for (WorldDef &w : m_ownWorlds)
-        w.tfrcLine = -1;
+    m_ownWorlds = Worlds::load(s);	// as another QtFugue's are compared with
+    m_worldOptions = Worlds::allOptions(s);
     // characters and passwords no longer kept where they were
     for (const WorldDef &old : before) {
         if (!old.inPasswordManager || !PasswordStore::available())
@@ -1604,10 +1841,13 @@ void MainWindow::updateEngineWorlds(const QList<WorldDef> &worlds)
 void MainWindow::editWatchfor()
 {
     WatchforDialog dlg(m_watchfor, &m_style, this);
-    if (dlg.exec() != QDialog::Accepted)
-        return;
-    m_watchfor = dlg.watchfor();
     AppSettings s;
+    do {
+        if (dlg.exec() != QDialog::Accepted)
+            return;
+        s.sync();	// reads what another QtFugue saved
+    } while (!mayReplace(Watchfor::load(s).tfCommands() == m_watchfor.tfCommands(), tr("Watchfor Names")));
+    m_watchfor = dlg.watchfor();
     m_watchfor.save(s);
     applyWatchfor();
 }
@@ -1622,8 +1862,10 @@ void MainWindow::editTfrc()
         saveTo = m_tfrcPath.isEmpty() ? Paths::tfrc() : m_tfrcPath;
     tfrc.setSaveTo(saveTo);
     TfrcEditor dlg(&tfrc, &m_style, m_libDir + QStringLiteral("/tf-help"), this);
-    if (dlg.exec() == QDialog::Accepted && tfrc.exists())
+    if (dlg.exec() == QDialog::Accepted && tfrc.exists()) {
         m_tfrcPath = tfrc.path();
+        tfrcSaved();
+    }
 }
 
 void MainWindow::applyWatchfor()
@@ -1635,10 +1877,13 @@ void MainWindow::applyWatchfor()
 void MainWindow::editInputFormats()
 {
     InputFormatsDialog dlg(m_formats, this);
-    if (dlg.exec() != QDialog::Accepted)
-        return;
-    m_formats = dlg.formats();
     AppSettings s;
+    do {
+        if (dlg.exec() != QDialog::Accepted)
+            return;
+        s.sync();	// reads what another QtFugue saved
+    } while (!mayReplace(InputFormats::load(s) == m_formats, tr("Input Formats")));
+    m_formats = dlg.formats();
     m_formats.save(s);
     m_console->formatsChanged();
     for (WorldTab *tab : std::as_const(m_worldTabs))
@@ -1651,11 +1896,14 @@ void MainWindow::editButtons()
     for (const CommandMacro &m : std::as_const(m_macros))
         used.append({HotKeyEdit::fromSetting(m.key), tr("the macro %1").arg(m.name), true, m.world});
     ButtonsDialog dlg(m_buttons, used, m_worlds, this);
-    if (dlg.exec() != QDialog::Accepted)
-        return;
-    m_buttons = dlg.buttons();
     AppSettings s;
-    CommandButtons::save(s, m_buttons);
+    do {
+        if (dlg.exec() != QDialog::Accepted)
+            return;
+        s.sync();	// reads what another QtFugue saved
+    } while (!mayReplace(CommandButtons::load(s) == m_buttons, tr("Command Buttons")));
+    CommandButtons::save(s, dlg.buttons());
+    m_buttons = CommandButtons::load(s);
     rebuildButtonBar();
     m_buttonBar->setVisible(true);
 }

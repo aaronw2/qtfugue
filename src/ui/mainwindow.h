@@ -5,6 +5,7 @@
 #include "core/commandbutton.h"
 #include "core/highlightrule.h"
 #include "core/inputformat.h"
+#include "core/tfrc.h"
 #include "core/watchfor.h"
 #include "core/worlddef.h"
 #include "core/commandmacro.h"
@@ -28,8 +29,8 @@ class QToolBar;
 class SoundPlayer;
 class UpdateCheck;
 class UpdateDialog;
+class QFileSystemWatcher;
 class SpellChecker;
-class TfrcFile;
 class WorldTab;
 
 class MainWindow : public QMainWindow {
@@ -40,16 +41,16 @@ public:
     // saveTo: where saves to it go, when not back into it (TfrcFile::setSaveTo)
     // tf's library folder: its help file is there, for the tfrc editor
     void setLibDir(const QString &dir) { m_libDir = dir; }
-    void setTfrcPath(const QString &path, const QString &saveTo = QString())
-    {
-        m_tfrcPath = path;
-        m_tfrcSaveTo = saveTo;
-    }
+    void setTfrcPath(const QString &path, const QString &saveTo = QString());
+    // From now on, settings and tfrc changes that another QtFugue saves are
+    // taken over here, without a word and without saving anything.
+    void followSettings();
     // Looks for a newer release once a day, unless that is turned off.
     void startUpdateChecks();
     void editHighlights();
     void highlightText(const QString &text);	// adds a rule for it
     void editWorlds();
+    void editButtons();
     void addWorld();
     void setStatusLine(int row, int rows, const StyledLine &line);
     void applyStatusStyle();
@@ -86,7 +87,6 @@ private:
     void editWatchfor();
     void applyWatchfor();
     void editTfrc();
-    void editButtons();
     void rebuildButtonBar();
     void runButton(const CommandButton &button);
     // keys for buttons and macros: those QtFugue has a use for itself
@@ -104,6 +104,15 @@ private:
     void macroFinished(MacroRun *run, MacroRun::Outcome outcome, const QString &seen);
     void updateMacroActions();
     void saveSession();
+    void saveSetting(const QString &name, const QVariant &value);	// not while reloading
+    void reloadSettings();
+    void reloadWorlds(const QList<WorldDef> &own, const TfrcFile &tfrc);
+    void tfrcSaved();	// by this QtFugue: nothing to take over
+    void showTheme(const Theme &theme);
+    // Before a dialog's list is saved: whether to, when another QtFugue
+    // changed the one it began with.  Asks, unless <same>.
+    bool mayReplace(bool same, const QString &dialog);
+    bool sameOwnWorlds(QSettings &settings) const;	// as when last read or saved here
     void restoreSession();
     void setHoverText(bool on);
     void checkForUpdates();	// when asked to
@@ -134,6 +143,11 @@ private:
     QList<HighlightRule> m_rules;	// QtFugue's own; the .tfrc's are read when needed
     QString m_tfrcPath;
     QString m_tfrcSaveTo;
+    TfrcFile m_tfrcKnown;	// as the running tf knows it, or as saved here
+    QFileSystemWatcher *m_watcher = nullptr;	// of the settings and the tfrc
+    QTimer *m_reloadTimer = nullptr;
+    bool m_reloading = false;
+    QString m_language;	// of the dictionary, as in the settings
     QString m_libDir;
     QList<CommandButton> m_buttons;
     QList<QAction *> m_buttonActions;	// one per button
@@ -171,6 +185,7 @@ private:
     QList<QLabel *> m_statusRows;
     QList<StyledLine> m_statusLines;
     QList<WorldDef> m_ownWorlds;	// QtFugue's (not the .tfrc's)
+    QHash<QString, Worlds::Options> m_worldOptions;	// of all worlds, as in the settings
     QHash<QString, Engine::Credentials> m_credentials;	// by lower-case world name
     QStringList m_worldProblems;	// from startup, shown once the window is up
     QTimer *m_resizeTimer;

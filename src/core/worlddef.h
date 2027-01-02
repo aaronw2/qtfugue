@@ -80,6 +80,12 @@ struct Options {
     bool verifyCertificate = false;
     QString trustedCertificate;
     bool inPasswordManager = false;
+
+    bool operator==(const Options &o) const
+    {
+        return verifyCertificate == o.verifyCertificate && trustedCertificate == o.trustedCertificate
+            && inPasswordManager == o.inPasswordManager;
+    }
 };
 QHash<QString, Options> allOptions(QSettings &settings);
 } // namespace Worlds

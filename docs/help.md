@@ -782,6 +782,15 @@ one, your [themes](#themes) and your `sounds` folder.
 | Windows | `%APPDATA%\QtFugue\QtFugue` | `qtfugue.ini` |
 | macOS   | `~/Library/Preferences/qtfugue` | `qtfugue.conf` |
 
+You can run QtFugue twice at the same time. What you save in one, such as
+worlds, highlights, buttons, macros and options, is used in the other about a
+second later, without disturbing what you type there. Other changes to the
+`tfrc` are used when QtFugue starts again; a note in the **tf** tab says so. A
+character or password changed in the password manager also needs a restart. If
+you save a list in one while its window is open in the other, the other asks
+before it replaces the list. The lines you typed and the saved output aren't
+shared this way, so open each world in only one of them.
+
 **Data folder**:
 
 | System  | Folder |

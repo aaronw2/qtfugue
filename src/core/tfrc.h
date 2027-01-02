@@ -51,6 +51,11 @@ public:
     // the file changed since load().
     bool save(const QList<HighlightRule> &rules, QStringList *tfCommands, QString *error);
 
+    // What a running tf that read <before> needs for the highlights here.
+    QStringList highlightCommands(const TfrcFile &before) const;
+    // The lines that say anything else than highlights() and worlds() do
+    QStringList otherLines() const;
+
     // the whole file, for the tfrc editor (empty when there's none)
     QString text() const { return QString::fromUtf8(m_original); }
     // Writes text as the whole file, with save()'s check, backup and save

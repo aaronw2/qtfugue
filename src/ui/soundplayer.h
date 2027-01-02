@@ -24,6 +24,9 @@ public:
     static bool builtIn();	// QtFugue was built with Qt Multimedia
     static QString defaultFolder();
 
+    // Takes over what another QtFugue saved.
+    void reload();
+
     QString folder() const { return m_folder; }
     void setFolder(const QString &folder);
     bool muted() const { return m_muted; }

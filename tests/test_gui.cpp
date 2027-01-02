@@ -44,6 +44,7 @@
 #include <QClipboard>
 #include <QComboBox>
 #include <QInputDialog>
+#include <QSaveFile>
 #include <QTcpSocket>
 #include <QMenu>
 #include <QTextLayout>
@@ -109,6 +110,7 @@ private slots:
     void themes();
     void hotKeys();
     void worldButtons();
+    void anotherCopy();
     void newRelease();
     void reportIssue();
 
@@ -117,6 +119,7 @@ public slots:
 
 private:
     QList<QUrl> m_opened;
+    bool m_tfRan = false;	// it can only once in a process
 };
 
 static QByteArray readUntil(QTcpSocket *s, const QByteArray &until, int ms = 5000)
@@ -174,6 +177,7 @@ static bool outputHas(WorldTab *tab, const QString &text)
 
 void TestGui::twoWorlds()
 {
+    m_tfRan = true;
     QTcpServer serverA, serverB;
     QVERIFY(serverA.listen(QHostAddress::LocalHost));
     QVERIFY(serverB.listen(QHostAddress::LocalHost));
@@ -2083,6 +2087,141 @@ void TestGui::worldButtons()
     s.remove(QStringLiteral("session"));
 }
 
+// What another QtFugue saves is taken over, without disturbing who is typing;
+// and a dialog doesn't save over it unasked.  The files are changed as by
+// another program, not through QSettings, which shares what one program sets.
+void TestGui::anotherCopy()
+{
+    if (m_tfRan)
+        QSKIP("tf ran already: ctest's \"copies\" runs this by itself");
+    for (const char *group : {"buttons", "macros", "highlights", "worlds", "worldOptions", "text", "window", "sound"})
+        AppSettings().remove(QLatin1String(group));
+    auto read = [](const QString &path) {
+        QFile f(path);
+        return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+    };
+    auto write = [](const QString &path, const QByteArray &bytes) {
+        QSaveFile f(path);
+        return f.open(QIODevice::WriteOnly) && f.write(bytes) == bytes.size() && f.commit();
+    };
+    const QString conf = Paths::settingsFile();
+    QTemporaryDir dir;
+    const QString tfrc = dir.filePath(QStringLiteral(".tfrc")), mine = dir.filePath(QStringLiteral("own-tfrc"));
+    const QByteArray first = "/addworld taps example.org 2069\n"
+                             "/def -F -p6 -mregexp -aCred -t'^old ' old_colour\n";
+    QVERIFY(write(tfrc, first));
+    Engine engine;
+    MainWindow window(&engine);
+    window.setTfrcPath(tfrc, mine);
+    window.show();
+    window.activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(&window));
+    engine.start(QStringLiteral(TF_LIB_DIR), tfrc, false);
+    window.followSettings();
+    auto *tabs = window.findChild<QTabWidget *>();
+    auto *console = qobject_cast<WorldTab *>(tabs->widget(0));
+    auto worldListed = [&window](const QString &name) {
+        for (const QAction *a : window.findChildren<QAction *>())
+            if (a->text() == name)
+                return true;
+        return false;
+    };
+    QTRY_VERIFY(worldListed(QStringLiteral("taps")));
+    StyledLine line;
+    line.text = "hello";
+    emit engine.lineReceived(QStringLiteral("alpha"), line);
+    tabs->setCurrentIndex(1);
+    auto *tab = qobject_cast<WorldTab *>(tabs->currentWidget());
+    QTest::keyClicks(tab->input(), QStringLiteral("half a thought"));
+    QTextCursor c = tab->input()->textCursor();
+    c.setPosition(4);
+    tab->input()->setTextCursor(c);
+    QWidget *focus = QApplication::focusWidget();
+
+    // the other one saves a button, a macro, a highlight, options, and makes
+    // QtFugue's own tfrc from the one both have read
+    const QByteArray theirs = read(conf) + "\n[buttons]\n1\\label=wave\n1\\command=wave\nsize=1\n"
+        "[macros]\n1\\name=walk\n1\\commands=north\n1\\onButtonBar=true\nsize=1\n"
+        "[highlights]\n1\\pattern=seen\n1\\foreground=3\nsize=1\n"
+        "[text]\nutf8=true\n[window]\ntheme=solarized-dark\nhoverText=false\n[sound]\nmuted=true\nvolume=50\n"
+        "[worlds]\n1\\name=gamma\n1\\host=gamma.example\n1\\port=1\nsize=1\n";
+    QVERIFY(write(conf, theirs));
+    QVERIFY(write(mine, "/addworld beta beta.example 4201\n/def -F -p6 -mregexp -aCblue -t'^new ' new_colour\n"
+                        "/echo RUN TWICE\n"));
+    QTRY_VERIFY(window.findChild<QAction *>(QStringLiteral("button:wave")));
+    QVERIFY(window.findChild<QAction *>(QStringLiteral("macro:walk")));
+    QVERIFY(engine.utf8());
+    QVERIFY(window.findChild<QAction *>(QStringLiteral("sendUtf8"))->isChecked());
+    QVERIFY(!window.findChild<QAction *>(QStringLiteral("showHoverText"))->isChecked());
+    QVERIFY(window.findChild<SoundPlayer *>()->muted());
+    QCOMPARE(window.findChild<SoundPlayer *>()->volume(), 50);
+    QTRY_VERIFY(worldListed(QStringLiteral("beta")) && worldListed(QStringLiteral("gamma")));
+    QTRY_VERIFY(!worldListed(QStringLiteral("taps")));
+    // tf has the new highlights, and not the old; the other lines weren't run
+    engine.runCommand(QStringLiteral("/eval /echo HAS $[ismacro('new_colour')>0] $[ismacro('old_colour')>0] $[ismacro('qtfugue_hl_1')>0]"));
+    QTRY_VERIFY2(console->output()->toPlainText().contains(QLatin1String("HAS 1 0 1")),
+                 qPrintable(console->output()->toPlainText().right(600)));
+    QCOMPARE(console->output()->toPlainText().count(QLatin1String("was changed elsewhere")), 1);
+    QVERIFY(!console->output()->toPlainText().contains(QLatin1String("RUN TWICE")));
+    // nobody was interrupted
+    QCOMPARE(tab->input()->toPlainText(), QStringLiteral("half a thought"));
+    QCOMPARE(tab->input()->textCursor().position(), 4);
+    QCOMPARE(tabs->currentWidget(), tab);
+    QCOMPARE(QApplication::focusWidget(), focus);
+    QVERIFY(!QApplication::activeModalWidget());
+    // and nothing was saved here, which the other one would answer in turn
+    QTest::qWait(700);
+    QCOMPARE(read(conf), theirs);
+
+    // changed while a dialog is open
+    bool asked = false, kept = false;
+    QTimer::singleShot(0, this, [&] {
+        auto *dlg = qobject_cast<ButtonsDialog *>(QApplication::activeModalWidget());
+        QVERIFY(dlg);
+        dlg->findChild<QTableWidget *>()->item(0, 0)->setText(QStringLiteral("mine"));
+        QByteArray changed = theirs;
+        QVERIFY(write(conf, changed.replace("label=wave", "label=other")));
+        auto *ok = dlg->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok);
+        QTimer::singleShot(0, this, [&, dlg] {
+            auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+            QVERIFY(box);
+            asked = true;
+            const QString shot = qEnvironmentVariable("QTFUGUE_SCREENSHOT");
+            if (!shot.isEmpty())
+                box->grab().save(QString(shot).replace(QLatin1String(".png"), QLatin1String("-changed.png")));
+            QCOMPARE(box->defaultButton()->objectName(), QStringLiteral("goBack"));
+            QTimer::singleShot(0, this, [&, dlg] {	// back in the dialog, with what was typed
+                QVERIFY(QApplication::activeModalWidget() == dlg);
+                kept = dlg->buttons().value(0).label == QLatin1String("mine");
+                QVERIFY(read(conf).contains("label=other"));
+                dlg->reject();
+            });
+            box->defaultButton()->click();
+        });
+        ok->click();
+    });
+    window.editButtons();
+    QVERIFY(asked && kept);
+    // given up: theirs comes in
+    QTRY_VERIFY(window.findChild<QAction *>(QStringLiteral("button:other")));
+    QVERIFY(!window.findChild<QAction *>(QStringLiteral("button:mine")));
+    // and without a change there is no question
+    QTimer::singleShot(0, this, [&] {
+        auto *dlg = qobject_cast<ButtonsDialog *>(QApplication::activeModalWidget());
+        QVERIFY(dlg);
+        dlg->findChild<QTableWidget *>()->item(0, 0)->setText(QStringLiteral("mine"));
+        dlg->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();
+        QVERIFY(!qobject_cast<QMessageBox *>(QApplication::activeModalWidget()));
+    });
+    window.editButtons();
+    QVERIFY(window.findChild<QAction *>(QStringLiteral("button:mine")));
+    QSignalSpy finished(&engine, &Engine::finished);
+    engine.quit();
+    QTRY_COMPARE(finished.count(), 1);
+    for (const char *group : {"buttons", "macros", "highlights", "worlds", "worldOptions", "text", "window", "sound"})
+        AppSettings().remove(QLatin1String(group));
+}
+
 // Help › Check for New Release, against a web server of ours; then the
 // packages downloaded, checked and given to what installs them.
 void TestGui::newRelease()
@@ -2270,6 +2409,19 @@ void TestGui::tfrcEditor()
         text->insertPlainText(QStringLiteral("/load watchfor.tf\n"));
         dlg->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Save)->click();
     });
+    {	// two had read ~/.tfrc, and the other was first to make QtFugue's own
+        TfrcFile a, b;
+        QString error;
+        const QString both = dir.filePath(QStringLiteral("both"));
+        for (TfrcFile *t : {&a, &b}) {
+            QVERIFY(t->load(path));
+            t->setSaveTo(both);
+        }
+        QVERIFY(a.saveText(QStringLiteral("/echo a\n"), &error));
+        QVERIFY(!b.saveText(QStringLiteral("/echo b\n"), &error));
+        QVERIFY2(error.contains(QLatin1String("was made by something else")), qPrintable(error));
+        QVERIFY(a.saveText(QStringLiteral("/echo again\n"), &error));	// it is its own now
+    }
     window.findChild<QAction *>(QStringLiteral("editTfrc"))->trigger();
     QCOMPARE(first, QStringLiteral("tfrc"));
     QCOMPARE(onWord, QStringLiteral("/addworld"));

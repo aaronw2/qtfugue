@@ -17,6 +17,12 @@
 
 SoundPlayer::SoundPlayer(QObject *parent) : QObject(parent)
 {
+    reload();
+    m_clock.start();
+}
+
+void SoundPlayer::reload()
+{
     AppSettings s;
     m_folder = s.value(QStringLiteral("sound/folder")).toString();
     if (m_folder.isEmpty())
@@ -24,7 +30,8 @@ SoundPlayer::SoundPlayer(QObject *parent) : QObject(parent)
     m_muted = s.value(QStringLiteral("sound/muted"), false).toBool();
     m_background = s.value(QStringLiteral("sound/background"), false).toBool();
     m_volume = qBound(0, s.value(QStringLiteral("sound/volume"), 100).toInt(), 100);
-    m_clock.start();
+    if (m_muted)
+        stop();
 }
 
 SoundPlayer::~SoundPlayer()
@@ -50,6 +57,8 @@ void SoundPlayer::setFolder(const QString &folder)
 
 void SoundPlayer::setMuted(bool muted)
 {
+    if (muted == m_muted)
+        return;	// nothing to save, as after reload()
     m_muted = muted;
     AppSettings().setValue(QStringLiteral("sound/muted"), muted);
     if (muted)
@@ -64,6 +73,8 @@ void SoundPlayer::setVolume(int volume)
 
 void SoundPlayer::setOnlyInBackground(bool on)
 {
+    if (on == m_background)
+        return;
     m_background = on;
     AppSettings().setValue(QStringLiteral("sound/background"), on);
 }

@@ -8,6 +8,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QSaveFile>
+#include <QSet>
 
 namespace {
 
@@ -466,6 +467,38 @@ bool TfrcFile::save(const QList<HighlightRule> &rules, QStringList *tfCommands, 
     return true;
 }
 
+QStringList TfrcFile::highlightCommands(const TfrcFile &before) const
+{
+    const QList<HighlightRule> now = highlights();
+    QStringList gone, added;	// the lines of those turned on
+    for (const HighlightRule &r : before.highlights())
+        if (r.enabled)
+            gone << r.tfrcText;
+    for (const HighlightRule &r : now)
+        if (r.enabled && !gone.removeOne(r.tfrcText))
+            added << r.tfrcText.trimmed();
+    QStringList commands;
+    for (const QString &line : std::as_const(gone))
+        commands << TfDef::purgeCommand(line);
+    return commands + added;
+}
+
+QStringList TfrcFile::otherLines() const
+{
+    QSet<int> known;
+    for (const HighlightRule &r : highlights())
+        known << r.tfrcLine;
+    for (const WorldDef &w : worlds())
+        known << w.tfrcLine;
+    QStringList out;
+    for (int i = 0; i < m_lines.size(); ++i) {
+        const QString line = m_lines.at(i).trimmed();
+        if (!known.contains(i) && !line.isEmpty() && !line.startsWith(QLatin1Char(';')))
+            out << line;
+    }
+    return out;
+}
+
 bool TfrcFile::unchanged(const QString &dialog, QString *error) const
 {
     QFile f(m_path);
@@ -473,6 +506,13 @@ bool TfrcFile::unchanged(const QString &dialog, QString *error) const
         *error = QObject::tr("%1 was changed by something else since it was read. "
                              "Open the %2 again to see what it holds now.")
                      .arg(QDir::toNativeSeparators(m_path), dialog);
+        return false;
+    }
+    // the first save makes this one: another QtFugue may have been first
+    if (savePath() != m_path && QFileInfo::exists(savePath())) {
+        *error = QObject::tr("%1 was made by something else since %2 was read. "
+                             "Open the %3 again to see what it holds.")
+                     .arg(QDir::toNativeSeparators(savePath()), QDir::toNativeSeparators(m_path), dialog);
         return false;
     }
     return true;
