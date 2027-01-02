@@ -1,8 +1,8 @@
 QtFugue is TinyFugue 5.0 beta 8's engine in a desktop window, with the same
 worlds, triggers, macros and `.tfrc`.
 
-**To download it, click Assets at the bottom of this page:** the list of files
-opens. Which one you need is explained just above it.
+**To download it, click the word Assets below, at the end of these notes:** that
+opens the list of files. The notes say which one you need.
 
 **New in 0.6.0:**
 
