@@ -1,6 +1,14 @@
 QtFugue is TinyFugue 5.0 beta 8's engine in a desktop window, with the same
 worlds, triggers, macros and `.tfrc`.
 
+**New in 0.5.7:**
+
+- **OOC**, after Shout above the input box (Ctrl+7), sends what you type with a
+  `;` in front. **Options › Input Formats...** changes that. If a button or macro
+  of yours has the key Ctrl+7, give it another.
+- Mac: the Dock icon shows a badge when text arrives, instead of bouncing until
+  you look. **Options › Dock Icon When Text Arrives** can make it bounce.
+
 **New in 0.5.6:**
 
 - Click in the output and start typing: the letters now go to the input box.
