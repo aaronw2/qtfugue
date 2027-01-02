@@ -4,6 +4,11 @@ worlds, triggers, macros and `.tfrc`.
 **To download it, click the word Assets below, at the end of these notes:** that
 opens the list of files. The notes say which one you need.
 
+**New in 0.6.1:**
+
+- openSUSE Tumbleweed: the package of `tf`, the terminal program, uses OpenSSL,
+  which you already have. It needed LibreSSL, so `rpm` refused to install it.
+
 **New in 0.6.0:**
 
 - QtFugue tells you about new releases: once a day it looks on GitHub, shows

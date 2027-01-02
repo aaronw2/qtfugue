@@ -198,7 +198,7 @@ Pass these to CMake, or after `--` to either script:
 | Option                     | Default | Does |
 |----------------------------|---------|------|
 | `-DFRONTEND=text`          | qt      | Which programs to build: `qt`, `text` or `both` |
-| `-DTF_SSL=OFF`             | ON      | Build `tf` without SSL, even if OpenSSL is found |
+| `-DTF_SSL=OFF`             | ON      | Build `tf` without SSL, even if OpenSSL or LibreSSL is found |
 | `-DQTFUGUE_BUILD_TESTS=OFF`| ON      | Skip building the tests (they need Qt's Test module) |
 | `-DQTFUGUE_SPELLING=OFF`   | ON      | Build without spell checking, even if Hunspell is found |
 | `-DQTFUGUE_SOUNDS=OFF`     | ON      | Build without sounds, even if Qt Multimedia is found |
@@ -211,7 +211,7 @@ sounds or the password manager, and CMake says so.
 ### tf in a terminal
 
 `tf` is TinyFugue 5.0 beta 8 for Linux (and probably macOS and the BSDs),
-written in C. It doesn't need Qt, only PCRE2 and pkg-config, and OpenSSL for
+written in C. It doesn't need Qt, only PCRE2 and pkg-config, and OpenSSL (or LibreSSL) for
 SSL and zlib for MCCP if you want those:
 
 | System        | Command |
@@ -305,7 +305,7 @@ manager. Nobody has used them on a real Mac's desktop yet.
 
 Set the version in `CMakeLists.txt`, describe it in
 `docs/release-notes.md`, commit, and push a tag named after the version:
-`git tag v0.6.0 && git push origin v0.6.0`.
+`git tag v0.6.1 && git push origin v0.6.1`.
 
 ## Libraries and where to get them
 
