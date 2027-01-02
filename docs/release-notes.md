@@ -1,6 +1,13 @@
 QtFugue is TinyFugue 5.0 beta 8's engine in a desktop window, with the same
 worlds, triggers, macros and `.tfrc`.
 
+**New in 0.5.5:**
+
+- Windows and Mac: **Options › Dictionary › Download Dictionary...** gets a
+  spelling dictionary, for any of 99 languages and regional versions.
+- Spell checking works with dictionaries in older encodings, such as the Polish,
+  Greek and Slovenian ones. It marked correct words with accents as misspelled.
+
 **New in 0.5.4:**
 
 - Debian support: packages for Debian 12 and 13.
