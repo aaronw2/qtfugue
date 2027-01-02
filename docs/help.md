@@ -302,6 +302,8 @@ When a line reaches the limit, the counter and your text turn red. Set
 
 - **Select a word** by double-clicking it, or drag across text. **Edit ›
   Copy** (Ctrl+C) copies it.
+- **Just start typing** after clicking in the output: the letters go to the
+  input box. Enter only goes back to the box, without sending.
 - **Highlight it** from then on: right-click the selection and choose
   **Highlight "..."**. See [Highlights](#highlights).
 - **Whisper to or page someone:** double-click their name, right-click it

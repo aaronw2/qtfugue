@@ -317,6 +317,7 @@ WorldTab::WorldTab(const QString &world, const TfStyle *style, const InputFormat
     m_output->setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::TextSelectableByKeyboard
                                       | Qt::LinksAccessibleByMouse);
 
+    m_output->installEventFilter(this);	// typing there goes to the input box
     // links: a click opens them, the pointer and a tip show them
     m_output->viewport()->installEventFilter(this);
     m_output->viewport()->setMouseTracking(true);
@@ -760,8 +761,42 @@ void WorldTab::openLink(const QUrl &url)
                                  .arg(QString::fromLatin1(url.toEncoded())));
 }
 
+// The output has the focus after a click in it, for selecting and copying.
+// What is typed then belongs in the input box; keys that copy, select or move
+// through the output stay there.
+bool WorldTab::typedInOutput(QKeyEvent *event)
+{
+    const int key = event->key();
+    const Qt::KeyboardModifiers mods =
+        event->modifiers() & ~(Qt::ShiftModifier | Qt::KeypadModifier | Qt::GroupSwitchModifier);
+    // Enter mustn't send a line unseen, and a dead key's accent can't be
+    // passed on: these only move the focus
+    if (mods == Qt::NoModifier
+        && (key == Qt::Key_Return || key == Qt::Key_Enter
+            || (key >= Qt::Key_Dead_Grave && key <= Qt::Key_Dead_Longsolidusoverlay))) {
+        focusInput();
+        return true;
+    }
+#ifdef Q_OS_MACOS
+    const bool types = mods == Qt::NoModifier || mods == Qt::AltModifier;	// Option
+#else
+    const bool types = mods == Qt::NoModifier || mods == (Qt::ControlModifier | Qt::AltModifier);	// AltGr
+#endif
+    const QString text = event->text();
+    const bool printable = !text.isEmpty() && (text.at(0).isPrint() || text.at(0).isSurrogate());
+    if (!(types && printable) && !(mods == Qt::NoModifier && key == Qt::Key_Backspace)
+        && !event->matches(QKeySequence::Paste))
+        return false;
+    focusInput();
+    QApplication::sendEvent(m_input, event);
+    return true;
+}
+
 bool WorldTab::eventFilter(QObject *watched, QEvent *event)
 {
+    if (watched == m_output && event->type() == QEvent::KeyPress
+        && typedInOutput(static_cast<QKeyEvent *>(event)))
+        return true;
     if (watched != m_output->viewport())
         return QWidget::eventFilter(watched, event);
     switch (event->type()) {

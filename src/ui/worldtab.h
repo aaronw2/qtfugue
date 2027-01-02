@@ -117,6 +117,7 @@ protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
+    bool typedInOutput(QKeyEvent *event);	// true: the input box took it
     void markLinks();	// in the last line added
     QTextCharFormat linkFormat(const QString &address) const;
     void sendTo(InputFormats::Mode mode, const QString &target);	// what is typed next

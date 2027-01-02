@@ -39,6 +39,7 @@
 #include <QMessageBox>
 #include <QSpinBox>
 #include <QAction>
+#include <QClipboard>
 #include <QComboBox>
 #include <QInputDialog>
 #include <QTcpSocket>
@@ -90,6 +91,7 @@ private slots:
     void commandHistory();
     void spelling();
     void downloadDictionary();
+    void typingInOutput();
     void sendUtf8();
     void hoverText();
     void sounds();
@@ -729,6 +731,64 @@ void TestGui::spelling()
     QVERIFY(marked(tab).isEmpty());
     QCOMPARE(AppSettings().value(QStringLiteral("spelling/language")).toString(), QStringLiteral("uu_UU"));
     qunsetenv("DICPATH");
+}
+
+// Typing after a click in the output goes to the input box, the first letter
+// too; copying and moving through the output don't.
+void TestGui::typingInOutput()
+{
+    TfStyle style;
+    InputFormats formats;
+    WorldTab tab(QStringLiteral("typingtest"), &style, &formats);
+    QSignalSpy sent(&tab, &WorldTab::lineEntered);
+    tab.show();
+    tab.activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(&tab));
+    QPlainTextEdit *out = tab.output();
+    InputBox *in = tab.input();
+    out->setPlainText(QStringLiteral("hello world"));
+    auto click = [&] {
+        QTest::mouseClick(out->viewport(), Qt::LeftButton, Qt::NoModifier, QPoint(5, 5));
+        return out->hasFocus();
+    };
+
+    QVERIFY(click());
+    QTest::keyClick(out, 'H', Qt::ShiftModifier);
+    QVERIFY(in->hasFocus());
+    QCOMPARE(in->toPlainText(), QStringLiteral("H"));
+    QVERIFY(click());
+    QTest::keyClick(out, Qt::Key_Space);
+    QCOMPARE(in->toPlainText(), QStringLiteral("H "));
+    QVERIFY(click());
+    QTest::keyClick(out, Qt::Key_Backspace);
+    QVERIFY(in->hasFocus());
+    QCOMPARE(in->toPlainText(), QStringLiteral("H"));
+
+    // copied there, then pasted into the box
+    QVERIFY(click());
+    QTest::keySequence(out, QKeySequence::SelectAll);
+    QTest::keySequence(out, QKeySequence::Copy);
+    QVERIFY(out->hasFocus());
+    QCOMPARE(QApplication::clipboard()->text(), QStringLiteral("hello world"));
+    QTest::keySequence(out, QKeySequence::Paste);
+    QVERIFY(in->hasFocus());
+    QCOMPARE(in->toPlainText(), QStringLiteral("Hhello world"));
+    QCOMPARE(out->textCursor().selectedText(), QStringLiteral("hello world"));	// still selected
+
+    // these stay in the output
+    QVERIFY(click());
+    for (int key : {Qt::Key_Left, Qt::Key_Down, Qt::Key_PageUp, Qt::Key_Home, Qt::Key_End, Qt::Key_Shift, Qt::Key_Escape}) {
+        QTest::keyClick(out, Qt::Key(key));
+        QVERIFY(out->hasFocus());
+    }
+
+    // Enter goes back to the box, and sends only from there
+    QTest::keyClick(out, Qt::Key_Return);
+    QVERIFY(in->hasFocus());
+    QCOMPARE(sent.size(), 0);
+    QTest::keyClick(in, Qt::Key_Return);
+    QCOMPARE(sent.size(), 1);
+    QCOMPARE(out->toPlainText(), QStringLiteral("hello world"));
 }
 
 // Options › Dictionary › Download Dictionary, from a web server of ours: one
