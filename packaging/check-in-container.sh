@@ -28,6 +28,10 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 out=$(su player -c 'TERM=xterm timeout 30 tf -n -f/tmp/check.tf </dev/null 2>&1' | tr -d '\r') || true
 grep -ao 'CHECK library.*' <<<"$out" || fail "tf: $out"
 grep -aq 'library /usr/.*share/qtfugue/tf-lib, SSL, MCCP' <<<"$out" || fail 'tf is missing something'
+# OpenSSL's own library, which everyone has, and not one that stands in for it
+ssl=$(ldd "$(command -v tf)" | sed -n 's/.*libssl.* => \([^ ]*\) .*/\1/p')
+symbols=$(grep -ao 'OPENSSL_[0-9][0-9.]*' "$ssl" | head -1) || true
+[ -n "$symbols" ] && ! grep -aqi libressl "$ssl" || fail "tf was built with ${ssl:-no libssl}, which isn't OpenSSL's"
 
 su player -c 'QT_QPA_PLATFORM=offscreen timeout 30 qtfugue --version' || fail 'qtfugue --version'
 # it plays a sound (to no device), and stays open until the timeout (status 124) unless something is wrong

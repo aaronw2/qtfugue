@@ -8,7 +8,7 @@ Silicon and Intel) after every push. On a Mac, nobody has used it on a real
 desktop yet.
 
 This is about QtFugue, the window. `tf`, the terminal program, needs only a
-C compiler, CMake, pkg-config and PCRE2, and optionally OpenSSL and zlib:
+C compiler, CMake, pkg-config and PCRE2, and optionally OpenSSL (or LibreSSL) and zlib:
 the README has [the commands](../README.md#tf-in-a-terminal).
 
 ## At a glance

@@ -24,7 +24,13 @@ BuildRequires:  cmake(Qt6Test)
 BuildRequires:  cmake(Qt6Widgets)
 BuildRequires:  pkgconfig(hunspell)
 BuildRequires:  pkgconfig(libpcre2-8)
+%if 0%{?suse_version}
+# by name: LibreSSL and AWS-LC have a pkgconfig(openssl) there too, and zypper
+# took LibreSSL, whose libraries hardly anyone has
+BuildRequires:  libopenssl-devel
+%else
 BuildRequires:  pkgconfig(openssl)
+%endif
 BuildRequires:  pkgconfig(zlib)
 # the window's tests draw text
 %if 0%{?suse_version}

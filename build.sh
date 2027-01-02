@@ -118,7 +118,7 @@ zlib, Hunspell (spell checking), Qt Multimedia (sounds) and QtKeychain
   Fedora:        sudo dnf install qt6-qtbase-devel qt6-qtmultimedia-devel zlib-devel hunspell-devel qtkeychain-qt6-devel
   macOS:         brew install qt hunspell qtkeychain pkgconf
 tf, the terminal program (--text), needs PCRE2 and pkg-config instead, and
-optionally OpenSSL (SSL) and zlib:
+optionally OpenSSL or LibreSSL (SSL) and zlib:
   openSUSE:      sudo zypper install pkg-config pcre2-devel libopenssl-devel zlib-devel
   Debian/Ubuntu: sudo apt install pkg-config libpcre2-dev libssl-dev zlib1g-dev
   Fedora:        sudo dnf install pkgconf-pkg-config pcre2-devel openssl-devel zlib-devel
