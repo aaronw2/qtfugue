@@ -122,7 +122,7 @@ qt_add_resources(qtfugue_app "qtfugue_docs" PREFIX "/docs" BASE docs
     FILES docs/help.md docs/scripting.md)
 # sounds to choose from without finding any first
 qt_add_resources(qtfugue_app "qtfugue_sounds" PREFIX "/sounds" BASE sounds
-    FILES sounds/paper.ogg sounds/sniffs.ogg)
+    FILES sounds/paper.ogg sounds/psst.ogg sounds/sniffs.ogg)
 qt_add_resources(qtfugue_app "qtfugue_icon" PREFIX "/icons" BASE packaging/desktop
     FILES packaging/desktop/qtfugue-128.png)
 target_compile_definitions(qtfugue_app PUBLIC QTFUGUE_VERSION="${PROJECT_VERSION}"
