@@ -6,6 +6,8 @@
 
 #include "core/paths.h"
 #include "core/highlightrule.h"
+#include "core/issues.h"
+#include "core/updates.h"
 #include "core/inputformat.h"
 #include "core/inputhistory.h"
 #include "core/links.h"
@@ -30,6 +32,7 @@
 #include <QTest>
 #include <QElapsedTimer>
 #include <QSignalSpy>
+#include <QUrlQuery>
 
 class TestCore : public QObject {
     Q_OBJECT
@@ -53,6 +56,9 @@ private slots:
     void links();
     void historyBackForward();
     void spellingWords();
+    void releases();
+    void releasePlatforms();
+    void newIssue();
     void spellChecker();
     void spellingEncodings_data();
     void spellingEncodings();
@@ -1067,6 +1073,105 @@ void TestCore::xtermPalette()
     QCOMPARE(xterm_nearest(0x090909), 232);
     QCOMPARE(xterm_rgb_color(0x123456), xterm_rgb_color(0x123456));
     QVERIFY(xterm_rgb_color(0x123456) != xterm_rgb_color(0x123457));
+}
+
+// A release as GitHub lists it, with these files.
+static QByteArray releaseJson(const QByteArray &tag, const QByteArrayList &files, const QByteArray &more = {})
+{
+    QByteArrayList assets;
+    for (const QByteArray &f : files)
+        assets << "{\"name\":\"" + f + "\",\"size\":5,\"state\":\"uploaded\",\"digest\":\"sha256:"
+                      + QByteArray(64, 'a') + "\",\"browser_download_url\":\"https://elsewhere.example/x\"}";
+    return "{\"tag_name\":\"" + tag + "\"," + more + "\"body\":\"notes\",\"assets\":[" + assets.join(',') + "]}";
+}
+
+void TestCore::releases()
+{
+    using namespace Updates;
+    Platform suse;
+    suse.kind = Platform::Zypper;
+    suse.build = QStringLiteral("tumbleweed");
+    const QByteArray two = "qtfugue-0.5.10-beta-tumbleweed.rpm", common = "qtfugue-common-0.5.10-beta-tumbleweed.rpm";
+    const auto all = parse('[' + QByteArrayList{
+        releaseJson("v0.6.0", {"qtfugue-0.6.0-tumbleweed.rpm"}),	// not all there yet
+        releaseJson("v0.7.0", {}, "\"draft\":true,"),
+        releaseJson("v0.8.0/../x", {}), releaseJson("nightly", {}),
+        releaseJson("v0.5.9", {"qtfugue-0.5.9-tumbleweed.rpm", "qtfugue-common-0.5.9-tumbleweed.rpm"}),
+        releaseJson("v0.5.10-beta", {two, common})}.join(',') + ']');
+    QCOMPARE(all.size(), 3);
+    // 0.5.10 is newer than 0.5.9, and the newest with what this system needs
+    const Release r = newest(all, QVersionNumber(0, 5, 8), suse);
+    QCOMPARE(r.name, QStringLiteral("0.5.10-beta"));
+    const auto files = filesFor(r, suse);
+    QCOMPARE(files.size(), 2);
+    // from our own releases, whatever address the list gives
+    QCOMPARE(files.at(0).url, QUrl(QStringLiteral("https://github.com/aaronw2/qtfugue/releases/download/v0.5.10-beta/")
+                                   + QString::fromLatin1(two)));
+    QVERIFY(newest(all, QVersionNumber(0, 5, 10), suse).version.isNull());
+    QCOMPARE(newest(all, QVersionNumber(0, 5, 10), Platform()).name, QStringLiteral("0.6.0"));	// its page is enough
+    suse.terminal = true;	// its package isn't in the release
+    QVERIFY(newest(all, QVersionNumber(0, 5, 8), suse).version.isNull());
+    // without a checksum there's nothing to install
+    QByteArray bare = releaseJson("v0.9.0", {"QtFugue-0.9.0-windows-x64-setup.exe"});
+    Platform windows;
+    windows.kind = Platform::WindowsSetup;
+    windows.build = QStringLiteral("windows-x64-setup");
+    QCOMPARE(filesFor(parse('[' + bare + ']').value(0), windows).size(), 1);
+    bare.replace("sha256:", "");
+    QVERIFY(filesFor(parse('[' + bare + ']').value(0), windows).isEmpty());
+    QVERIFY(parse("<html>").isEmpty());
+
+    const QString notes = QStringLiteral("QtFugue is...\n\n**New in 0.5.10:**\n\n- Ten,\n  more.\n\n**New in 0.5.9:**\r\n\r\n"
+                                         "- Nine.\n\n**New in 0.5.8:**\n\n- Eight.\n\n**Windows:** download it\n");
+    const QString news = whatsNew(notes, QVersionNumber(0, 5, 8));
+    QVERIFY(news.startsWith(QLatin1String("**New in 0.5.10:**")) && news.contains(QLatin1String("  more."))
+            && news.contains(QLatin1String("- Nine.")));
+    QVERIFY(!news.contains(QLatin1String("Eight")) && !news.contains(QLatin1String("Windows"))
+            && !news.contains(QLatin1String("QtFugue is")));
+    QCOMPARE(whatsNew(QStringLiteral("Just fixes."), QVersionNumber(0, 5, 8)), QStringLiteral("Just fixes."));
+    // the real notes are written so that this finds them
+    QFile real(QStringLiteral(QTFUGUE_DOCS "/release-notes.md"));
+    QVERIFY(real.open(QIODevice::ReadOnly));
+    const QString mine = whatsNew(QString::fromUtf8(real.readAll()), QVersionNumber(0, 5, 5));
+    QVERIFY(mine.contains(QLatin1String("New in 0.5.6")) && !mine.contains(QLatin1String("New in 0.5.5"))
+            && !mine.contains(QLatin1String("Raspberry")));
+}
+
+void TestCore::releasePlatforms()
+{
+    using namespace Updates;
+    auto build = [](const char *os, const char *cpu) { return linuxPlatform(os, QLatin1String(cpu)).build; };
+    QCOMPARE(build("NAME=\"openSUSE Tumbleweed\"\nID=\"opensuse-tumbleweed\"\nVERSION_ID=\"20270101\"\n", "x86_64"),
+             QStringLiteral("tumbleweed"));
+    QCOMPARE(build("VERSION_ID=\"13\"\nID=debian\n", "arm64"), QStringLiteral("debian-13-arm64"));
+    QCOMPARE(build("VERSION_ID=\"12\"\nID=debian\n", "x86_64"), QStringLiteral("debian-12"));
+    QCOMPARE(build("ID=ubuntu\nVERSION_ID=\"24.04\"\n", "x86_64"), QStringLiteral("ubuntu-24.04"));
+    QCOMPARE(build("ID=fedora\nVERSION_ID=45\n", "x86_64"), QStringLiteral("fedora"));
+    // no packages for these
+    for (const char *os : {"ID=ubuntu\nVERSION_ID=\"25.10\"\n", "ID=debian\nVERSION_ID=\"11\"\n", "ID=arch\n", ""})
+        QCOMPARE(linuxPlatform(os, QStringLiteral("x86_64")).kind, Platform::Other);
+    QCOMPARE(linuxPlatform("ID=fedora\n", QStringLiteral("arm64")).kind, Platform::Other);
+    QCOMPARE(platform().kind == Platform::MacImage,
+#ifdef Q_OS_MACOS
+             true);
+#else
+             false);	// and the tests aren't installed
+    QCOMPARE(platform().kind, Platform::Other);
+#endif
+}
+
+void TestCore::newIssue()
+{
+    const QUrl bug = Issues::newIssue(Issues::Bug);
+    QVERIFY(bug.isValid());
+    QCOMPARE(bug.host(), QStringLiteral("github.com"));
+    const QUrlQuery q(bug);
+    QCOMPARE(q.queryItemValue(QStringLiteral("labels")), QStringLiteral("bug"));
+    const QString body = q.queryItemValue(QStringLiteral("body"), QUrl::FullyDecoded);
+    QVERIFY(body.startsWith(QLatin1String("**What happened?**\n")));
+    QVERIFY(body.contains(QLatin1String(qVersion())));
+    QVERIFY(!bug.query(QUrl::FullyEncoded).contains(QLatin1Char('+')));
+    QVERIFY(Issues::newIssue(Issues::Feature).query().contains(QLatin1String("labels=enhancement")));
 }
 
 void TestCore::spellingWords()

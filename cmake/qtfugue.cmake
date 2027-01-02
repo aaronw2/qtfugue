@@ -84,12 +84,14 @@ qt_add_library(qtfugue_app STATIC
     src/core/highlightrule.cpp src/core/highlightrule.h
     src/core/inputformat.cpp src/core/inputformat.h
     src/core/inputhistory.cpp src/core/inputhistory.h
+    src/core/issues.cpp src/core/issues.h
     src/core/links.cpp src/core/links.h
     src/core/passwordstore.cpp src/core/passwordstore.h
     src/core/paths.cpp src/core/paths.h
     src/core/scrollback.cpp src/core/scrollback.h
     src/core/spellchecker.cpp src/core/spellchecker.h
     src/core/tfhelp.cpp src/core/tfhelp.h
+    src/core/updates.cpp src/core/updates.h
     src/core/watchfor.cpp src/core/watchfor.h
     src/core/tfrc.cpp src/core/tfrc.h
     src/core/worlddef.cpp src/core/worlddef.h
@@ -110,6 +112,7 @@ qt_add_library(qtfugue_app STATIC
     src/ui/watchfordialog.cpp src/ui/watchfordialog.h
     src/ui/tfstyle.cpp src/ui/tfstyle.h
     src/ui/theme.cpp src/ui/theme.h
+    src/ui/updatedialog.cpp src/ui/updatedialog.h
     src/ui/worldcombo.cpp src/ui/worldcombo.h
     src/ui/worldsdialog.cpp src/ui/worldsdialog.h
     src/ui/worldtab.cpp src/ui/worldtab.h)
@@ -207,6 +210,7 @@ if(QTFUGUE_BUILD_TESTS)
     target_link_libraries(test_engine PRIVATE qtfugue_app Qt6::Test)
     add_test(NAME engine COMMAND test_engine ${QTFUGUE_test_engine_LOG})
     qt_add_executable(test_core tests/test_core.cpp)
+    target_compile_definitions(test_core PRIVATE QTFUGUE_DOCS="${CMAKE_CURRENT_SOURCE_DIR}/docs")
     target_link_libraries(test_core PRIVATE qtfugue_app Qt6::Test)
     add_test(NAME core COMMAND test_core ${QTFUGUE_test_core_LOG})
     set_tests_properties(core PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)

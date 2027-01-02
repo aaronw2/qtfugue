@@ -24,6 +24,9 @@ What QtFugue has:
 - **Send as** Command, Say, Whisper, Page, Spoof, Shout or OOC (Ctrl+1 to
   Ctrl+7), with formats you can change to fit your server, and a counter that warns
   before a line passes the server's limit.
+- **New releases**: QtFugue looks for one on GitHub once a day (you can turn
+  that off), shows what's new, and installs it on Windows and from its Linux
+  packages.
 - **Highlights**: colour matching lines or parts of lines. QtFugue edits
   the highlight `/def`s in your `.tfrc` too. Double-click a word in the
   output and right-click it to add it, or to whisper to or page a name.

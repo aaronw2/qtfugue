@@ -15,6 +15,7 @@
 #include <QElapsedTimer>
 #include <QHash>
 #include <QMainWindow>
+#include <QPointer>
 #include <QSet>
 
 class HelpWindow;
@@ -25,6 +26,8 @@ class QTabWidget;
 class QTimer;
 class QToolBar;
 class SoundPlayer;
+class UpdateCheck;
+class UpdateDialog;
 class SpellChecker;
 class TfrcFile;
 class WorldTab;
@@ -42,6 +45,8 @@ public:
         m_tfrcPath = path;
         m_tfrcSaveTo = saveTo;
     }
+    // Looks for a newer release once a day, unless that is turned off.
+    void startUpdateChecks();
     void editHighlights();
     void highlightText(const QString &text);	// adds a rule for it
     void editWorlds();
@@ -101,6 +106,9 @@ private:
     void saveSession();
     void restoreSession();
     void setHoverText(bool on);
+    void checkForUpdates();	// when asked to
+    void checkInBackground();	// if it is time to
+    bool offerUpdate(const UpdateCheck &check, bool asked);	// false: there is none
     void showHelp(const QString &page);	// one of docs/, in the help window
     void setSpellCheckAsYouType(bool on);
     void checkSpelling();	// the current tab's input box, word by word
@@ -166,6 +174,8 @@ private:
     QHash<QString, Engine::Credentials> m_credentials;	// by lower-case world name
     QStringList m_worldProblems;	// from startup, shown once the window is up
     QTimer *m_resizeTimer;
+    QPointer<UpdateDialog> m_update;
+    QString m_setup;	// a new release's setup program, to run after closing
     bool m_closing = false;
     bool m_engineDone = false;
 };

@@ -10,15 +10,18 @@
 #include "soundplayer.h"
 #include "spelling.h"
 #include "tfrceditor.h"
+#include "updatedialog.h"
 #include "watchfordialog.h"
 #include "worldsdialog.h"
 #include "addworlddialog.h"
 #include "macrosdialog.h"
 #include "core/dictionarydownload.h"
+#include "core/issues.h"
 #include "core/passwordstore.h"
 #include "core/paths.h"
 #include "core/spellchecker.h"
 #include "core/tfrc.h"
+#include "core/updates.h"
 #include "worldtab.h"
 
 #include <QUrl>
@@ -27,6 +30,7 @@
 #include <QActionGroup>
 #include <QApplication>
 #include <QCloseEvent>
+#include <QDateTime>
 #include <QDir>
 #include <QEventLoop>
 #include <QFileDialog>
@@ -38,6 +42,7 @@
 #include <QLabel>
 #include <QVBoxLayout>
 #include <QMessageBox>
+#include <QProcess>
 #include <QPushButton>
 #include <QPlainTextEdit>
 #include <QProgressDialog>
@@ -53,6 +58,7 @@
 #include <QToolTip>
 
 #include <algorithm>
+#include <utility>
 
 #ifdef Q_OS_MACOS
 static constexpr bool HasDock = true;
@@ -378,6 +384,31 @@ void MainWindow::createMenus()
         runCommand(QStringLiteral("/help"));
     });
     help->addSeparator();
+    auto report = [this, help](const QString &text, const char *name, Issues::Kind kind) {
+        QAction *a = help->addAction(text);
+        a->setObjectName(QLatin1String(name));
+        connect(a, &QAction::triggered, this, [this, kind] {
+            const QUrl url = Issues::newIssue(kind);
+            if (!QDesktopServices::openUrl(url))
+                QMessageBox::warning(this, tr("Open Link"),
+                                     tr("Couldn't open %1 in a web browser.")
+                                         .arg(url.toString(QUrl::RemoveQuery)));
+        });
+    };
+    report(tr("Report a &Bug..."), "reportBug", Issues::Bug);
+    report(tr("Request a &Feature..."), "requestFeature", Issues::Feature);
+    help->addSeparator();
+    QAction *updates = help->addAction(tr("Check for &New Release..."));
+    updates->setObjectName(QStringLiteral("checkForUpdates"));
+    connect(updates, &QAction::triggered, this, &MainWindow::checkForUpdates);
+    QAction *daily = help->addAction(tr("Check Every &Day"));
+    daily->setObjectName(QStringLiteral("checkDaily"));
+    daily->setCheckable(true);
+    daily->setChecked(AppSettings().value(QStringLiteral("updates/daily"), true).toBool());
+    connect(daily, &QAction::toggled, this, [](bool on) {
+        AppSettings().setValue(QStringLiteral("updates/daily"), on);
+    });
+    help->addSeparator();
     QAction *about = help->addAction(tr("&About QtFugue"));
     about->setMenuRole(QAction::AboutRole);
     connect(about, &QAction::triggered, this, [this] {
@@ -392,6 +423,91 @@ void MainWindow::createMenus()
                "version 3 or later.</p>")
                 .arg(QApplication::applicationVersion()));
     });
+}
+
+// ---- new releases ----
+
+void MainWindow::startUpdateChecks()
+{
+    // not while the window is still opening and logging in
+    QTimer::singleShot(10000, this, &MainWindow::checkInBackground);
+    auto *timer = new QTimer(this);	// QtFugue may run for days
+    connect(timer, &QTimer::timeout, this, &MainWindow::checkInBackground);
+    timer->start(3600000);
+}
+
+void MainWindow::checkInBackground()
+{
+    AppSettings s;
+    const QDateTime now = QDateTime::currentDateTimeUtc();
+    const QDateTime last = s.value(QStringLiteral("updates/checked")).toDateTime();
+    if (!s.value(QStringLiteral("updates/daily"), true).toBool() || m_update || m_closing
+        || (last.isValid() && last <= now && last.secsTo(now) < 23 * 3600))
+        return;
+    auto *check = new UpdateCheck(this);
+    connect(check, &UpdateCheck::finished, this, [this, check] {
+        check->deleteLater();
+        if (check->errorString().isEmpty())	// else quietly: it tries again in an hour
+            offerUpdate(*check, false);
+    });
+    check->start();
+}
+
+void MainWindow::checkForUpdates()
+{
+    if (m_update) {
+        m_update->raise();
+        m_update->activateWindow();
+        return;
+    }
+    UpdateCheck check;
+    {
+        QProgressDialog progress(tr("Looking for a newer release..."), tr("Cancel"), 0, 0, this);
+        progress.setWindowTitle(tr("New Release"));
+        progress.setWindowModality(Qt::WindowModal);
+        progress.setMinimumDuration(400);
+        QEventLoop loop;
+        connect(&check, &UpdateCheck::finished, &loop, &QEventLoop::quit);
+        connect(&progress, &QProgressDialog::canceled, &loop, &QEventLoop::quit);
+        check.start();
+        progress.setValue(0);
+        loop.exec();
+        if (progress.wasCanceled())
+            return;
+    }
+    if (!check.errorString().isEmpty())
+        QMessageBox::warning(this, tr("New Release"),
+                             tr("Couldn't look for a newer release.\n\n%1").arg(check.errorString()));
+    else if (!offerUpdate(check, true))
+        QMessageBox::information(this, tr("New Release"),
+                                 tr("You have the newest release, QtFugue %1.")
+                                     .arg(QApplication::applicationVersion()));
+}
+
+bool MainWindow::offerUpdate(const UpdateCheck &check, bool asked)
+{
+    AppSettings s;
+    s.setValue(QStringLiteral("updates/checked"), QDateTime::currentDateTimeUtc());
+    const QVersionNumber current = QVersionNumber::fromString(QApplication::applicationVersion());
+    const Updates::Platform platform = Updates::platform();
+    const Updates::Release release = Updates::newest(check.releases(), current, platform);
+    if (release.version.isNull())
+        return false;
+    const QString skip = QStringLiteral("updates/skip");
+    if (m_update || (!asked && s.value(skip).toString() == release.name))
+        return true;
+    m_update = new UpdateDialog(release, platform, current, this);
+    m_update->setAttribute(Qt::WA_DeleteOnClose);
+    if (!asked)	// typing goes on in the window
+        m_update->setAttribute(Qt::WA_ShowWithoutActivating);
+    connect(m_update, &UpdateDialog::skipped, this,
+            [skip, name = release.name] { AppSettings().setValue(skip, name); });
+    connect(m_update, &UpdateDialog::setupReady, this, [this](const QString &setup) {
+        m_setup = setup;
+        close();	// closeEvent() starts it, unless the user stays
+    });
+    m_update->show();
+    return true;
 }
 
 // ---- themes ----
@@ -808,6 +924,10 @@ void MainWindow::closeEvent(QCloseEvent *event)
 {
     if (m_engineDone) {
         event->accept();
+        const QString setup = std::exchange(m_setup, QString());
+        if (!setup.isEmpty() && !QProcess::startDetached(setup, {}))
+            QMessageBox::warning(nullptr, tr("New Release"),
+                                 tr("Couldn't start %1.").arg(QDir::toNativeSeparators(setup)));
         return;
     }
     int connected = 0;
@@ -820,6 +940,7 @@ void MainWindow::closeEvent(QCloseEvent *event)
                            : tr("%1 worlds are still connected. Disconnect and quit?").arg(connected),
             QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel);
         if (answer != QMessageBox::Yes) {
+            m_setup.clear();
             event->ignore();
             return;
         }

@@ -25,6 +25,7 @@
 #include "ui/searchbar.h"
 #include "ui/tfstyle.h"
 #include "ui/soundplayer.h"
+#include "ui/updatedialog.h"
 #include "ui/worldcombo.h"
 #include "ui/worldtab.h"
 #include "ui/addworlddialog.h"
@@ -63,7 +64,6 @@
 #include <QTabWidget>
 #include <QTableWidget>
 #include <QTcpServer>
-#include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QDoubleSpinBox>
@@ -109,6 +109,8 @@ private slots:
     void themes();
     void hotKeys();
     void worldButtons();
+    void newRelease();
+    void reportIssue();
 
 public slots:
     void openedUrl(const QUrl &url) { m_opened << url; }
@@ -2077,6 +2079,145 @@ void TestGui::worldButtons()
     s.remove(QStringLiteral("buttons"));
     s.remove(QStringLiteral("macros"));
     s.remove(QStringLiteral("session"));
+}
+
+// Help › Check for New Release, against a web server of ours; then the
+// packages downloaded, checked and given to what installs them.
+void TestGui::newRelease()
+{
+    AppSettings().remove(QStringLiteral("updates"));
+    const QString was = QApplication::applicationVersion();
+    QApplication::setApplicationVersion(QStringLiteral("0.5.6"));
+    const QByteArray contents = "a package";
+    const QByteArray sum = QCryptographicHash::hash(contents, QCryptographicHash::Sha256).toHex();
+    QByteArray json = "[{\"tag_name\":\"v0.9.0-beta\",\"body\":\"Hi\\n\\n**New in 0.9.0:**\\n\\n- Flying <b>cats</b>.\\n\\n"
+                      "**New in 0.5.6:**\\n\\n- Old things.\\n\",\"assets\":[";
+    for (const char *name : {"qtfugue-0.9.0-beta-tumbleweed.rpm", "qtfugue-common-0.9.0-beta-tumbleweed.rpm",
+                             "QtFugue-0.9.0-beta-macos-apple-silicon.dmg", "QtFugue-0.9.0-beta-macos-intel.dmg"})
+        json += QByteArray("{\"name\":\"") + name + "\",\"size\":"
+                + QByteArray::number(contents.size()) + ",\"state\":\"uploaded\",\"digest\":\"sha256:" + sum + "\"},";
+    json.chop(1);
+    json += "]}]";
+    QByteArray served = contents;
+    QStringList asked;
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    connect(&server, &QTcpServer::newConnection, &server, [&] {
+        QTcpSocket *s = server.nextPendingConnection();
+        connect(s, &QTcpSocket::readyRead, s, [&, s] {
+            const QByteArray path = s->readAll().split(' ').value(1);
+            asked << QString::fromLatin1(path);
+            const QByteArray body = path == "/releases" ? json : served;
+            s->write("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: " + QByteArray::number(body.size())
+                     + "\r\n\r\n" + body);
+            s->disconnectFromHost();
+        });
+    });
+    Updates::setSource(QUrl(QStringLiteral("http://127.0.0.1:%1/").arg(server.serverPort())));
+    {
+        Engine engine;	// not started: only the window is tested
+        MainWindow window(&engine);
+        window.show();
+        auto *check = window.findChild<QAction *>(QStringLiteral("checkForUpdates"));
+        QVERIFY(check && window.findChild<QAction *>(QStringLiteral("checkDaily"))->isChecked());
+        check->trigger();
+        QPointer<UpdateDialog> dlg = window.findChild<UpdateDialog *>();
+        QVERIFY(dlg && dlg->isVisible());
+#ifdef Q_OS_MACOS
+        const bool installs = true;
+#else
+        const bool installs = false;	// the test isn't installed: only the page
+#endif
+        QCOMPARE(dlg->findChild<QPushButton *>(QStringLiteral("install"))->isVisible(), installs);
+        QVERIFY(dlg->findChild<QPushButton *>(QStringLiteral("later"))->isDefault());
+        const QString text = dlg->findChild<QTextBrowser *>(QStringLiteral("whatsNew"))->toPlainText();
+        QVERIFY2(text.contains(QLatin1String("Flying")) && !text.contains(QLatin1String("Old things")), qPrintable(text));
+        dlg->findChild<QPushButton *>(QStringLiteral("skip"))->click();
+        QCOMPARE(AppSettings().value(QStringLiteral("updates/skip")).toString(), QStringLiteral("0.9.0-beta"));
+        QTRY_VERIFY(!dlg);
+        check->trigger();	// asked for: shown all the same
+        QVERIFY(window.findChild<UpdateDialog *>());
+    }
+#ifdef Q_OS_UNIX
+    // installing, with a script in place of pkexec
+    QTemporaryDir dir;
+    auto script = [&](const QByteArray &text) {
+        QFile f(dir.filePath(QStringLiteral("admin")));
+        if (!f.open(QIODevice::WriteOnly) || f.write("#!/bin/sh\n" + text) < 0)
+            return false;
+        f.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        return true;
+    };
+    UpdateDialog::setAdministrator(dir.filePath(QStringLiteral("admin")));
+    Updates::Platform suse;
+    suse.kind = Updates::Platform::Zypper;
+    suse.build = QStringLiteral("tumbleweed");
+    const Updates::Release release = Updates::parse(json).value(0);
+    QVERIFY(script("echo \"$@\" > '" + QFile::encodeName(dir.filePath(QStringLiteral("args"))) + "'\n"
+                   "for f; do :; done; cat \"$f\" > '" + QFile::encodeName(dir.filePath(QStringLiteral("last"))) + "'\n"));
+    UpdateDialog dlg(release, suse, QVersionNumber(0, 5, 6));
+    dlg.show();
+    auto *install = dlg.findChild<QPushButton *>(QStringLiteral("install"));
+    auto *status = dlg.findChild<QLabel *>(QStringLiteral("status"));
+    const QString shot = qEnvironmentVariable("QTFUGUE_SCREENSHOT");
+    if (!shot.isEmpty())
+        QVERIFY(dlg.grab().save(QString(shot).replace(QLatin1String(".png"), QLatin1String("-release.png"))));
+    served = "something else";	// not what the checksum is of: never installed
+    install->click();
+    QTRY_VERIFY2(status->text().contains(QLatin1String("checksum")), qPrintable(status->text()));
+    QVERIFY(!QFile::exists(dir.filePath(QStringLiteral("args"))));
+    QVERIFY(install->isEnabled());
+    served = contents;
+    asked.clear();
+    install->click();
+    QTRY_VERIFY2(status->text().contains(QLatin1String("is installed")), qPrintable(status->text()));
+    QCOMPARE(asked, (QStringList{QStringLiteral("/v0.9.0-beta/qtfugue-0.9.0-beta-tumbleweed.rpm"),
+                                 QStringLiteral("/v0.9.0-beta/qtfugue-common-0.9.0-beta-tumbleweed.rpm")}));
+    QFile args(dir.filePath(QStringLiteral("args"))), last(dir.filePath(QStringLiteral("last")));
+    QVERIFY(args.open(QIODevice::ReadOnly) && last.open(QIODevice::ReadOnly));
+    const QByteArray given = args.readAll();
+    QVERIFY2(given.startsWith("zypper --non-interactive install --allow-unsigned-rpm /"), given.constData());
+    QCOMPARE(last.readAll(), contents);
+    // it fails, or no password is given: says so, with the command to use
+    for (const auto &[code, why] : {std::pair<const char *, const char *>{"echo no space; exit 4\n", "no space"},
+                                    {"exit 126\n", "password wasn't given"}}) {
+        QVERIFY(script(code));
+        UpdateDialog again(release, suse, QVersionNumber(0, 5, 6));
+        again.show();
+        again.findChild<QPushButton *>(QStringLiteral("install"))->click();
+        auto *said = again.findChild<QLabel *>(QStringLiteral("status"));
+        QTRY_VERIFY2(said->text().contains(QLatin1String(why)), qPrintable(said->text()));
+        QVERIFY(said->text().contains(QLatin1String("sudo zypper")));
+    }
+    UpdateDialog::setAdministrator(QString());
+#endif
+    Updates::setSource(QUrl());
+    QApplication::setApplicationVersion(was);
+    AppSettings().remove(QStringLiteral("updates"));
+}
+
+// Help › Report a Bug and Request a Feature open GitHub's page.
+class Opened : public QObject {
+    Q_OBJECT
+public slots:
+    void open(const QUrl &url) { urls << url; }
+
+public:
+    QList<QUrl> urls;
+};
+
+void TestGui::reportIssue()
+{
+    Opened opened;
+    QDesktopServices::setUrlHandler(QStringLiteral("https"), &opened, "open");
+    Engine engine;
+    MainWindow window(&engine);
+    window.findChild<QAction *>(QStringLiteral("reportBug"))->trigger();
+    window.findChild<QAction *>(QStringLiteral("requestFeature"))->trigger();
+    QDesktopServices::unsetUrlHandler(QStringLiteral("https"));
+    QCOMPARE(opened.urls.size(), 2);
+    for (const QUrl &u : std::as_const(opened.urls))
+        QCOMPARE(u.path(), QStringLiteral("/aaronw2/qtfugue/issues/new"));
 }
 
 void TestGui::tfrcEditor()

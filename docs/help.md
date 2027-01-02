@@ -34,6 +34,7 @@ and `.tfrc` files work too, when you want them.
 - [Accented letters and UTF-8](#accented-letters-and-utf-8)
 - [The tfrc file](#the-tfrc-file)
 - [Keyboard shortcuts](#keyboard-shortcuts)
+- [New releases and problems](#new-releases-and-problems)
 - [Starting QtFugue from a command line](#starting-qtfugue-from-a-command-line)
 - [Where QtFugue keeps things](#where-qtfugue-keeps-things)
 
@@ -158,6 +159,10 @@ Sounds only if it was built with Qt Multimedia.
 | QtFugue Help | Opens this page in a window of its own (F1) |
 | Scripting Guide | Opens [Scripting QtFugue](scripting.md) there |
 | tf Help | Shows tf's `/help` in the **tf** tab |
+| Report a Bug... | Opens GitHub's page for it in your browser. See [New releases and problems](#new-releases-and-problems) |
+| Request a Feature... | The same, for something QtFugue could do |
+| Check for New Release... | Looks for a newer QtFugue now |
+| Check Every Day | Turns the daily look for one on or off |
 | About QtFugue | Shows the version |
 
 On macOS, Quit and About are in the application menu.
@@ -719,6 +724,31 @@ in the rest of this help, except for these:
 | Control+U / Control+W | Erase to the start / the word before the cursor, as in Terminal |
 
 Option with a letter types a special character, as everywhere on a Mac.
+
+## New releases and problems
+
+Once a day, QtFugue asks GitHub whether there is a newer release. If there
+is, a window shows what's new in it since the version you have. Nothing about
+you or your worlds is sent, though GitHub sees your network address, as any
+website does. Untick **Help › Check Every Day** to stop this. **Help › Check for New
+Release...** looks at once.
+
+| You have | The button does |
+|----------|-----------------|
+| Windows, from the setup program | Downloads the new one, closes QtFugue and starts it |
+| A Mac | Downloads the disk image to your Downloads folder and opens it. Quit QtFugue, then drag the new one to Applications |
+| Linux, from QtFugue's packages for Debian, Ubuntu, openSUSE Tumbleweed or Fedora | Downloads the new packages and installs them. Your system asks for an administrator's password. Then quit QtFugue and start it again |
+| Any other, such as the Windows `.zip` or one you built | There is only **Release Page**, which has the files |
+
+Every download is checked against the checksum GitHub has for it. **Skip This
+Release** keeps quiet until the next one; **Later** reminds you tomorrow. Your
+settings stay as they are.
+
+**To report a problem or ask for something new**, choose **Help › Report a
+Bug...** or **Request a Feature...**. Your browser opens a form on GitHub, with
+the versions of QtFugue and your system filled in. Nothing is sent until you
+submit it there. You need a GitHub account, and everyone can read what you
+write, so leave out passwords.
 
 ## Starting QtFugue from a command line
 
