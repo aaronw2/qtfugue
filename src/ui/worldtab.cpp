@@ -17,6 +17,7 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QButtonGroup>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDesktopServices>
 #include <QMenu>
@@ -354,9 +355,13 @@ WorldTab::WorldTab(const QString &world, const TfStyle *style, const InputFormat
     m_target->setInsertPolicy(QComboBox::NoInsert);
     m_target->setMinimumContentsLength(14);
     m_target->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-    m_target->lineEdit()->setPlaceholderText(tr("Name"));
-    m_target->setToolTip(tr("Who to whisper or page"));
+    m_target->lineEdit()->setPlaceholderText(tr("Name or names"));
+    m_target->setToolTip(tr("Who to whisper or page: a name, or several with spaces between them"));
     m_targetLabel->setBuddy(m_target);
+    m_mail = new QCheckBox(tr("Mail"));
+    m_mail->setObjectName(QStringLiteral("pageMail"));
+    m_mail->setToolTip(tr("Leave your pages as mail, for people who aren't connected (page #mail)"));
+    m_mail->setFocusPolicy(Qt::NoFocus);	// typing stays in the input box
 
     m_length = new QLabel;
     m_length->setToolTip(tr("Length of the longest line the world receives, in bytes, "
@@ -382,6 +387,7 @@ WorldTab::WorldTab(const QString &world, const TfStyle *style, const InputFormat
     options->addWidget(m_modeRow);
     options->addWidget(m_targetLabel);
     options->addWidget(m_target);
+    options->addWidget(m_mail);
     options->addStretch(1);
     options->addWidget(m_length);
 
@@ -432,6 +438,7 @@ WorldTab::WorldTab(const QString &world, const TfStyle *style, const InputFormat
         updateTarget();
         updateLength();
     });
+    connect(m_mail, &QCheckBox::toggled, this, &WorldTab::updateLength);
     connect(m_target, &QComboBox::editTextChanged, this, &WorldTab::updateLength);
     connect(m_target->lineEdit(), &QLineEdit::returnPressed, this, &WorldTab::focusInput);
 
@@ -479,6 +486,7 @@ void WorldTab::setTarget(const QString &target)
 void WorldTab::sendTo(InputFormats::Mode mode, const QString &target)
 {
     setTarget(target);
+    m_mail->setChecked(false);	// "Page" in the menu is a page
     chooseMode(mode);
 }
 
@@ -487,6 +495,12 @@ void WorldTab::updateTarget()
     const bool needs = InputFormats::needsTarget(mode());
     m_targetLabel->setVisible(needs);
     m_target->setVisible(needs);
+    m_mail->setVisible(mode() == InputFormats::Page);
+}
+
+InputFormats::Mode WorldTab::sendMode() const
+{
+    return mode() == InputFormats::Page && m_mail->isChecked() ? InputFormats::PageMail : mode();
 }
 
 void WorldTab::formatsChanged()
@@ -497,7 +511,7 @@ void WorldTab::formatsChanged()
 void WorldTab::updateLength()
 {
     const int limit = m_formats->limit;
-    const int n = m_formats->longestLine(mode(), target(), m_input->toPlainText());
+    const int n = m_formats->longestLine(sendMode(), target(), m_input->toPlainText());
     const bool over = n >= limit;
     m_length->setText(tr("%1 / %2").arg(n).arg(limit));
     if (over == m_overLimit)
@@ -520,7 +534,7 @@ void WorldTab::showOverLimit()
 
 void WorldTab::submit(const QString &text)
 {
-    const InputFormats::Mode m = mode();
+    const InputFormats::Mode m = sendMode();
     const QStringList lines = text.split(QLatin1Char('\n'));
     // a whisper or page needs someone to go to
     if (InputFormats::needsTarget(m) && target().isEmpty()) {

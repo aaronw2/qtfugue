@@ -59,6 +59,8 @@ private:
 
 // One tab: a world's output, its prompt, and where to type.
 // world() is "" for tf's own tab.
+class QCheckBox;
+
 class WorldTab : public QWidget {
     Q_OBJECT
 public:
@@ -128,6 +130,7 @@ private:
     void updateLength();
     void showOverLimit();	// the counter and text in red, or not
     void updateTarget();
+    InputFormats::Mode sendMode() const;	// mode(), or PageMail
     void scrollPage(int key);
 
     QString m_world;
@@ -145,6 +148,7 @@ private:
     QButtonGroup *m_mode;
     QLabel *m_targetLabel;
     QComboBox *m_target;
+    QCheckBox *m_mail;	// pages are left as mail
     QLabel *m_length;
     InputBox *m_input;
     SpellChecker *m_spell = nullptr;

@@ -280,17 +280,22 @@ each line you send. Click one, or use its shortcut:
 | Command | Ctrl+1   | `Hi`, just as typed |
 | Say     | Ctrl+2   | `"Hi` |
 | Whisper | Ctrl+3   | `whisper Bob=Hi` |
-| Page    | Ctrl+4   | `page Bob=Hi` |
+| Page    | Ctrl+4   | `page Bob=Hi`, or `page #mail Bob=Hi` with **Mail** ticked |
 | Spoof   | Ctrl+5   | `spoof Hi` |
 | Shout   | Ctrl+6   | `@shout Hi` |
 | OOC     | Ctrl+7   | `;Hi` |
 
-For Whisper and Page a **To** box appears for the name. It remembers the
-last 20.
+For Whisper and Page a **To** box appears for the name. For several people, type
+their names with spaces between them: `Bob Alice`. The box remembers the last
+20 you used.
+
+Tick **Mail**, beside the box for Page, to leave a message for someone who isn't
+connected. It stays ticked until you untick it or choose **Page ...** from the
+output's menu, and is off when QtFugue starts.
 
 These suit TinyMUCK and Fuzzball servers. For another server, choose
 **Options › Input Formats...** and change them: `{text}` stands for what
-you typed and `{to}` for the name. **Restore Defaults** brings these back.
+you typed and `{to}` for the name or names. **Restore Defaults** brings these back.
 
 OOC is for speaking out of character, where the server takes `;` for that.
 On some servers `;` is a pose instead.

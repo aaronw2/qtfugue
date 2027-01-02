@@ -18,6 +18,6 @@ public:
 
 private:
     void load(const InputFormats &f);
-    QLineEdit *m_say, *m_whisper, *m_page, *m_spoof, *m_shout, *m_ooc;
+    QLineEdit *m_say, *m_whisper, *m_page, *m_pageMail, *m_spoof, *m_shout, *m_ooc;
     QSpinBox *m_limit;
 };

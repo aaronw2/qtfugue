@@ -248,6 +248,24 @@ void TestGui::twoWorlds()
     alpha->setMode(InputFormats::Page);
     typeLine(alpha, QStringLiteral("are you there?"));
     QVERIFY(readUntil(a, "\n").contains("page Bob=are you there?\r\n"));
+    // several people, and as mail: a box only Page has, off at first
+    alpha->setTarget(QStringLiteral("Bob Alice"));
+    typeLine(alpha, QStringLiteral("hi both"));
+    QVERIFY(readUntil(a, "\n").contains("page Bob Alice=hi both\r\n"));
+    auto *mail = alpha->findChild<QCheckBox *>(QStringLiteral("pageMail"));
+    QVERIFY(mail && mail->isVisible() && !mail->isChecked());
+    mail->click();
+    typeLine(alpha, QStringLiteral("call me"));
+    QVERIFY(readUntil(a, "\n").contains("page #mail Bob Alice=call me\r\n"));
+    if (qEnvironmentVariableIsSet("QTFUGUE_SCREENSHOT"))
+        window.grab().save(qEnvironmentVariable("QTFUGUE_SCREENSHOT").replace(QLatin1String(".png"), QLatin1String("-mail.png")));
+    alpha->setMode(InputFormats::Whisper);
+    QVERIFY(!mail->isVisible());
+    typeLine(alpha, QStringLiteral("psst, both"));
+    QVERIFY(readUntil(a, "\n").contains("whisper Bob Alice=psst, both\r\n"));
+    alpha->setMode(InputFormats::Page);
+    mail->click();
+    alpha->setTarget(QStringLiteral("Bob"));
 
     QTest::keyClick(alpha->input(), Qt::Key_5, Qt::ControlModifier);	// Ctrl+5: spoof
     QCOMPARE(alpha->mode(), InputFormats::Spoof);

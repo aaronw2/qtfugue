@@ -784,6 +784,8 @@ void TestCore::compose()
              QStringLiteral("whisper Bob=psst"));
     QCOMPARE(f.compose(InputFormats::Page, QStringLiteral("Alice"), QStringLiteral("hi {to}")),
              QStringLiteral("page Alice=hi {to}"));
+    QCOMPARE(f.compose(InputFormats::PageMail, QStringLiteral("Bob Alice"), QStringLiteral("call me")),
+             QStringLiteral("page #mail Bob Alice=call me"));
     QCOMPARE(f.compose(InputFormats::Shout, QString(), QStringLiteral("Hi all")), QStringLiteral("@shout Hi all"));
     QCOMPARE(f.compose(InputFormats::Ooc, QString(), QStringLiteral("brb")), QStringLiteral(";brb"));
     QCOMPARE(f.compose(InputFormats::Spoof, QString(), QStringLiteral("A wind blows.")),
@@ -793,6 +795,7 @@ void TestCore::compose()
     f.spoof = QStringLiteral("@emit {text}");
     QCOMPARE(f.compose(InputFormats::Spoof, QString(), QStringLiteral("x")), QStringLiteral("@emit x"));
     f.ooc = QStringLiteral("ooc {text}");
+    f.pageMail = QStringLiteral("@mail {to}={text}");
 
     AppSettings s;
     f.limit = 2000;
